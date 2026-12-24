@@ -1,0 +1,180 @@
+"""WorkKit P1. Only the explicit outbox crosses the network."""
+import base64, getpass, json, os, re, shutil, subprocess, sys, time
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parent/".deps"))
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from cryptography.fernet import Fernet
+import keyring
+import workkit as wk
+
+FILE="workkit-v1.enc"
+KEYSPACE="WorkKit.v1"
+def cfg(db,key):
+    row=db.execute("select value from sync_config where key=?",(key,)).fetchone()
+    return row[0] if row else None
+
+def setcfg(db,k,v):
+    db.execute("insert or replace into sync_config values(?,?)",(k,str(v)))
+
+def gh(*args,body=None):
+    pin=Path(__file__).with_name("gh-path.txt")
+    exe=pin.read_text(encoding="utf8").strip() if pin.exists() else shutil.which("gh")
+    if not exe: raise RuntimeError("GitHub CLI missing")
+    cmd=[exe,"api","--hostname","github.com",*args]
+    if body is not None:
+        cmd.extend(["--input","-"])
+    for attempt in range(3):
+        cp=subprocess.run(cmd,input=json.dumps(body).encode() if body is not None else None,capture_output=True,timeout=45)
+        if not cp.returncode or body is not None or b"HTTP 4" in cp.stderr: break
+        time.sleep(1+attempt)
+    if cp.returncode:
+        if b"HTTP 409" in cp.stderr or b"HTTP 422" in cp.stderr:
+            raise FileExistsError("Concurrent update; retry")
+        if b"HTTP 404" in cp.stderr:
+            raise FileNotFoundError("GitHub object missing or inaccessible")
+        raise ConnectionError("GitHub unavailable or denied; check gh auth status")
+    return json.loads(cp.stdout)
+
+class Remote:
+    def __init__(self,repo,expected=None):
+        if not re.fullmatch(r"[\w.-]+/[\w.-]+",repo):
+            raise ValueError("Expected owner/repository")
+        info=gh("repos/"+repo)
+        if info["visibility"]!="private" or not info["private"] or info["full_name"].lower()!=repo.lower():
+            raise PermissionError("Private repository required")
+        self.id=str(info["id"])
+        if expected and expected!=self.id:
+            raise PermissionError("Repository identity changed")
+        self.path=f"repositories/{self.id}/contents/{FILE}"
+        self.branch=info["default_branch"]
+    def read(self):
+        obj=gh(self.path)
+        if obj.get("encoding")!="base64":
+            raise ValueError("Unexpected file or exceeded size")
+        return obj["sha"],base64.b64decode(obj["content"])
+    def put(self,sha,blob):
+        body=dict(message="Sync encrypted WorkKit data",content=base64.b64encode(blob).decode(),branch=self.branch)
+        if sha: body["sha"]=sha
+        gh(self.path,"-X","PUT",body=body)
+
+def encode(items,box,vault):
+    payload={"version":1,"vault":vault,"events":items}
+    blob=box.encrypt(json.dumps(payload,ensure_ascii=False,separators=(",",":")).encode())
+    if len(blob)>950000:
+        raise OverflowError("Archive required; local queue preserved")
+    return blob
+
+def decode(blob,box,vault):
+    data=json.loads(box.decrypt(blob))
+    if data.get("version")!=1 or data.get("vault")!=vault:
+        raise ValueError("Unrecognized vault or schema")
+    items={}
+    for v in data["events"]:
+        if (set(v)!={"v","id","name","kind","body","parents"} or v["v"]!=1 or
+            not re.fullmatch("[0-9a-f]{32}",v["id"]) or v["id"] in items or
+            not re.fullmatch(r"[\w.-]{1,40}",v["name"]) or
+            v["kind"] not in ("共享偏好","共享交接","取消共享") or
+            not isinstance(v["body"],str) or len(v["body"])>300 or
+            not isinstance(v["parents"],list) or
+            any(x not in items or items[x]["name"]!=v["name"] for x in v["parents"])):
+            raise ValueError("Invalid entry")
+        items[v["id"]]=v
+    return items
+
+def sync(db,remote,box):
+    if cfg(db,"rid")!=remote.id: raise PermissionError("Wrong private repository")
+    for attempt in range(4):
+        sha,blob=remote.read()
+        items=decode(blob,box,remote.id)
+        pending=[]
+        for uid,doc,sent in db.execute("select eid,doc,sent from sync_events order by rowid"):
+            obj=json.loads(doc)
+            if uid in items:
+                if items[uid]!=obj: raise ValueError("Entry modified")
+            elif sent: raise ValueError("Remote history truncated")
+            else: pending.append(obj)
+        if pending:
+            combined=list(items.values())+pending
+            packed=encode(combined,box,remote.id)
+            items=decode(packed,box,remote.id)
+            try:
+                remote.put(sha,packed)
+            except FileExistsError:
+                time.sleep(.25*(attempt+1))
+                continue
+        with db:
+            db.executemany("insert into sync_events values(?,?,?,1) on conflict(eid) do update set sent=1",
+                ((x["id"],x["name"],json.dumps(x,ensure_ascii=False)) for x in items.values()))
+            setcfg(db,"success",int(time.time()))
+            setcfg(db,"error","")
+        return
+    raise RuntimeError("Busy remote, local queue retained")
+
+def identity(remote):
+    backend=keyring.get_keyring()
+    if not type(backend).__module__.startswith(("keyring.backends.Windows","keyring.backends.macOS")):
+        raise RuntimeError("Windows Credential Manager or macOS Keychain required")
+    return KEYSPACE,remote.id
+
+def connect(db,repo,mode):
+    remote=Remote(repo,cfg(db,"rid"))
+    service,user=identity(remote)
+    key=keyring.get_password(service,user)
+    if mode=="create":
+        if cfg(db,"vault"): raise RuntimeError("Already paired")
+        try: remote.read()
+        except FileNotFoundError: pass
+        else: raise RuntimeError("Vault exists, use join")
+        key=key or Fernet.generate_key().decode()
+        keyring.set_password(service,user,key)
+        if keyring.get_password(service,user)!=key: raise RuntimeError("Key storage failed")
+        remote.put(None,encode([],Fernet(key.encode()),remote.id))
+    else:
+        if not key:
+            if not sys.stdin.isatty(): raise RuntimeError("Join from an interactive terminal")
+            key=getpass.getpass("Recovery code (hidden, never paste in chat): ").strip()
+        decode(remote.read()[1],Fernet(key.encode()),remote.id)
+        keyring.set_password(service,user,key)
+    with db:
+        setcfg(db,"vault",repo)
+        setcfg(db,"rid",remote.id)
+    sync(db,remote,Fernet(key.encode()))
+
+def tick(db):
+    repo=cfg(db,"vault")
+    if not repo: raise ValueError("Pair a private repository first")
+    remote=Remote(repo,cfg(db,"rid"))
+    key=keyring.get_password(*identity(remote))
+    if not key: raise RuntimeError("No key for this device")
+    sync(db,remote,Fernet(key.encode()))
+
+def status(db):
+    conflicts=[name for name, in db.execute("select distinct name from sync_events") if len(wk.heads(db,name))>1]
+    print(json.dumps(dict(repository=cfg(db,"vault"),last_success_unix=cfg(db,"success"),
+        pending=db.execute("select count(*) from sync_events where sent=0").fetchone()[0],
+        conflicts=conflicts,last_error=cfg(db,"error")),ensure_ascii=False))
+
+def main():
+    db=wk.open_db()
+    cmd=sys.argv[1] if len(sys.argv)>1 else "status"
+    if cmd=="status": return status(db)
+    if cmd=="review":
+        for name, in db.execute("select distinct name from sync_events"):
+            for v in wk.heads(db,name):
+                print(json.dumps(v,ensure_ascii=False))
+        return
+    if cmd=="recovery":
+        if not sys.stdout.isatty(): raise RuntimeError("Local interactive terminal only")
+        print(keyring.get_password(*identity(Remote(cfg(db,"vault"),cfg(db,"rid")))))
+        return
+    if cmd in ("create","join"):
+        connect(db,sys.argv[2],cmd)
+    elif cmd in ("sync","worker"):
+        try: tick(db)
+        except Exception as exc:
+            with db: setcfg(db,"error",type(exc).__name__)
+            raise
+    else: raise ValueError("Use create, join, recovery, sync, review or status")
+    if cmd!="worker": status(db)
+
+if __name__=="__main__": main()

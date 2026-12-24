@@ -1,0 +1,72 @@
+"""Simulate Windows/macOS stores. --live uses only synthetic objects, then tombstones them."""
+import json, tempfile, sys, uuid
+from pathlib import Path
+import sync as z
+from sync import wk
+from cryptography.fernet import Fernet,InvalidToken
+
+class Fake:
+    id="test"
+    def __init__(self,key):
+        self.blob=z.encode([],key,self.id)
+        self.rev=1
+    def read(self):
+        return self.rev,self.blob
+    def put(self,sha,blob):
+        if sha!=self.rev: raise FileExistsError
+        self.rev+=1
+        self.blob=blob
+
+def go(live):
+    if live:
+        primary=wk.open_db()
+        remote=z.Remote(z.cfg(primary,"vault"),z.cfg(primary,"rid"))
+        key=Fernet(z.keyring.get_password(*z.identity(remote)).encode())
+        primary.close()
+    else:
+        key=Fernet(Fernet.generate_key())
+        remote=Fake(key)
+    with tempfile.TemporaryDirectory() as root:
+        def device(osname):
+            wk.HOME=Path(root)/osname
+            db=wk.open_db()
+            with db:
+                z.setcfg(db,"vault","fixture")
+                z.setcfg(db,"rid",remote.id)
+            return db
+        a,b=device("win"),device("mac")
+        name="demo"+uuid.uuid4().hex[:7]
+        def send(db,p):
+            d=dict(hook_event_name="UserPromptSubmit",session_id="fixture",prompt=p,cwd=str(db is a))
+            return wk.handle(db,d).get("hookSpecificOutput",{}).get("additionalContext","")
+        def push(db):
+            z.sync(db,remote,key)
+        def edit(db,v):
+            assert "已登记" in send(db,"共享交接 "+name+"："+v)
+        push(a);push(b)
+        send(a,"以后月报加入PRIVATE_LOCAL_ONLY")
+        assert not send(a,"共享交接 sensitive：密码abc").startswith("WorkKit 已登记")
+        edit(a,"WIN_FIRST")
+        push(a);push(b)
+        assert "WIN_FIRST" in send(b,"恢复上次任务 "+name)
+        assert "PRIVATE_LOCAL_ONLY" not in str(z.decode(remote.read()[1],key,remote.id))
+        assert b"WIN_FIRST" not in remote.read()[1]
+        edit(b,"MAC_FIX")
+        if not live:
+            edit(a,"WIN_OFFLINE")
+            push(a);push(b);push(a)
+            assert "共享冲突" in send(a,"恢复上次任务 "+name)
+            edit(b,"MAC_RESOLVED")
+        push(b);push(a)
+        assert ("MAC_FIX" if live else "MAC_RESOLVED") in send(a,"继续 "+name)
+        try: z.decode(remote.read()[1],Fernet(Fernet.generate_key()),remote.id)
+        except InvalidToken: pass
+        else: raise AssertionError("Wrong key")
+        send(a,"取消共享 "+name)
+        push(a);push(b)
+        assert wk.heads(b,name)[0]["kind"]=="取消共享"
+        assert "WIN_FIRST" not in send(b,"继续 "+name)
+        assert a.execute("select count(*) from sync_events where sent=0").fetchone()[0]==0
+        a.close(); b.close()
+        print("live" if live else "local","PASS: two stores, isolation, encryption, reverse edit, delete")
+if __name__=="__main__": go("--live" in sys.argv)

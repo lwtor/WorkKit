@@ -1,0 +1,23 @@
+name: Cross-platform WorkKit
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  local:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --only-binary=:all: -r requirements.txt
+      - run: python verify_sync.py
+      - run: python -c "import install,plistlib; assert plistlib.loads(plistlib.dumps(install.agent()))['StartInterval']==120"
+      - run: python verify.py

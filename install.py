@@ -1,0 +1,96 @@
+"""Cross-platform installer. Run from a reviewed WorkKit checkout."""
+from pathlib import Path
+import os,sys,subprocess,shutil,json,plistlib,datetime,argparse,tempfile
+
+BASE=Path(__file__).resolve().parent
+ROOT=Path.home()/".workkit"
+RUN=ROOT/"runtime"
+LABEL="io.workkit.usersync"
+
+def schedule(enable):
+    if sys.platform=="win32":
+        env=dict(os.environ,WK_EXE=str(Path(sys.executable).with_name("pythonw.exe")),WK_SYNC=str(RUN/"sync.py"))
+        add="""
+$a=New-ScheduledTaskAction -Execute $env:WK_EXE -Argument ('-I -B "'+$env:WK_SYNC+'" worker')
+$t=New-ScheduledTaskTrigger -Once -At (Get-Date).AddSeconds(15) -RepetitionInterval (New-TimeSpan -Minutes 2)
+$l=New-ScheduledTaskTrigger -AtLogOn -User ([System.Security.Principal.WindowsIdentity]::GetCurrent().Name)
+$s=New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
+Register-ScheduledTask -TaskName 'WorkKit-UserSync' -Action $a -Trigger @($t,$l) -Settings $s -Description 'WorkKit encrypted user sync' -Force | Out-Null
+"""
+        remove="Unregister-ScheduledTask -TaskName 'WorkKit-UserSync' -Confirm:$false"
+        subprocess.run(["powershell.exe","-NoProfile","-NonInteractive","-Command","$ErrorActionPreference='Stop';"+(add if enable else remove)],env=env,check=True)
+    elif sys.platform=="darwin":
+        path=Path.home()/"Library"/"LaunchAgents"/(LABEL+".plist")
+        domain=f"gui/{os.getuid()}"
+        if path.exists():
+            subprocess.run(["launchctl","bootout",domain,str(path)],check=False)
+        if enable:
+            path.parent.mkdir(parents=True,exist_ok=True)
+            path.write_bytes(plistlib.dumps(agent()))
+            subprocess.run(["launchctl","bootstrap",domain,str(path)],check=True)
+        else:
+            path.unlink(missing_ok=True)
+    else: raise RuntimeError("Requires Windows or macOS")
+
+def agent():
+    return dict(Label=LABEL,ProgramArguments=[sys.executable,"-I","-B",str(RUN/"sync.py"),"worker"],
+                RunAtLoad=True,StartInterval=120,EnvironmentVariables={"PATH":"/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"})
+
+def copy(src,dest):
+    if dest.exists() and src.read_bytes()==dest.read_bytes(): return
+    dest.parent.mkdir(parents=True,exist_ok=True)
+    if dest.exists():
+        shutil.copy2(dest,dest.with_suffix(".bak-"+datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")))
+    with tempfile.NamedTemporaryFile(dir=dest.parent,delete=False) as f:
+        f.write(src.read_bytes())
+    os.replace(f.name,dest)
+
+def run():
+    parser=argparse.ArgumentParser()
+    parser.add_argument("action",choices=["join","create","refresh","enable","disable"])
+    parser.add_argument("repo",nargs="?")
+    parser.add_argument("--prepare-only",action="store_true")
+    args=parser.parse_args()
+    if args.action in ("enable","disable"): return schedule(args.action=="enable")
+    if sys.version_info<(3,11) or not shutil.which("gh"): raise SystemExit("Install Python 3.11+ and GitHub CLI first")
+    if args.action!="refresh" and not args.repo: parser.error("private owner/repo required")
+    if os.getenv("WORKKIT_HOME"): raise SystemExit("Unset WORKKIT_HOME before installing the default runtime")
+    RUN.mkdir(mode=0o700,parents=True,exist_ok=True)
+    deps=RUN/".deps"
+    if not deps.is_dir() or not (RUN/"requirements.txt").exists() or (RUN/"requirements.txt").read_bytes()!=(BASE/"requirements.txt").read_bytes():
+        with tempfile.TemporaryDirectory(dir=RUN) as td:
+            stage=Path(td)/"libs"
+            subprocess.run([sys.executable,"-m","pip","install","--disable-pip-version-check","--only-binary=:all:","--target",str(stage),"-r",str(BASE/"requirements.txt")],check=True)
+            if deps.exists(): deps.rename(RUN/(".deps-old-"+os.urandom(4).hex()))
+            stage.rename(deps)
+    for name in ("workkit.py","sync.py","setup_hooks.py","requirements.txt"):
+        copy(BASE/name,RUN/name)
+    (RUN/"gh-path.txt").write_text(shutil.which("gh"),encoding="utf8")
+    cmd=[sys.executable,"-I","-B",str(RUN/"sync.py")]
+    if args.action!="refresh":
+        subprocess.run(cmd+[args.action,args.repo],check=True)
+    else:
+        subprocess.run(cmd+["sync"],check=True)
+    hooks=Path(os.environ.get("CODEX_HOME",Path.home()/".codex"))/"hooks.json"
+    hooks.parent.mkdir(parents=True,exist_ok=True)
+    groups=json.loads(hooks.read_bytes()).get("hooks",{}) if hooks.exists() else {}
+    existing=[]
+    for event in ("SessionStart","UserPromptSubmit","Stop"):
+        for g in groups.get(event,[]):
+            for h in g.get("hooks",[]):
+                c=h.get("command","")
+                if " -I " in c and c.rstrip('"').endswith("workkit.py"):
+                    existing.append(Path(c.split(" -I ")[1].strip('"')))
+    if existing:
+        allowed=[RUN/"workkit.py"]
+        if os.name=="nt":
+            allowed.append(Path.home()/"AppData/Local/Packages/OpenAI.Codex_2p2nqsd0c76g0/LocalCache/Local/WorkKit/p0.1/workkit.py")
+        if len(existing)!=3 or len(set(existing))!=1 or existing[0] not in allowed:
+            raise RuntimeError("Existing custom hook path: review manually, no hook overwritten")
+        copy(BASE/"workkit.py",existing[0])
+    else:
+        subprocess.run([sys.executable,"-I",str(RUN/"setup_hooks.py"),"install"],check=True)
+    if not args.prepare_only: schedule(True)
+    print("WorkKit installed. Review new hooks via /hooks, if requested.")
+
+if __name__=="__main__": run()
