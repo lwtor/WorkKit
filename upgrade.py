@@ -1,0 +1,101 @@
+"""WorkKit patch releases: verify first, stage, then install with rollback."""
+import base64, hashlib, json, os, re, shutil, subprocess, sys, tempfile, time
+from pathlib import Path
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+
+VERSION="1.1.0"
+ORIGIN="lwtor/WorkKit"
+PUBLIC="AGGbGwXAu/j4mWataJ5BIC3Mp306Gbwd2VEJB9rqJvw="
+FILES=("workkit.py","capabilities.py","upgrade.py","sync.py","setup_hooks.py","requirements.txt")
+ROOT=Path(__file__).resolve().parent
+
+def canonical(obj):
+    return json.dumps(obj,sort_keys=True,separators=(",",":")).encode()
+
+def digest(data):
+    return hashlib.sha256(data.replace(b"\r\n",b"\n")).hexdigest()
+
+def manifest(root,version):
+    return {"version":version,"repo":ORIGIN,"files":{f:digest((root/f).read_bytes()) for f in FILES}}
+
+def verify(release,public=PUBLIC,current=VERSION):
+    if release.get("draft") or release.get("prerelease"): return None
+    obj=json.loads(release["body"].split("WORKKIT-SIGNATURE-V1\n")[-1])
+    info=obj["manifest"]
+    Ed25519PublicKey.from_public_bytes(base64.b64decode(public)).verify(base64.b64decode(obj["signature"]),canonical(info))
+    version=info["version"]
+    if not re.fullmatch(r"\d+\.\d+\.\d+",version) or release["tag_name"]!="v"+version or info["repo"]!=ORIGIN or set(info["files"])!=set(FILES):
+        raise ValueError("Invalid signed release")
+    parse=lambda x: tuple(map(int,x.split("-")[0].split(".")))+("-" not in x,)
+    if parse(version)<=parse(current): return None
+    if parse(version)[:2]!=parse(current)[:2]: raise ValueError("Manual feature upgrade required")
+    return info
+
+def atomic(path,data):
+    with tempfile.NamedTemporaryFile(dir=path.parent,delete=False) as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(f.name,path)
+
+def health(root):
+    subprocess.run([sys.executable,"-I","-B",str(root/"sync.py"),"selftest"],
+                   check=True,timeout=25,capture_output=True)
+
+def deploy(root,hook,info,download,check=health):
+    data={name:download(name) for name in FILES}
+    for name,buf in data.items():
+        if digest(buf)!=info["files"][name]: raise ValueError("Release file mismatch: "+name)
+        if name.endswith(".py"): compile(buf,name,"exec")
+    if digest((root/"requirements.txt").read_bytes())!=info["files"]["requirements.txt"]:
+        raise ValueError("Dependency change requires refresh")
+    if hook!=root/"workkit.py" and digest(hook.read_bytes())!=digest((root/"workkit.py").read_bytes()):
+        raise ValueError("Custom hook changed, refresh manually")
+    targets={root/n:buf for n,buf in data.items()}
+    targets[hook]=data["workkit.py"]
+    backup=root/"rollback"/(str(time.time_ns()))
+    backup.mkdir(parents=True)
+    previous={}
+    for file in targets:
+        previous[file]=file.read_bytes()
+        (backup/file.name).write_bytes(previous[file])
+    try:
+        for target,buf in targets.items():
+            if target.name!="sync.py": atomic(target,buf)
+        atomic(root/"sync.py",data["sync.py"])
+        check(root)
+    except BaseException:
+        for target,buf in previous.items(): atomic(target,buf)
+        raise
+    return backup.name
+
+def check_latest(api,force=False):
+    meta=ROOT/"updater.json"
+    if not meta.exists(): return "not-installed"
+    state=json.loads(meta.read_text(encoding="utf8"))
+    if state.get("paused"): return "paused"
+    if not force and time.time()-state.get("checked",0)<86400: return "scheduled"
+    release=api("repos/"+ORIGIN+"/releases/latest")
+    info=verify(release)
+    if info:
+        def fetch(name):
+            obj=api("repos/"+ORIGIN+"/contents/"+name+"?ref="+release["tag_name"])
+            return base64.b64decode(obj["content"])
+        state["backup"]=deploy(ROOT,Path(state["hook"]),info,fetch)
+    state["checked"]=int(time.time())
+    atomic(meta,canonical(state))
+    return info["version"] if info else "up-to-date"
+
+def control(op):
+    path=ROOT/"updater.json"
+    cfg=json.loads(path.read_text(encoding="utf8"))
+    if op=="rollback":
+        label=cfg.get("backup","")
+        if not label.isdigit(): raise ValueError("No previous release")
+        backup=ROOT/"rollback"/label
+        info=manifest(backup,"local")
+        deploy(ROOT,Path(cfg["hook"]),info,lambda n:(backup/n).read_bytes())
+        cfg.pop("backup")
+    cfg["paused"]=op!="resume"
+    atomic(path,canonical(cfg))

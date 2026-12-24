@@ -6,6 +6,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from cryptography.fernet import Fernet
 import keyring
 import workkit as wk
+import capabilities, upgrade
 
 FILE="workkit-v1.enc"
 KEYSPACE="WorkKit.v1"
@@ -36,7 +37,7 @@ def gh(*args,body=None):
     return json.loads(cp.stdout)
 
 class Remote:
-    def __init__(self,repo,expected=None):
+    def __init__(self,repo,expected=None,filename=FILE):
         if not re.fullmatch(r"[\w.-]+/[\w.-]+",repo):
             raise ValueError("Expected owner/repository")
         info=gh("repos/"+repo)
@@ -45,7 +46,7 @@ class Remote:
         self.id=str(info["id"])
         if expected and expected!=self.id:
             raise PermissionError("Repository identity changed")
-        self.path=f"repositories/{self.id}/contents/{FILE}"
+        self.path=f"repositories/{self.id}/contents/{filename}"
         self.branch=info["default_branch"]
     def read(self):
         obj=gh(self.path)
@@ -146,17 +147,42 @@ def tick(db):
     remote=Remote(repo,cfg(db,"rid"))
     key=keyring.get_password(*identity(remote))
     if not key: raise RuntimeError("No key for this device")
-    sync(db,remote,Fernet(key.encode()))
+    box=Fernet(key.encode())
+    sync(db,remote,box)
+    remote.path=remote.path.removesuffix(FILE)+capabilities.FILE
+    capabilities.reconcile(db,wk.HOME,remote,box)
 
 def status(db):
     conflicts=[name for name, in db.execute("select distinct name from sync_events") if len(wk.heads(db,name))>1]
-    print(json.dumps(dict(repository=cfg(db,"vault"),last_success_unix=cfg(db,"success"),
+    capabilities.setup(db)
+    update_path=Path(__file__).with_name("updater.json")
+    state=json.loads(update_path.read_text(encoding="utf8")) if update_path.exists() else {}
+    print(json.dumps(dict(version=upgrade.VERSION,auto_update=bool(state and not state.get("paused")),
+        last_update_check=state.get("checked"),update_error=cfg(db,"update_error"),
+        capability_conflicts=db.execute("select count(*) from library where conflict is not null").fetchone()[0],
+        repository=cfg(db,"vault"),last_success_unix=cfg(db,"success"),
         pending=db.execute("select count(*) from sync_events where sent=0").fetchone()[0],
         conflicts=conflicts,last_error=cfg(db,"error")),ensure_ascii=False))
 
 def main():
-    db=wk.open_db()
     cmd=sys.argv[1] if len(sys.argv)>1 else "status"
+    if cmd=="selftest":
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            wk.HOME=Path(tmp)
+            test=wk.open_db()
+            capabilities.setup(test)
+            wk.handle(test,dict(hook_event_name="UserPromptSubmit",session_id="smoke",prompt="你好",cwd=tmp))
+            test.close()
+        return
+    db=wk.open_db()
+    if cmd in ("share","library","unshare","resolve","detach"):
+        return capabilities.command(db,sys.argv[1:],wk.HOME)
+    if cmd in ("pause","resume","rollback"): return upgrade.control(cmd)
+    if cmd=="update":
+        print(upgrade.check_latest(gh,True))
+        with db: setcfg(db,"update_error","")
+        return
     if cmd=="status": return status(db)
     if cmd=="review":
         for name, in db.execute("select distinct name from sync_events"):
@@ -170,6 +196,13 @@ def main():
     if cmd in ("create","join"):
         connect(db,sys.argv[2],cmd)
     elif cmd in ("sync","worker"):
+        if cmd=="worker":
+            try:
+                result=upgrade.check_latest(gh)
+                if result!="scheduled":
+                    with db: setcfg(db,"update_error","")
+            except Exception as exc:
+                with db: setcfg(db,"update_error",type(exc).__name__)
         try: tick(db)
         except Exception as exc:
             with db: setcfg(db,"error",type(exc).__name__)

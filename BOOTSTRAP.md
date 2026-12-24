@@ -19,3 +19,5 @@ python install.py refresh
 
 6. 安装器将钩子、同步程序及依赖放在用户级位置，保留已有配置，注册每 120 秒一次的用户任务。首次接入由用户在 Codex 的 /hooks 审阅信任。重开客户端，运行用户目录下 .workkit/runtime/sync.py status 确认仓库、最近成功时间、队列和冲突。macOS 还要通过 launchctl print gui/$(id -u)/io.workkit.usersync 检查，Windows 用 Get-ScheduledTaskInfo -TaskName WorkKit-UserSync。无法注册时报告失败，不宣称同步已启用。
 7. 从独立消息开始使用“共享偏好 周报：周报先写结论”或“共享交接 项目A：下一步验证安装”。这些内容对所有已配对设备的相关会话可见。禁止分享未获准外传的公司信息。普通记忆、旧记录、代码、登录凭据和文件不自动上传。
+
+8. P1.1 后台还会每日校验同一小版本的签名补丁。仅对用户点名的条目执行 share，绝不扫描上传整个技能目录。命令为 python -I -B ~/.workkit/runtime/sync.py share <skill|rule|workflow>/<名称> <Markdown 路径>。只在用户希望持续跟踪原文件时加 --follow。新设备通过 sync 拉取已共享的内容，用 library 确认；说明源文件不会被改写，脚本和依赖不会跟随。

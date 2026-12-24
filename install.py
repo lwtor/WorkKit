@@ -63,7 +63,7 @@ def run():
             subprocess.run([sys.executable,"-m","pip","install","--disable-pip-version-check","--only-binary=:all:","--target",str(stage),"-r",str(BASE/"requirements.txt")],check=True)
             if deps.exists(): deps.rename(RUN/(".deps-old-"+os.urandom(4).hex()))
             stage.rename(deps)
-    for name in ("workkit.py","sync.py","setup_hooks.py","requirements.txt"):
+    for name in ("upgrade.py","capabilities.py","workkit.py","sync.py","setup_hooks.py","requirements.txt"):
         copy(BASE/name,RUN/name)
     (RUN/"gh-path.txt").write_text(shutil.which("gh"),encoding="utf8")
     cmd=[sys.executable,"-I","-B",str(RUN/"sync.py")]
@@ -90,6 +90,9 @@ def run():
         copy(BASE/"workkit.py",existing[0])
     else:
         subprocess.run([sys.executable,"-I",str(RUN/"setup_hooks.py"),"install"],check=True)
+    meta=RUN/"updater.json"
+    previous=json.loads(meta.read_text(encoding="utf8")) if meta.exists() else {}
+    meta.write_text(json.dumps(dict(hook=str(existing[0] if existing else RUN/"workkit.py"),paused=previous.get("paused",False))),encoding="utf8")
     if not args.prepare_only: schedule(True)
     print("WorkKit installed. Review new hooks via /hooks, if requested.")
 
