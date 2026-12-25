@@ -85,7 +85,8 @@ def state(db):
 def job_worker(op):
     global JOB
     try:
-        result=subprocess.run([sys.executable,"-I","-B",str(ROOT/"sync.py"),op],capture_output=True,timeout=240)
+        result=subprocess.run([sys.executable,"-I","-B",str(ROOT/"sync.py"),op],capture_output=True,timeout=240,
+                              creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
         ok=result.returncode==0
         result_text=result.stdout.decode(errors="ignore").strip() if op=="update" and ok else ""
         JOB=dict(op=op,ok=ok,done=True,when=int(time.time()),result=result_text[:60])

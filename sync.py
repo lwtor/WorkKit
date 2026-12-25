@@ -25,7 +25,8 @@ def gh(*args,body=None):
     if body is not None:
         cmd.extend(["--input","-"])
     for attempt in range(3):
-        cp=subprocess.run(cmd,input=json.dumps(body).encode() if body is not None else None,capture_output=True,timeout=45)
+        cp=subprocess.run(cmd,input=json.dumps(body).encode() if body is not None else None,capture_output=True,timeout=45,
+                          creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
         if not cp.returncode or body is not None or b"HTTP 4" in cp.stderr: break
         time.sleep(1+attempt)
     if cp.returncode:

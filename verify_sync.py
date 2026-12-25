@@ -69,4 +69,24 @@ def go(live):
         assert a.execute("select count(*) from sync_events where sent=0").fetchone()[0]==0
         a.close(); b.close()
         print("live" if live else "local","PASS: two stores, isolation, encryption, reverse edit, delete")
-if __name__=="__main__": go("--live" in sys.argv)
+
+def verify_silent_workers():
+    import subprocess
+    from unittest.mock import patch
+    import dashboard
+    expected = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+    ok = subprocess.CompletedProcess([], 0, b"{}", b"")
+    retry = subprocess.CompletedProcess([], 1, b"", b"network unavailable")
+    with patch.object(z.shutil, "which", return_value="gh"), patch.object(z.time, "sleep"), \
+            patch.object(subprocess, "run", side_effect=[retry, ok, ok, ok, ok]) as run:
+        z.gh("repos/test/example")
+        z.gh("repos/test/example/contents/demo", "-X", "PUT", body={})
+        z.upgrade.health(Path("."))
+        dashboard.job_worker("sync")
+        assert dashboard.JOB["ok"] and run.call_count == 5
+        assert all(call.kwargs.get("creationflags", 0) == expected for call in run.call_args_list)
+    print("PASS no console: GitHub read/retry/write, update self-test, dashboard worker")
+
+if __name__=="__main__":
+    verify_silent_workers()
+    go("--live" in sys.argv)

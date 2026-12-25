@@ -4,7 +4,7 @@ from pathlib import Path
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 
-VERSION="1.2.0"
+VERSION="1.2.1"
 ORIGIN="lwtor/WorkKit"
 PUBLIC="AGGbGwXAu/j4mWataJ5BIC3Mp306Gbwd2VEJB9rqJvw="
 FILES=("dashboard.py","dashboard.html","meter.py","workkit.py","capabilities.py","upgrade.py","sync.py","setup_hooks.py","requirements.txt")
@@ -42,7 +42,8 @@ def atomic(path,data):
 
 def health(root):
     subprocess.run([sys.executable,"-I","-B",str(root/"sync.py"),"selftest"],
-                   check=True,timeout=25,capture_output=True)
+                   check=True,timeout=25,capture_output=True,
+                   creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
 
 def deploy(root,hook,info,download,check=health):
     data={name:download(name) for name in FILES}
