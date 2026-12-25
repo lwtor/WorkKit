@@ -21,3 +21,5 @@ python install.py refresh
 7. 从独立消息开始使用“共享偏好 周报：周报先写结论”或“共享交接 项目A：下一步验证安装”。这些内容对所有已配对设备的相关会话可见。禁止分享未获准外传的公司信息。普通记忆、旧记录、代码、登录凭据和文件不自动上传。
 
 8. P1.1 后台还会每日校验同一小版本的签名补丁。仅对用户点名的条目执行 share，绝不扫描上传整个技能目录。命令为 python -I -B ~/.workkit/runtime/sync.py share <skill|rule|workflow>/<名称> <Markdown 路径>。只在用户希望持续跟踪原文件时加 --follow。新设备通过 sync 拉取已共享的内容，用 library 确认；说明源文件不会被改写，脚本和依赖不会跟随。
+
+9. 提供用户级后台的启动方式：Windows 运行 python -I -B "$HOME\.workkit\runtime\dashboard.py" --open，macOS 运行 python3 -I -B ~/.workkit/runtime/dashboard.py --open。默认绑定 127.0.0.1:18321，不向局域网公开。不要主动开启设备登记或上传用户文件。

@@ -21,6 +21,7 @@ jobs:
           python -m pip install --only-binary=:all: -r requirements.txt
       - run: python verify_sync.py
       - run: python verify_p11.py
+      - run: python verify_dashboard.py
       - run: python -B sync.py selftest
       - run: python -c "import install,plistlib; assert plistlib.loads(plistlib.dumps(install.agent()))['StartInterval']==120"
       - run: python verify.py

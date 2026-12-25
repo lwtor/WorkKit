@@ -203,6 +203,7 @@ def main():
                     with db: setcfg(db,"update_error","")
             except Exception as exc:
                 with db: setcfg(db,"update_error",type(exc).__name__)
+        if cmd=="worker" and cfg(db,"sync_pause")=="1": return
         try: tick(db)
         except Exception as exc:
             with db: setcfg(db,"error",type(exc).__name__)

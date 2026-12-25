@@ -372,7 +372,8 @@ def handle(db,d):
                     save(db,w,task,kind,body)
                 db.execute("update sessions set active=1 where sid=?",(s,))
                 parts=list(task_lines(db,w,task))
-        budget=LIMITS.get(os.getenv("WORKKIT_MODE"),3000)
+        mode=db.execute("select value from sync_config where key='mode'").fetchone()
+        budget=LIMITS.get(mode[0] if mode else os.getenv("WORKKIT_MODE"),3000)
         if p in ("你好","今天星期几","你好！"):
             return {}
         if not parts:

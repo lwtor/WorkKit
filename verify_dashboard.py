@@ -1,0 +1,78 @@
+"""Offline P3 tests. No real user databases, credentials, network services or models."""
+import tempfile, os, json, threading, urllib.request, urllib.error
+from pathlib import Path
+import dashboard as web
+from dashboard import wk,z,cap,Meter
+from verify_p11 import Fake
+
+def test(root):
+    web.CODEX=root/"codex"
+    web.roots=lambda:{"Codex":web.CODEX/"skills"}
+    web.METER=Meter(web.CODEX)
+    web.METER.started=True
+    fixture=web.CODEX/"skills"/"example"/"SKILL.md"
+    fixture.parent.mkdir(parents=True)
+    fixture.write_text("---\nname: example\ndescription: hello\n---\nprivate",encoding="utf8")
+    wk.HOME=root/"a"
+    db=wk.open_db()
+    cap.setup(db)
+    z.setcfg(db,"vault","fixture")
+    db.commit()
+    def act(op,**args): return web.action(db,dict(op=op,**args))
+    act("memory",body="月报采用无序列表")
+    m=act("state")["memories"][0]
+    act("memory",id=m["id"],rev=m["rev"],body="周报使用表格")
+    assert not wk.preferences(db,"xx","生成月报")
+    assert wk.preferences(db,"xx","生成周报")
+    try: act("forget",id=m["id"],rev=m["rev"])
+    except ValueError:pass
+    else:raise AssertionError
+    act("forget",id=m["id"],rev=wk.digest("周报使用表格"))
+    assert not wk.preferences(db,"xx","生成周报")
+    key="Codex/example"
+    doc=act("detail",key=key,local=True)
+    act("edit_skill",key=key,rev=doc["rev"],body=doc["body"]+" 2")
+    assert fixture.read_text().strip().endswith("2")
+    doc=act("detail",key=key,local=True)
+    act("import",source=key,key="skill/example",rev=doc["rev"])
+    act("save",key="rule/global",body="示例规范")
+    act("save",key="workflow/test",body="测试步骤")
+    act("setting",key="mode",body="light")
+    act("setting",key="device_alias",body="lab")
+    act("setting",key="device_share",body="1")
+    box=z.Fernet(z.Fernet.generate_key())
+    remote=Fake()
+    home=wk.HOME
+    cap.reconcile(db,home,remote,box)
+    wk.HOME=root/"b"
+    other=wk.open_db()
+    cap.reconcile(other,wk.HOME,remote,box)
+    assert json.loads(z.cfg(other,"peer_list"))[0]["alias"]=="lab"
+    assert len(web.state(other)["assets"])==3
+    act("setting",key="device_share",body="0")
+    cap.reconcile(db,home,remote,box)
+    cap.reconcile(other,wk.HOME,remote,box)
+    assert json.loads(z.cfg(other,"peer_list"))==[]
+    other.close()
+    wk.HOME=home
+    db.close()
+    e={"days":{"day":{}},"last":None}
+    from collections import Counter
+    e["days"]["day"]=Counter()
+    sample=dict(type="event_msg",payload=dict(type="token_count",info=dict(total_token_usage={"total_tokens":21},last_token_usage=dict(input_tokens=17,output_tokens=4,cached_input_tokens=11))))
+    for _ in range(2):web.METER.account(e,"day",sample)
+    assert e["days"]["day"]["calls"]==1 and e["days"]["day"]["input"]==17
+    server=web.server(0)
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    try:
+        url="http://"+server.authority
+        for origin,token,ok in [(url,"wrong",False),("http://example.com",web.TOKEN,False),(url,web.TOKEN,True)]:
+            req=urllib.request.Request(url+"/api",data=b'{"op":"state"}',headers={"Origin":origin,"X-WorkKit":token})
+            try:
+                with urllib.request.urlopen(req) as resp: assert ok and len(json.load(resp)["assets"])==3
+            except urllib.error.HTTPError as ex: assert not ok and ex.code==403
+    finally: server.shutdown();server.server_close()
+    print("PASS memory/index, edit protection, skill backup, capability sync, device privacy, token accounting, request guards")
+
+if __name__=="__main__":
+    with tempfile.TemporaryDirectory() as t:test(Path(t))

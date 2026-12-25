@@ -1,5 +1,5 @@
 """Explicit portable Markdown capabilities. No scripts or recursive uploads."""
-import hashlib, json, os, re, tempfile, uuid, unicodedata
+import platform,time,hashlib, json, os, re, tempfile, uuid, unicodedata
 from pathlib import Path
 import workkit as wk
 
@@ -150,6 +150,20 @@ def reconcile(db,home,remote,box):
         previous={r[0]:r[1:] for r in db.execute("select * from library")}
         planned=[]
         changed=False
+        # Device presence is opt-in and shares only an alias, OS and coarse time.
+        prefs=dict(db.execute("select key,value from sync_config"))
+        peers=doc.setdefault("devices",{})
+        identity=prefs.get("device_id")
+        if not isinstance(peers,dict): raise ValueError("Invalid devices")
+        if identity:
+            if prefs.get("device_share")=="1":
+                device={"alias":prefs.get("device_alias",platform.system()),"os":platform.system(),
+                        "time":int(time.time()//21600)*21600}
+                if peers.get(identity)!=device:
+                    peers[identity]=device
+                    changed=True
+            elif peers.pop(identity,None) is not None:
+                changed=True
         for key in sorted(set(entries)|set(previous)):
             rev,base,conflict,remove=previous.get(key,(None,None,None,0))
             if rev and key not in entries: raise ValueError("Remote entry missing")
@@ -191,6 +205,8 @@ def reconcile(db,home,remote,box):
                     backup(home,key,current)
                     write(path,other["body"])
                 db.execute("insert or replace into library values(?,?,?,null,0)",(key,other["rev"],other["body"]))
+            others=[v for k,v in peers.items() if k!=identity and isinstance(v,dict)]
+            db.execute("insert or replace into sync_config values('peer_list',?)",(json.dumps(others),))
             db.execute("insert or replace into library_meta values(1,?)",(doc["generation"],))
         return
     raise RuntimeError("Concurrent edits, retry next cycle")

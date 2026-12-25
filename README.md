@@ -8,6 +8,28 @@
 
 [完整安装步骤](BOOTSTRAP.md) · Python 3.11 至 3.13、Git、GitHub CLI、Codex。首次 GitHub 登录、钩子信任及新设备配对由用户本人完成。
 
+## P3 · 本机管理后台
+
+已有 1.1 版本先运行一次 git pull --ff-only 和 python install.py refresh。安装之后在终端启动网页服务：
+
+~~~powershell
+# Windows PowerShell
+python -I -B "$HOME\.workkit\runtime\dashboard.py" --open
+~~~
+
+~~~sh
+# macOS
+python3 -I -B ~/.workkit/runtime/dashboard.py --open
+~~~
+
+地址为 http://127.0.0.1:18321/ 。服务只绑定本机，前台启动时按 Ctrl+C 停止，重启电脑后需重新启动。仅供可信单用户电脑使用，其他本机进程也可能访问页面，不要经代理转发到公网。请求校验 Host、来源和会话令牌。后台不会显示恢复密钥。
+
+- 概览与记忆中心提供本地偏好、任务记录与共享交接的搜索和维护。修改或删除 WorkKit 记录不改变宿主对话和 Hindsight 的独立存储。
+- 能力库管理 Skill、规则、流程、冲突与撤销。本机 Skills 区分用户、系统、Agents 和插件缓存。缓存不表示已启用。编辑本机用户技能会做备份，只在明确指定时分享。
+- 设备页默认不发送设备身份。开启登记后，别名、系统和粗略活跃时间加入加密私库。关掉登记不是密钥撤销；断网期间显示为上次记录。同步页支持手动同步和暂停后台数据传输。
+- 更新页可管理兼容补丁、自动检查和可用备份。更新后重新启动网页进程。签名清单涵盖页面、服务程序和统计模块。
+- Token 页按本机时区读取近 30 天 Codex 的 sessions 日志，过滤重复累计快照，展示模型记录的输入、输出、缓存输入和推理用量。结果仅覆盖本机可见记录，可能包括派生会话，不能用作账单。插件注入在有 tiktoken 时按 o200k_base 估算，否则显示字节数。若需该可选功能，请在本机运行 python -m pip install --target "$HOME/.workkit/runtime/.webdeps" tiktoken 。首次使用可能下载词表，统计程序不上传对话。
+
 ## 使用
 
 | 单独发送的消息 | 作用 |

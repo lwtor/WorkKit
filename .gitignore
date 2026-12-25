@@ -19,3 +19,8 @@ config.toml
 *.xml
 pip-*/
 gh-path.txt
+.browser-test/
+.pw/
+.tokens/
+.webdeps/
+.browser-profile/

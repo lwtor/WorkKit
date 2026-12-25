@@ -4,10 +4,10 @@ from pathlib import Path
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 
-VERSION="1.1.0"
+VERSION="1.2.0"
 ORIGIN="lwtor/WorkKit"
 PUBLIC="AGGbGwXAu/j4mWataJ5BIC3Mp306Gbwd2VEJB9rqJvw="
-FILES=("workkit.py","capabilities.py","upgrade.py","sync.py","setup_hooks.py","requirements.txt")
+FILES=("dashboard.py","dashboard.html","meter.py","workkit.py","capabilities.py","upgrade.py","sync.py","setup_hooks.py","requirements.txt")
 ROOT=Path(__file__).resolve().parent
 
 def canonical(obj):
@@ -25,10 +25,11 @@ def verify(release,public=PUBLIC,current=VERSION):
     info=obj["manifest"]
     Ed25519PublicKey.from_public_bytes(base64.b64decode(public)).verify(base64.b64decode(obj["signature"]),canonical(info))
     version=info["version"]
-    if not re.fullmatch(r"\d+\.\d+\.\d+",version) or release["tag_name"]!="v"+version or info["repo"]!=ORIGIN or set(info["files"])!=set(FILES):
+    if not re.fullmatch(r"\d+\.\d+\.\d+",version) or release["tag_name"]!="v"+version or info["repo"]!=ORIGIN:
         raise ValueError("Invalid signed release")
     parse=lambda x: tuple(map(int,x.split("-")[0].split(".")))+("-" not in x,)
     if parse(version)<=parse(current): return None
+    if set(info['files'])!=set(FILES): raise ValueError('Unknown release layout')
     if parse(version)[:2]!=parse(current)[:2]: raise ValueError("Manual feature upgrade required")
     return info
 
