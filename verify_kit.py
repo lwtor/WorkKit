@@ -1,11 +1,13 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import kit
+import workkit as wk
 
 GOOD = "---\nname: review\ndescription: 检查改动\n---\nRead the diff."
 
 with TemporaryDirectory() as tmp:
     root = Path(tmp)
+    wk.HOME=root/".state"
     skill = root / "review"
     skill.mkdir()
     source = skill / "SKILL.md"
@@ -29,6 +31,7 @@ with TemporaryDirectory() as tmp:
         dest.parent.mkdir(parents=True)
         dest.write_bytes(source.read_bytes())
         assert preview()["status"] == "unchanged"
+        assert not preview()["managed"]
         dest.write_text("local")
         assert preview()["status"] == "conflict"
         (skill / "asset").touch()
@@ -40,6 +43,13 @@ with TemporaryDirectory() as tmp:
         assert kit.apply(skill, project, host)[0]["status"] == "created"
         assert kit.apply(skill, project, host)[0]["status"] == "unchanged"
         assert dest.read_bytes() == source.read_bytes()
+        assert preview()["managed"] and preview()["revision"]==1
+        source.write_text(GOOD+" updated",encoding="utf8")
+        assert preview()["status"]=="update-available"
+        assert kit.apply(skill,project,host)[0]["issues"]
+        dest.write_text("manual")
+        assert preview()["issues"]==["target-edited"]
+        source.write_text(GOOD,encoding="utf8")
     import os
     if os.name != "nt":
         linked = root / "linked"

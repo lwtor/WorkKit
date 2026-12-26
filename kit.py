@@ -1,6 +1,7 @@
 """Offline WorkKit commands. No imports from skill directories."""
 import argparse
 import sqlite3
+import os
 import sys
 from contextlib import closing
 import hashlib
@@ -74,6 +75,58 @@ def audit(root):
 TARGETS = {"codex": ".agents", "claude": ".claude"}
 
 
+def registry():
+    import workkit as wk
+    return wk.HOME/"deployments.sqlite"
+
+
+def ledger():
+    path=registry()
+    path.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+    db=sqlite3.connect(path)
+    db.execute("""create table if not exists deployed(
+        target text primary key, source text, sha text, revision integer,
+        previous blob)""")
+    return db
+
+
+def file_key(path):
+    return hashlib.sha256(os.path.normcase(str(path.resolve())).encode()).hexdigest()
+
+
+def ownership(dest):
+    if not registry().is_file():
+        return None
+    uri=registry().resolve().as_uri()+"?mode=ro"
+    with closing(sqlite3.connect(uri,uri=True)) as db:
+        return db.execute("select source,sha,revision from deployed where target=?",
+                          (file_key(dest),)).fetchone()
+
+
+def annotate(row,source,dest):
+    record=ownership(dest)
+    row["managed"]=bool(record)
+    if not record:
+        return
+    original,sha,revision=record
+    row["revision"]=revision
+    row["source_changed"]=sha!=row["sha256"]
+    if not dest.exists():
+        row["target_changed"]=True
+        return
+    row["target_changed"]=dest.stat().st_size>65536 or hashlib.sha256(dest.read_bytes()).hexdigest()!=sha
+    if original!=file_key(source):
+        row["issues"]=["different-source"]
+    elif row["target_changed"]:
+        row["issues"]=["target-edited"]
+    elif row["source_changed"]:
+        row["status"]="update-available"
+        row["issues"]=["explicit-update-required"]
+        return
+    if row["issues"]:
+        row["status"]="conflict"
+
+
 def plan(root, project, host):
     if not project.is_dir() or linked(project):
         raise ValueError("Expected an existing project directory")
@@ -104,6 +157,8 @@ def plan(root, project, host):
         else:
             row["status"] = "conflict"
             row["issues"].append("local-changes")
+        if row["status"]!="blocked":
+            annotate(row,source,dest)
     return rows
 
 
@@ -124,9 +179,14 @@ def apply(root, project, host):
             raise ValueError("Plan changed, preview again")
         if not dest.resolve().is_relative_to(project.resolve()):
             raise ValueError("Destination outside project")
-        with dest.open("xb") as output:
-            output.write(content)
-        row["status"] = "created"
+        with closing(ledger()) as db, db:
+            db.execute("begin immediate")
+            with dest.open("xb") as output:
+                output.write(content)
+            revision=row.get("revision",0)+1
+            db.execute("insert or replace into deployed values(?,?,?,?,null)",
+                       (file_key(dest),file_key(source),row["sha256"],revision))
+            row.update(status="created",managed=True,revision=revision)
     return rows
 
 

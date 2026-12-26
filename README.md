@@ -269,3 +269,9 @@ JSON Lines 和 MCP 在同一只读事务内检查范围并查询数据。项目�
 `python3 -I -B kit.py flow export ID ./handoff.md` 仅创建新文件。包含规则、步骤状态、UTC 时间和全部操作记录，超过 240 字的说明用 details 折叠。导出文件是明文，折叠不会删除内容。请选择私人目录，发给别人前先检查正文。
 
 本轮决定：为项目技能补齐分发记录，继续保留未托管文件的保护。
+
+### 2.3.0 技能分发清单
+
+apply 创建文件后会将规范化路径的摘要、内容摘要和修订号写入本机 deployments.sqlite。plan 显示 managed、revision、source_changed 和 target_changed。既有同内容文件不会自动纳入管理。源更新显示 update-available，目标手改显示 target-edited，普通 apply 不覆盖。旧版本创建的文件没有清单，按未托管处理。
+
+本轮决定：更新和回退都要求指定单个技能、核对修订号并验证目标未被手工修改。
