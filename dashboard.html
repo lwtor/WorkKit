@@ -24,6 +24,25 @@ dialog{border:0;padding:23px;border-radius:16px;width:min(620px,95vw);max-height
 .noteEntry p{color:#213548;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:6px}
 .resumeGrid .panel{min-width:0}
 @media(max-width:650px){.resumeEntry{gap:9px}.resumeEntry>.ico{display:none}.taskNext{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.resumeGrid .panel{padding:15px}}
+.clamp{overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;margin:5px 0}
+.flowDialog{display:grid;gap:12px;min-width:0;overflow-wrap:anywhere}
+.flowDialog>*{min-width:0}
+.flowDialog p{white-space:pre-wrap;color:#34475a}
+.stepFocus{background:#eff9f6;border-left:3px solid var(--green);padding:12px 16px;border-radius:5px}
+.stepFocus small{color:var(--green)}
+.stepFocus p{font-weight:600;font-size:15px}
+.flowNote{padding:6px 0}
+.flowNote p{margin:4px 0}
+.flowDetails{border-top:1px solid var(--line);padding-top:9px}
+.flowDetails summary{cursor:pointer;color:var(--green);font-weight:600;font-size:13px}
+.flowDetails ol{list-style:none;padding:0}
+.flowDetails li{display:flex;gap:10px;padding:7px 0}
+.flowDetails li span{flex:none;display:grid;place-items:center;background:#edf1f5;border-radius:50%;width:23px;height:23px;font-size:12px}
+.flowDetails li.now span{background:var(--green);color:#fff}
+.flowDetails li.now p{font-weight:bold}
+dialog h2{overflow-wrap:anywhere;min-width:0}
+.runLink{font-size:15px;padding:0;text-align:left;border:none;background:none;white-space:normal;overflow-wrap:anywhere;min-width:0;font-weight:600;justify-content:start}
+.runLink:hover{color:var(--green);background:transparent;text-decoration:underline}
 </style></head><body>
 <aside id="rail"><div class="row brand"><svg width="34" height="32" viewBox="0 0 36 32"><path d="M2 6h7l5 14L19 6h6l-8 21h-7z" fill="currentColor"/><path d="M27 6h7l-8 21h-6z" fill="#fff"/></svg>WorkKit</div><nav id="nav"></nav><footer id="foot"></footer></aside>
 <main><div class="topbar"><div class="row"><button class="mobile thin" id="menu">☰</button><span class="hide">个人工作台　 / </span><b id="crumb"></b></div><div class="row"><span class="row tight"><i class="dot"></i>本地运行</span><span class="hide">127.0.0.1</span><button id="refresh" class="thin">刷新</button></div></div><section id="content"><p>正在读取本机数据…</p></section></main>
@@ -74,7 +93,7 @@ function resumePanel(){
  const workEmpty='<div class="starter"><b>从一条任务开始</b><p>在项目会话中输入「新建任务：周报」并另起一行记录「下一步：核对数据」。</p></div>'
  const runEmpty='<div class="starter"><b>没有未结束的流程</b><p>使用本机流程清单保存每个步骤的结果。</p></div>'
  return '<div class="split resumeGrid">'+panel('继续工作',work||workEmpty,btn('任务列表','go:tasks','link','arrow'))+
- panel('待接续流程',runs.map(x=>'<article class="resumeEntry"><div class="resumeBody"><div class="between wrap"><b>'+E(x.name)+'</b>'+pill(x.state==='waiting'?'等待':'进行中',x.state==='waiting'?'warn':'')+'</div><p class="taskNext">'+E(x.state==='waiting'?x.last:x.current)+'</p><div class="routeMeter"><progress value="'+x.completed+'" max="'+x.total+'"></progress><small>'+x.completed+' / '+x.total+'</small></div></div></article>').join('')||runEmpty,btn('流程记录','go:flows','link','arrow'))+'</div>'
+ panel('待接续流程',runs.map(x=>'<article class="resumeEntry"><div class="resumeBody"><div class="between wrap">'+btn(x.name,'flow:'+x.id,'runLink')+pill(x.state==='waiting'?'等待':'进行中',x.state==='waiting'?'warn':'')+'</div><p class="taskNext">'+E(x.state==='waiting'?x.last:x.current)+'</p><div class="routeMeter"><progress value="'+x.completed+'" max="'+x.total+'"></progress><small>'+x.completed+' / '+x.total+'</small></div></div></article>').join('')||runEmpty,btn('流程记录','go:flows','link','arrow'))+'</div>'
 }
 async function taskDialog(row,page=1){
  const x=await api('task-detail',{scope:row.scope,task:row.task,page})
@@ -162,16 +181,49 @@ function taskView(){
  return title('按项目别名、范围前缀、任务名或编号查找。请在对应项目的会话中使用恢复命令。')+
   panel('我的任务',filterBar(['活跃','归档','全部']))
 }
+const flowStates={active:'进行中',waiting:'等待',completed:'已完成',cancelled:'已取消'}
+const flowActions={done:'完成这一步',wait:'等待',resume:'恢复',cancel:'取消流程'}
+let currentRun
+function flowEntry(x){
+ const label=x.state==='waiting'?'warn':x.current?'':'neutral'
+ return '<article class="resumeEntry"><div class="resumeBody"><div class="row wrap"><b>'+E(x.name)+'</b>'+pill(flowStates[x.state],label)+'</div>'+
+  (x.current?'<p class="clamp">当前步骤 · '+E(x.current)+'</p>':'')+
+  (x.last?'<p class="clamp">最近记录 · '+E(x.last)+'</p>':'')+
+  '<div class="routeMeter"><progress value="'+x.completed+'" max="'+x.total+'"></progress><small>'+x.completed+' / '+x.total+' 步</small></div>'+
+  '<small>'+E(timeLabel(x.updated*1000))+'</small></div>'+btn(x.current?'处理':'查看','flow:'+x.id,'thin','arrow')+'</article>'
+}
 function flowPage(){
- const states={active:'进行中',waiting:'等待',completed:'已完成',cancelled:'已取消'}
- const group=(label,rows)=>panel(label,rows.map(x=>
-  '<article class="gap" style="overflow-wrap:anywhere"><div class="between"><strong>'+E(x.name)+'</strong><small>'+states[x.state]+' · '+x.completed+'/'+x.total+'</small></div>'+
-  (x.current?'<p>当前步骤 · '+E(x.current)+'</p>':'')+
-  (x.last?'<p>最近记录 · '+E(x.last)+'</p>':'')+
-  '<small>'+E(new Date(x.updated*1000).toLocaleString())+' · 版本 '+x.revision+'</small><p><code>kit.py flow show '+E(x.id)+'</code></p></article>'
- ).join('<hr>')||blank('暂无流程'))
- return title('仅显示本机记录，每组最近 15 项。使用命令行查看完整历史或推进步骤。')+
-  group('待接续',data.runs.open)+group('最近结束',data.runs.closed)
+ const group=(label,rows)=>panel(label,rows.map(flowEntry).join('')||blank('暂无流程'))
+ return title('查看步骤与记录，手动确认推进。每组显示最近 15 项。')+
+  '<div class="col">'+group('待接续',data.runs.open)+group('最近结束',data.runs.closed)+'</div>'
+}
+async function openRun(id){
+ const x=await api('flow-detail',{key:id})
+ currentRun=x
+ const inputs=Object.entries(x.inputs).map(([id,value])=>'<div class="flowNote"><small>来自 '+E(id)+'</small><p>'+E(value)+'</p></div>').join('')
+ const steps=x.steps.map((s,i)=>'<li class="'+(i===x.completed&&x.current?'now':'')+'"><span>'+(i<x.completed?'✓':i+1)+'</span><p>'+E(s.text)+'</p></li>').join('')
+ const history=x.history.map(h=>'<div class="flowNote"><small>第 '+h.step+' 步 · '+flowActions[h.action]+' · '+E(timeLabel(h.time*1000))+'</small><p>'+E(h.note)+'</p></div>').join('')
+ const body='<div class="row wrap">'+pill(flowStates[x.state],x.state==='waiting'?'warn':'')+'<small>已完成 '+x.completed+' / '+x.total+' 步 · 版本 '+x.revision+'</small></div>'+
+  (x.rules?'<div class="flowNote"><b>必读规则</b><p>'+E(x.rules)+'</p></div>':'')+
+  (x.current?'<div class="stepFocus"><small>第 '+(x.completed+1)+' 步</small><p>'+E(x.current)+'</p></div>':'')+
+  (x.state==='waiting'&&x.history.length?note('正在等待 · '+x.history[0].note):'')+
+  inputs+'<details class="flowDetails"><summary>流程步骤</summary><ol>'+steps+'</ol></details>'+
+  (history?'<details class="flowDetails"><summary>操作记录 · 最近 '+x.history.length+' 条</summary>'+history+'</details>':'')+
+  (x.current?'<label>结果或原因<textarea id="runNote" maxlength="2000" rows="3" placeholder="填写这一步的结果，或说明为何需要等待"></textarea></label><small>仅保存在本机，请勿填写敏感信息。</small>':'')+
+  '<details class="flowDetails"><summary>查看命令</summary><code>kit.py flow show '+E(x.id)+'</code></details>'
+ const actions=x.current?btn('取消流程','run:cancel','danger')+(x.state==='waiting'?btn('恢复','run:resume','primary'):btn('等待','run:wait')+btn('完成这一步','run:done','primary')):''
+ dialog(x.name,'<div class="flowDialog">'+body+'</div>',actions,()=>{})
+ $('modal').scrollTop=0
+}
+async function submitRun(action){
+ const x=currentRun,body=$('runNote').value.trim()
+ if(!body)throw Error('请先填写结果或原因')
+ const confirmed=action==='cancel'&&confirm('确认取消整个流程？此运行无法恢复，历史记录将保留。')
+ if(action==='cancel'&&!confirmed)return
+ const result=await api('flow-action',{key:x.id,revision:x.revision,action,body,confirmed})
+ await refresh()
+ await openRun(result.id)
+ toast('流程已更新')
 }
 function render(){
 nav()
@@ -193,6 +245,8 @@ let [k,n]=a.split(':')
 if(k=='close')return $('modal').close()
 if(k=='ok'||k=='del'||k=='detach'||k=='local'||k=='remote')return dialogFn(k)
 if(k=='go'){$('rail').classList.remove('open');location.hash=n;return}
+if(k=='flow')return openRun(n)
+if(k=='run')return submitRun(n)
 if(k=='recent')return taskDialog(data.recentTasks[n])
 if(k=='task')return taskDialog(taskRows[n])
 if(k=='notes')return taskDialog(currentTask,+n)

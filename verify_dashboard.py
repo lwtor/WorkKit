@@ -117,3 +117,26 @@ with tempfile.TemporaryDirectory() as temp:
     assert web.task_detail(db,row)["archived"]
     db.close()
 print("PASS workspace detail")
+
+with tempfile.TemporaryDirectory() as temp:
+    wk.HOME=Path(temp)
+    db=wk.open_db()
+    web.flows.setup(db)
+    key=web.flows.start(db,dict(name="工作",rules="核对",
+        steps=["第一项",dict(id="next",text="第二项",needs=["step-1"])]))["id"]
+    def step(action,rev,body="说明",confirmed=False):
+        return web.action(db,dict(op="flow-action",key=key,action=action,revision=rev,
+                                  body=body,confirmed=confirmed))
+    assert step("done",0)["revision"]==1
+    detail=web.action(db,dict(op="flow-detail",key=key))
+    assert detail["inputs"]=={"step-1":"说明"} and detail["rules"]=="核对"
+    for args in [("done",0),("cancel",1),("done",1,"密码"),("shell",1)]:
+        try:
+            step(*args)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(args)
+    assert step("cancel",1,confirmed=True)["state"]=="cancelled"
+    db.close()
+print("PASS dashboard flow controls")

@@ -80,6 +80,44 @@ def task_page(db,d):
     return dict(rows=rows[:15],page=page,more=len(rows)>15)
 
 
+def flow_detail(db,key):
+    check(isinstance(key,str) and re.fullmatch("[0-9a-f]{32}",key),"无效的流程编号")
+    flows.setup(db)
+    with db:
+        db.execute("begin")
+        item=flows.show(db,key,False)
+        spec=json.loads(db.execute("select spec from runs where id=?",(key,)).fetchone()[0])
+        item["steps"]=flows.validate(spec)
+        item["rules"]=spec.get("rules","")
+        item["inputs"]=flows.context(db,key)["inputs"] if item["current"] else {}
+        rows=db.execute("""select position,action,note,stamp,revision from run_log
+                 where run=? order by revision desc limit 20""",(key,))
+        item["history"]=[dict(step=p+1,action=a,note=n,time=t,revision=r) for p,a,n,t,r in rows]
+        return item
+
+
+def flow_action(db,d):
+    key=d.get("key")
+    rev=d.get("revision")
+    action=d.get("action")
+    note=d.get("body")
+    check(isinstance(key,str) and re.fullmatch("[0-9a-f]{32}",key),"无效的流程编号")
+    check(type(rev) is int and rev>=0,"无效版本")
+    check(action in ("wait","resume","done","cancel"),"无效的流程操作")
+    check(isinstance(note,str) and 1<=len(note.strip())<=2000,"请填写 1 至 2000 字说明")
+    check(not wk.SECRET.search(note) and not wk.PRIVATE.search(note),"说明可能包含私人信息，请先移除")
+    if action=="cancel":
+        check(d.get("confirmed") is True,"请确认结束流程")
+    flows.setup(db)
+    try:
+        result=flows.advance(db,key,rev,action,note.strip())
+    except ValueError as exc:
+        if "Stale revision" in str(exc):
+            raise ValueError("其他窗口已更新流程。请保留说明并重新查看。") from exc
+        raise
+    return dict(id=key,revision=result["revision"],state=result["state"])
+
+
 def task_detail(db, d):
     scope=d.get("scope")
     task=d.get("task")
@@ -167,6 +205,7 @@ def action(db,d):
     op=d["op"]
     key=d.get("key","")
     body=d.get("body","").strip()
+    if op=="flow-detail":return flow_detail(db,key)
     if op=="task-detail":return task_detail(db,d)
     if op=="tasks":return task_page(db,d)
     if op=="search":return search_memories(db,d)
@@ -187,6 +226,7 @@ def action(db,d):
     global JOB
     with LOCK:
         check(not JOB or JOB.get("done"),"后台操作执行中，请稍后重试")
+        if op=="flow-action":return flow_action(db,d)
         if op in ("sync","update","rollback","pause","resume"):
             check((ROOT/"updater.json").exists(),"请从安装目录启动")
             JOB=dict(op=op,done=False)
