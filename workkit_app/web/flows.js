@@ -168,6 +168,25 @@ const {
           x.waits +
           " 次</small>" +
           hotspots +
+          (x.failures
+            ? "<p>其中失败 " +
+              x.failures +
+              " 次，已重试 " +
+              x.retries +
+              " 次</p>" +
+              x.failure_steps
+                .map(
+                  (f) =>
+                    "<p><code>" +
+                    E(f.step) +
+                    "</code> · 失败 " +
+                    f.failures +
+                    " 次 · 重试 " +
+                    f.retries +
+                    " 次</p>",
+                )
+                .join("")
+            : "") +
           "</div></article>"
         );
       })
@@ -177,7 +196,7 @@ const {
       (report.more ? btn("下一页", "insights:" + (page + 1)) : "");
     dialog(
       "流程复盘",
-      "<p>按清单内容分组。每次进入等待计一次，列出次数最多的三个步骤。完成数的分母包含进行中和已取消的运行。</p>" +
+      "<p>按清单内容分组。每次进入等待计一次，含步骤失败。失败后恢复计为重试，不代表最终成功。各列出前三个步骤。完成数的分母包含进行中和已取消的运行。</p>" +
         (content || blank("暂无运行记录")),
       nav,
       () => {},

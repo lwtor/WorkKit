@@ -60,3 +60,16 @@ def test_history_cursor_excludes_new_events(db):
     )
     with pytest.raises(ValueError):
         flow_history(db, key, -1)
+
+
+def test_failures_separate_from_normal_waits(db):
+    flows.setup(db)
+    spec = dict(name="check", steps=["one"])
+    for actions in [("wait", "resume", "fail", "resume", "fail", "cancel"), ("fail",)]:
+        key = flows.start(db, spec)["id"]
+        for rev, action in enumerate(actions):
+            flows.advance(db, key, rev, action, "private failure note")
+    group = flows.insights(db)["groups"][0]
+    assert (group["waits"], group["failures"], group["retries"]) == (4, 3, 1)
+    assert group["failure_steps"] == [dict(step="step-1", failures=3, retries=1)]
+    assert "private failure note" not in str(group)

@@ -63,12 +63,16 @@ def insights(db: sqlite3.Connection, offset: int) -> sqlite3.Cursor:
                    sum(state='waiting') waiting,sum(state='active') active,max(updated) last,min(id) sample
             from grouped group by code order by last desc,code limit 11 offset ?
         ), pauses as (
-            select g.code,l.position,count(*) times,count(distinct l.run) affected
+            select g.code,l.position,count(*) times,count(distinct l.run) affected,
+                sum(l.action='fail') failures,
+                sum(case when l.action='fail' and successor.action='resume' then 1 else 0 end) retries
             from grouped g join summaries s on s.code=g.code
-            join run_log l on l.run=g.id and l.action in ('wait','fail') group by g.code,l.position
+            join run_log l on l.run=g.id and l.action in ('wait','fail')
+            left join run_log successor on successor.run=l.run and successor.revision=l.revision+1
+            group by g.code,l.position
         )
         select s.code,s.total,s.finished,s.cancelled,s.waiting,s.active,s.last,s.sample,
-               p.position,p.times,p.affected from summaries s left join pauses p on p.code=s.code
+               p.position,p.times,p.affected,p.failures,p.retries from summaries s left join pauses p on p.code=s.code
         order by s.last desc,s.code,p.times desc,p.position""",
         (offset,),
     )

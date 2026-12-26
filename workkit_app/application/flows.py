@@ -233,7 +233,7 @@ def insights(db: Connection, page: int = 1) -> dict[str, Any]:
 
     db.create_function("flow_identity", 1, identity, deterministic=True)
     rows = runs.insights(db, (page - 1) * 10).fetchall()
-    groups: dict[str, tuple[list[Any], list[tuple[int, int, int]]]] = {}
+    groups: dict[str, tuple[list[Any], list[tuple[int, int, int, int, int]]]] = {}
     for (
         code,
         total,
@@ -246,18 +246,20 @@ def insights(db: Connection, page: int = 1) -> dict[str, Any]:
         index,
         times,
         affected,
+        failures,
+        retries,
     ) in rows:
         values = groups.setdefault(
             code, ([total, completed, cancelled, waiting, active, last, sample], [])
         )
         if index is not None:
-            values[1].append((index, times, affected))
+            values[1].append((index, times, affected, failures, retries))
     report = []
     for code, (stats, delays) in list(groups.items())[:10]:
         total, completed, cancelled, waiting, active, last, sample = stats
         spec = json.loads(runs.spec(db, sample).fetchone()[0])
         steps = validate(spec)
-        hot = [dict(step=steps[i]["id"], events=n, runs=count) for i, n, count in delays[:3]]
+        hot = [dict(step=steps[i]["id"], events=n, runs=count) for i, n, count, _, _ in delays[:3]]
         report.append(
             dict(
                 name=spec["name"],
@@ -268,7 +270,14 @@ def insights(db: Connection, page: int = 1) -> dict[str, Any]:
                 waiting=waiting,
                 active=active,
                 last=last,
-                waits=sum(n for _, n, _ in delays),
+                waits=sum(n for _, n, _, _, _ in delays),
+                failures=sum(f for _, _, _, f, _ in delays),
+                retries=sum(r for _, _, _, _, r in delays),
+                failure_steps=[
+                    dict(step=steps[i]["id"], failures=f, retries=r)
+                    for i, _, _, f, r in sorted(delays, key=lambda x: (-x[3], x[0]))[:3]
+                    if f
+                ],
                 hotspots=hot,
             )
         )
