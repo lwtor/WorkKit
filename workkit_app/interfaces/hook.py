@@ -5,6 +5,7 @@ import sys
 from contextlib import closing
 
 from workkit_app.application import sessions
+from workkit_app.diagnostics import report
 
 
 def main():
@@ -14,5 +15,5 @@ def main():
         with closing(sessions.open_db()) as db:
             print(json.dumps(sessions.handle(db, json.load(sys.stdin))))
     except Exception as exc:
-        print("WorkKit: " + type(exc).__name__, file=sys.stderr)
+        report("hook", exc)
         print("{}")

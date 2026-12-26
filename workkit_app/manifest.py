@@ -4,6 +4,7 @@ Paths are relative to the checkout or runtime root. Keep forward slashes on Wind
 """
 
 LOCAL_FILES = (
+    "workkit_app/diagnostics.py",
     "workkit_app/infrastructure/persistence/procedure_repository.py",
     "workkit_app/infrastructure/persistence/memory_repository.py",
     "workkit_app/infrastructure/persistence/task_repository.py",

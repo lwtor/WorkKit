@@ -30,6 +30,7 @@ from workkit_app.application.records import (
 )
 from workkit_app.application.records import Drafts as Drafts
 from workkit_app.application.records import memory_rev as memory_rev
+from workkit_app.diagnostics import report
 from workkit_app.infrastructure.meter import Meter
 from workkit_app.paths import ROOT, WEB, codex_home, dashboard_port
 
@@ -227,7 +228,8 @@ def job_worker(op):
         ok = result.returncode == 0
         result_text = result.stdout.decode(errors="ignore").strip() if op == "update" and ok else ""
         JOB = dict(op=op, ok=ok, done=True, when=int(time.time()), result=result_text[:60])
-    except Exception:
+    except Exception as exc:
+        report("worker", exc)
         JOB = dict(op=op, ok=False, done=True, when=int(time.time()))
 
 
@@ -471,7 +473,8 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(200, result)
         except (ValueError, KeyError, sqlite3.IntegrityError) as exc:
             self.respond(400, {"error": str(exc)[:140]})
-        except Exception:
+        except Exception as exc:
+            report("dashboard", exc)
             self.respond(500, {"error": "操作未完成，请检查本机配置或刷新重试"})
 
 

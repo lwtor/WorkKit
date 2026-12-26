@@ -6,6 +6,7 @@ import os
 import time
 import uuid
 
+from workkit_app.diagnostics import RevisionConflict
 from workkit_app.domain.procedures import TRANSITIONS, check_text, validate
 from workkit_app.infrastructure.persistence import procedure_repository as runs
 
@@ -71,7 +72,7 @@ def advance(db, key, revision, action, note):
         db.execute("begin immediate")
         item = show(db, key, False)
         if item["revision"] != revision:
-            raise ValueError("Stale revision, read flow show again")
+            raise RevisionConflict("Stale revision, read flow show again")
         state = TRANSITIONS.get(item["state"], {}).get(action)
         if not state:
             raise ValueError("Action unavailable in current state")

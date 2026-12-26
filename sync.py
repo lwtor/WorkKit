@@ -9,8 +9,13 @@ def main():
     sys.path.insert(0, str(root / ".deps"))
     sys.path.insert(0, str(root))
     from workkit_app.application.sync import main as run_entry
+    from workkit_app.diagnostics import report
 
-    return run_entry()
+    try:
+        return run_entry()
+    except Exception as exc:
+        report("sync", exc)
+        return 1
 
 
 if __name__ == "__main__":

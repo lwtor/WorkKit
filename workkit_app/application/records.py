@@ -7,6 +7,7 @@ import time
 
 from workkit_app.application import flows
 from workkit_app.application import sessions as wk
+from workkit_app.diagnostics import ValidationError
 from workkit_app.infrastructure.persistence import memory_repository as mem_store
 from workkit_app.infrastructure.persistence import procedure_repository as runs
 from workkit_app.infrastructure.persistence import task_repository as task_store
@@ -239,4 +240,4 @@ def search_memories(db, options, limit=25):
 
 def check(condition, msg="内容已变化，请刷新后重试"):
     if not condition:
-        raise ValueError(msg)
+        raise ValidationError(msg)
