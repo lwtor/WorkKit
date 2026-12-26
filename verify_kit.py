@@ -1,6 +1,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import kit
+from skill_files import resource_status
 import workkit as wk
 
 GOOD = "---\nname: review\ndescription: 检查改动\n---\nRead the diff."
@@ -88,3 +89,29 @@ with TemporaryDirectory() as tmp:
     reject(3,False)
     reject(3,True)
 print("PASS managed revisions and rollback")
+with TemporaryDirectory() as tmp:
+    root=Path(tmp)
+    first=root/"review"
+    second=root/"another"
+    first.mkdir()
+    second.mkdir()
+    (first/"assets").mkdir()
+    (first/"assets"/"foo.txt").write_text("secret contents")
+    (first/"SKILL.md").write_text(GOOD+"""
+[guide](references/missing.md)
+`assets/foo.txt`
+[external](https://example.com/a)
+[private](../private.txt)
+[windows](C:/old/file.txt)
+""",encoding="utf8")
+    (second/"SKILL.md").write_text(GOOD,encoding="utf8")
+    report=list(kit.quality(root))
+    assert "secret contents" not in str(report)
+    codes={w["code"] for w in report[1]["warnings"]}
+    assert {"duplicate-name","missing-resource","local-dependency","outside-skill","nonportable-path"}<=codes
+    assert not resource_status(first,"https://example.com")
+    assert resource_status(first,"%2E%2E/file")=="outside-skill"
+    if os.name!="nt":
+        (first/"linked").symlink_to(second,target_is_directory=True)
+        assert resource_status(first,"linked/SKILL.md")=="linked-resource"
+print("PASS skill quality")

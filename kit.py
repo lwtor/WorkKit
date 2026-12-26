@@ -9,6 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from skill_files import (
     linked,
+    quality,
     inspect_skill,
     audit,
     registry,
@@ -43,6 +44,7 @@ from snapshots import (
 
 
 HELP = {
+    "quality":"检查技能引用、同名和路径可迁移性",
     "audit":"检查单文件技能目录",
     "plan":"只读预览某一宿主的分发差异",
     "apply":"创建缺失的技能副本",
@@ -82,6 +84,7 @@ def main():
         epilog="示例  kit.py flow preview examples/release.json  |  kit.py query . tasks")
     parser.add_argument("--version",action="version",version="WorkKit "+workkit.VERSION)
     commands = CommandGroup(parser)
+    commands.add_parser("quality").add_argument("source",type=Path)
     lint = commands.add_parser("audit")
     lint.add_argument("source", type=Path)
     for command in ("plan", "apply", "update-copy", "rollback-copy"):
@@ -149,6 +152,10 @@ def main():
             with closing(workkit.open_db()) as db:
                 print(json.dumps(flows.run(db, args), ensure_ascii=False, indent=2))
             return 0
+        if args.command=="quality":
+            report=list(quality(args.source))
+            print(json.dumps(report,ensure_ascii=False,indent=2))
+            return int(any(row["issues"] for row in report))
         rows = (audit(args.source) if args.command == "audit" else
                 (apply if args.command == "apply" else plan)(args.source, args.project, args.host))
     except json.JSONDecodeError as exc:

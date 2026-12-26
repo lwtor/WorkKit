@@ -389,3 +389,9 @@ kit.py 保留 CLI 和原有函数导入。skill_files.py 管理技能，workspac
 `python3 -I -B kit.py --help` 列出每条命令用途，`--version` 显示当前源码或本机副本版本。两者均无需第三方依赖。版本常量统一在 workkit.VERSION，签名升级模块沿用 upgrade.VERSION 导出。
 
 本轮决定：补技能资源检查，特别关注文档中存在但分发后不可用的本地依赖。
+
+### 2.11.0 技能质量提示
+
+`python3 -I -B kit.py quality ./skills` 参考 [Agent Skills 文件引用约定](https://agentskills.io/specification#file-references)，检查同名、长说明、常见 Markdown 链接及反引号包裹的 scripts、references、assets 引用。报告只给问题代码和行号，每个技能最多 100 条提示，不读取附件正文、不访问网络。local-dependency 表示存在依赖但单文件分发不会带走它。属于启发式扫描，无法覆盖复杂 Markdown 或动态路径。提示不单独导致失败，基础检查错误返回 1。
+
+本轮决定：增加两种宿主的一次性只读对照，保留逐宿主显式写入。

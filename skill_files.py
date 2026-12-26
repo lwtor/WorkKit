@@ -244,3 +244,50 @@ def change_copy(source_dir, project, host, revision, rollback=False):
         finally:
             temp.unlink(missing_ok=True)
     return dict(status="rolled-back" if rollback else "updated",revision=revision+1,sha256=sha)
+
+
+def resource_status(root, reference):
+    from urllib.parse import unquote
+    text=unquote(reference.split("#",1)[0].split("?",1)[0]).replace("\\","/")
+    if not text or re.match(r"^(?:https?|mailto):",text,re.I):
+        return None
+    if text.startswith(("/","~","$")) or ":" in text or "\0" in text:
+        return "nonportable-path"
+    parts=Path(text).parts
+    if ".." in parts:
+        return "outside-skill"
+    path=root
+    for part in parts:
+        path=path/part
+        if linked(path):
+            return "linked-resource"
+    return "local-dependency" if path.is_file() else "missing-resource"
+
+
+def quality(root):
+    from collections import Counter
+    rows=audit(root)
+    names=Counter(r["name"] for r in rows if r["name"])
+    for row in rows:
+        file=Path(row["path"])
+        warnings=[]
+        if names[row["name"]]>1:
+            warnings.append(dict(code="duplicate-name"))
+        if not {"unreadable","too-large"}.intersection(row["issues"]):
+            lines=file.read_text(encoding="utf-8-sig").splitlines()
+            if len(lines)>=500:
+                warnings.append(dict(code="long-instructions"))
+            for line_no,line in enumerate(lines,1):
+                refs=re.findall(r"\]\(<?([^\s)>]+)",line)
+                refs+=re.findall(r"`((?:scripts|assets|references)/[^`]+)`",line)
+                if re.search(r"(?:[A-Za-z]:[\\/]|/(?:Users|home)/|~/)",line):
+                    warnings.append(dict(code="machine-specific",line=line_no))
+                for ref in dict.fromkeys(refs):
+                    try:
+                        code=resource_status(file.parent,ref)
+                    except (OSError,ValueError):
+                        code="invalid-path"
+                    if code:
+                        warnings.append(dict(code=code,line=line_no))
+        yield dict(path=str(file),name=row["name"],issues=row["issues"],
+                   warnings=warnings[:100],warning_count=len(warnings))
