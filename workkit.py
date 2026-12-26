@@ -3,7 +3,7 @@ import uuid, tempfile, time
 import hashlib, json, os, re, sqlite3, sys
 from pathlib import Path
 
-VERSION="2.12.1"
+VERSION="2.13.0"
 HOME = Path(os.environ.get("WORKKIT_HOME", Path.home()/".workkit"))
 LIMITS = {"light":1000, "balanced":3000, "deep":8000}
 RECALL = re.compile(r"继续|恢复|接着|上次|之前|进度|交接|待办|记得|记忆|偏好|回顾|resume|recall",re.I)
@@ -156,7 +156,13 @@ def task_choices(db, w, title=None, page=1, archived=False):
     label = "归档列表" if archived else "任务列表"
     if not rows:
         return "本页没有匹配的任务。"
-    lines = [f"{task[:12]} {label}" for task,label in rows[:5]]
+    def short(name):
+        if len(json.dumps(name,ensure_ascii=False).encode())<=96:
+            return name
+        while name and len(json.dumps(name,ensure_ascii=False).encode())>90:
+            name=name[:-1]
+        return name+"…"
+    lines = [f"{task[:12]} {short(name)}" for task,name in rows[:5]]
     if len(rows)>5:
         lines.append(f"更多请查{label} {page+1}" if title is None else "另有同名任务，请查任务列表")
     return f"请用“{command} 编号”选择。\n" + "\n".join(lines)
@@ -170,7 +176,7 @@ def resolve(db,w,s,p,writing):
     link=db.execute("select b.task from bindings b join task_index t on b.task=t.task where b.sid=? and t.scope=? and t.archived=0",(s,w)).fetchone()
     first = p.splitlines()[0]
     listing = re.fullmatch(r"(任务列表|归档列表)(?: +([1-9][0-9]{0,4}))?", first)
-    if listing:
+    if listing and p==first:
         return None,task_choices(db,w,page=int(listing[2] or 1),archived=listing[1]=="归档列表")
     change = re.fullmatch(r"(归档任务|重开任务) +([a-fA-F0-9]{8,24})",p)
     if change:
@@ -184,8 +190,12 @@ def resolve(db,w,s,p,writing):
         if archive:
             db.execute("delete from bindings where task=?",(task,))
         return None,("已归档 " if archive else "已重开，请恢复任务 ")+task[:12]
-    pick=PICK.search(first)
+    pick=PICK.fullmatch(first)
     named = re.fullmatch(r"(?:恢复|继续)任务[：:] *(.+)",first)
+    if first.startswith(("任务列表","归档列表","归档任务","重开任务")):
+        return None,"任务命令格式有误。请单独输入列表和页码，或任务操作和编号。"
+    if not named and not pick and first.startswith(("恢复任务","继续任务")) and first not in ("恢复任务","继续任务"):
+        return None,"任务格式有误。请用“恢复任务 编号”或“继续任务：名称”。"
     title = None
     if named:
         ids=db.execute("select task from task_index where archived=0 and scope=? and title=? limit 2",
@@ -422,7 +432,7 @@ def handle(db,d):
             link=db.execute("select b.task from bindings b join task_index t on b.task=t.task where b.sid=? and t.scope=? and t.archived=0",(s,w)).fetchone()
             msg=(d.get("last_assistant_message") or "").strip()
             progress=re.fullmatch(r"(?:进度[：:]\s*(.{3,300})|(步骤[^\n]{2,240}完成[。！]?))",msg)
-            if active and link and progress and not SECRET.search(msg):
+            if active and link and progress and not SECRET.search(msg) and not PRIVATE.search(msg):
                 save(db,w,link[0],"进度",progress[1] or progress[2])
             db.execute("update sessions set active=0 where sid=?",(s,))
             return {}

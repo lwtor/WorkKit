@@ -46,3 +46,21 @@ with tempfile.TemporaryDirectory() as tmp:
     assert not ask("下一步：填写密码")
     db.close()
 print("PASS tasks")
+
+with tempfile.TemporaryDirectory() as tmp:
+    wk.HOME=Path(tmp)
+    db=wk.open_db()
+    ask("新建任务：保留\n约束：保留状态")
+    key=db.execute("select task from tasks").fetchone()[0][:12]
+    for command in ("任务列表 0","归档任务 abc","恢复任务 "+key+"bad-suffix","继续任务：","重开任务"):
+        assert "格式有误" in ask(command+"\n进度：误写记录")
+    assert not db.execute("select 1 from events where body='误写记录'").fetchone()
+    assert "保留状态" in ask("继续")
+    for i in range(6):
+        ask("新建任务："+str(i)+"🎨"*39)
+    db.execute("insert or replace into sync_config values('mode','light')")
+    result=ask("任务列表")
+    assert "任务列表 2" in result and len(result.encode())<=1000
+    assert key in ask("任务列表 2")
+    db.close()
+print("PASS invalid commands and light list budgets")
