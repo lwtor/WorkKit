@@ -104,6 +104,19 @@ def local_plan(prepare=False):
                 python="3.11+",packages=[],network=False,schedule=False)
 
 
+def disable_local():
+    events={}
+    local_guard(events)
+    if "unchanged" not in events.values():
+        print("Local hooks already disabled.")
+        return
+    helper=RUN/"setup_hooks.py"
+    if not helper.is_file() or helper.is_symlink():
+        raise SystemExit("Local hook helper missing or linked")
+    subprocess.run([sys.executable,"-I","-B",str(helper),"remove"],check=True)
+    print("Local hooks disabled. Restart Codex. Local records retained.")
+
+
 def install_local(prepare):
     report=local_plan(prepare)
     if report["blockers"]:
@@ -121,10 +134,14 @@ def install_local(prepare):
 
 def run():
     parser=argparse.ArgumentParser()
-    parser.add_argument("action",choices=["plan-local","local","join","create","refresh","enable","disable"])
+    parser.add_argument("action",choices=["disable-local","plan-local","local","join","create","refresh","enable","disable"])
     parser.add_argument("repo",nargs="?")
     parser.add_argument("--prepare-only",action="store_true")
     args=parser.parse_args()
+    if args.action=="disable-local":
+        if args.repo or args.prepare_only:
+            parser.error("disable-local takes no additional arguments")
+        return disable_local()
     if args.action=="plan-local":
         if args.repo:
             parser.error("plan-local takes no repository")

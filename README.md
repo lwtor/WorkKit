@@ -341,3 +341,9 @@ python3 -I -B kit.py rollback-copy ./skills/review ./project --host codex --revi
 执行 `python3 install.py plan-local` 预览本机安装。添加 --prepare-only 可查看仅准备 CLI 时的文件清单。create、unchanged、backup-and-replace 分别表示新增、不变、备份后替换。blockers 非空时返回 1。预检不会创建运行目录或改写 Hook。真正安装会再次检查。
 
 本轮决定：停用本机 Hook 时复用相同的精确匹配，遇到自定义配置保持原样。
+
+### 2.6.2 停用本机接入
+
+使用安装时的相同解释器执行 `python3 install.py disable-local` 后重启 Codex。仅删除匹配的纯本机 Hook，保留 CLI、数据库、第三方配置和备份。重复执行不新增文件。完整安装中的 disable 仅管理同步调度，与此命令用途不同。
+
+本轮决定：下一步为保留下来的本机数据库提供独立备份与恢复演练。

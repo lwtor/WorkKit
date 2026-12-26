@@ -80,3 +80,27 @@ with tempfile.TemporaryDirectory() as tmp:
         assert install.local_plan()["blockers"]
         assert not root.exists()
 print("PASS local preflight")
+
+with tempfile.TemporaryDirectory() as tmp:
+    root=Path(tmp)/"local"
+    codex=Path(tmp)/"codex"
+    with patch.object(install,"ROOT",root),patch.object(install,"RUN",root/"runtime"),patch.dict(os.environ,{"CODEX_HOME":str(codex)}):
+        os.environ.pop("WORKKIT_HOME",None)
+        install.disable_local()
+        assert not root.exists() and not codex.exists()
+        codex.mkdir()
+        path=codex/"hooks.json"
+        custom={"hooks":[{"type":"command","command":"other"}]}
+        path.write_text(json.dumps({"hooks":{"Stop":[custom]}}))
+        install.install_local(False)
+        wk.HOME=root
+        db=wk.open_db()
+        db.close()
+        install.disable_local()
+        result=json.loads(path.read_bytes())["hooks"]
+        assert result["Stop"]==[custom] and not result["SessionStart"]
+        assert (root/"state.sqlite").exists() and (install.RUN/"kit.py").exists()
+        files=list(codex.iterdir())
+        install.disable_local()
+        assert set(files)==set(codex.iterdir())
+print("PASS disable preserves third-party hooks")
