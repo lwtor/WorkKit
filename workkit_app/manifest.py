@@ -44,6 +44,7 @@ LOCAL_FILES = (
     "workkit_app/web/dashboard.js",
 )
 RUNTIME_FILES = LOCAL_FILES + (
+    "workkit_app/infrastructure/github.py",
     "sync.py",
     "requirements.txt",
     "workkit_app/application/sync.py",

@@ -12,8 +12,16 @@ package = ROOT / "workkit_app"
 allowed = {
     "domain": {"domain"},
     "infrastructure": {"infrastructure", "domain", "paths", "manifest"},
-    "application": {"application", "domain", "infrastructure", "paths", "manifest"},
-    "interfaces": {"interfaces", "application", "domain", "infrastructure", "paths", "manifest"},
+    "application": {"diagnostics", "application", "domain", "infrastructure", "paths", "manifest"},
+    "interfaces": {
+        "diagnostics",
+        "interfaces",
+        "application",
+        "domain",
+        "infrastructure",
+        "paths",
+        "manifest",
+    },
 }
 for path in package.rglob("*.py"):
     layer = path.relative_to(package).parts[0]

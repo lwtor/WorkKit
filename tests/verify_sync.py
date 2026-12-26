@@ -107,18 +107,19 @@ def verify_silent_workers():
     import subprocess
     from unittest.mock import patch
 
+    from workkit_app.infrastructure import github
     from workkit_app.interfaces import dashboard
 
     expected = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
     ok = subprocess.CompletedProcess([], 0, b"{}", b"")
     retry = subprocess.CompletedProcess([], 1, b"", b"network unavailable")
     with (
-        patch.object(z.shutil, "which", return_value="gh"),
-        patch.object(z.time, "sleep"),
+        patch.object(github.shutil, "which", return_value="gh"),
+        patch.object(github.time, "sleep"),
         patch.object(subprocess, "run", side_effect=[retry, ok, ok, ok, ok]) as run,
     ):
-        z.gh("repos/test/example")
-        z.gh("repos/test/example/contents/demo", "-X", "PUT", body={})
+        github.gh("repos/test/example")
+        github.gh("repos/test/example/contents/demo", "-X", "PUT", body={})
         z.upgrade.health(Path("."))
         dashboard.job_worker("sync")
         assert dashboard.JOB["ok"] and run.call_count == 5
