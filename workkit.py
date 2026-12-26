@@ -215,10 +215,10 @@ def task_lines(db,w,task):
     row=db.execute("select title from task_info where scope=? and task=?",(w,task)).fetchone()
     if row and row[0]:
         yield "任务名："+row[0]
-    for kind in ("约束","待办","进度"):
+    for kind in ("下一步","进度","约束","决策","待办"):
         for i,b in db.execute("select id,body from events where scope=? and sid=? and kind=? order by id desc",(w,task,kind)):
             yield f"{kind}#{i} {b}"
-            if kind=="进度":
+            if kind in ("进度","下一步"):
                 break
 
 def size(s):
@@ -411,7 +411,7 @@ def handle(db,d):
             return {}
         if "不要保存" in p or "不要记录" in p or PRIVATE.search(p):
             return {}
-        records=re.findall(r"^(约束|待办|进度)[：:][ \t]*(.+)$",p,re.M)
+        records=re.findall(r"^(约束|待办|进度|下一步|决策)[：:][ \t]*(.+)$",p,re.M)
         match=PAGE.search(p)
         task=None
         parts=[]
