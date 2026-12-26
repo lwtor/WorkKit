@@ -9,6 +9,21 @@ main{margin-left:216px}.topbar{height:64px;padding:0 32px;background:#fff;border
 dialog{border:0;padding:23px;border-radius:16px;width:min(620px,95vw);max-height:88vh;color:inherit;box-shadow:0 20px 60px #142c3d38}dialog::backdrop{background:#0a1c2d77}dialog label{display:block;font-size:13px;color:var(--muted);margin:14px 0 5px}dialog textarea,dialog input:not([type=checkbox]),dialog select{display:block;width:100%;margin-top:6px;color:#172432;font-size:14px}textarea,pre{font:13px/1.7 Consolas,"Microsoft YaHei",monospace;resize:vertical;white-space:pre-wrap;word-wrap:break-word}pre{background:#f6f8fa;padding:14px;border-radius:10px;max-height:42vh;overflow:auto}#toast{position:fixed;bottom:26px;left:50%;transform:translateX(-50%);padding:12px 22px;background:#142330;color:white;border-radius:10px;max-width:95%;z-index:5}#error{color:#ad3434;margin-top:12px}.right{justify-content:flex-end}.mobile{display:none}.muted{color:var(--muted)}.tight{gap:6px}.stack{display:grid;gap:14px}
 @media(max-width:1120px){.cards{grid-template-columns:repeat(2,1fr)}.split{grid-template-columns:1fr}.bars{height:190px}}
 @media(max-width:800px){aside{display:none;width:230px;z-index:4;box-shadow:4px 0 28px #15253638}aside.open{display:flex}.mobile{display:flex}main{margin:0}#content{padding:20px 14px}.topbar{padding:0 14px}.hide{display:none}.card,.panel{padding:14px}.cards{gap:9px}.card b{font-size:23px}.card .ico{display:none}.item{flex-wrap:wrap}.item .grow{min-width:130px}.heading{align-items:flex-start;flex-wrap:wrap}h1{font-size:23px}.bar span{font-size:10px}.bars{height:156px;margin-left:42px}.panel .between{flex-wrap:wrap}.search{width:100%}}
+.resumeEntry{display:flex;align-items:center;gap:14px;padding:15px 0;border-bottom:1px solid var(--line);min-width:0}
+.resumeEntry:last-child{border:0;padding-bottom:2px}
+.resumeBody{flex:1;min-width:0;overflow-wrap:anywhere}
+.resumeBody b{font-size:15px}
+.taskNext{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:3px 0;color:#47596c}
+.routeMeter{display:flex;align-items:center;gap:12px}
+.routeMeter progress{flex:1;min-width:0;width:100%;height:6px;border:0;border-radius:8px;overflow:hidden;background:#e9eef2;accent-color:var(--green)}
+.routeMeter progress::-webkit-progress-bar{background:#e9eef2}
+.routeMeter progress::-webkit-progress-value{background:var(--green);border-radius:8px}
+.starter,.commandBox{padding:14px;background:#f5f8fa;border-radius:10px;margin:14px 0;overflow-wrap:anywhere}
+.commandBox{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center}
+.noteEntry{border-bottom:1px solid var(--line);padding:14px 0}
+.noteEntry p{color:#213548;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:6px}
+.resumeGrid .panel{min-width:0}
+@media(max-width:650px){.resumeEntry{gap:9px}.resumeEntry>.ico{display:none}.taskNext{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.resumeGrid .panel{padding:15px}}
 </style></head><body>
 <aside id="rail"><div class="row brand"><svg width="34" height="32" viewBox="0 0 36 32"><path d="M2 6h7l5 14L19 6h6l-8 21h-7z" fill="currentColor"/><path d="M27 6h7l-8 21h-6z" fill="#fff"/></svg>WorkKit</div><nav id="nav"></nav><footer id="foot"></footer></aside>
 <main><div class="topbar"><div class="row"><button class="mobile thin" id="menu">☰</button><span class="hide">个人工作台　 / </span><b id="crumb"></b></div><div class="row"><span class="row tight"><i class="dot"></i>本地运行</span><span class="hide">127.0.0.1</span><button id="refresh" class="thin">刷新</button></div></div><section id="content"><p>正在读取本机数据…</p></section></main>
@@ -45,9 +60,41 @@ function syncState(){return data.error?'上次失败':!data.repo?'尚未绑定':
 function syncPanel(){
 let status=syncState(),conflicts=data.assets.filter(x=>x.state=='冲突').length+data.shares.filter(x=>x.versions.length>1).length
 return panel('同步状态','<div class="gap row">'+ico('sync')+'<div class="grow line"><h3>'+E(data.repo||'尚未绑定')+'</h3><small>GitHub 私库 · 加密传输</small></div></div>'+kv('上次成功',date(data.last))+kv('待上传记录',data.pending+' 条')+kv('能力副本待处理',data.assets.filter(x=>x.state!='已同步').length+' 项')+kv('冲突',conflicts+' 项')+btn('立即同步','sync','full gap','sync'),pill(status,status=='同步正常'?'':'warn'))}
+let taskRows=[],currentTask
+const timeLabel=ms=>ms?new Date(ms).toLocaleString('zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}):'旧记录'
+function taskEntry(r,index,home=false){
+ const body='<div class="resumeBody"><div class="row wrap"><b>'+E(r.title)+'</b>'+pill(r.project,'neutral')+'</div>'+
+ '<p class="taskNext">'+E(r.next||'还没有下一步记录')+'</p><small>'+E(timeLabel(r.updated))+(r.archived?' · 已归档':'')+'</small></div>'
+ return '<article class="resumeEntry">'+ico('flow',r.archived?'purple':'')+body+btn('详情',(home?'recent:':'task:')+index,'thin','arrow')+'</article>'
+}
+function resumePanel(){
+ const work=data.recentTasks.map((r,i)=>taskEntry(r,i,true)).join('')
+ const waiting=data.runs.open.filter(x=>x.state==='waiting')
+ const runs=[...waiting,...data.runs.open.filter(x=>x.state!=='waiting')].slice(0,3)
+ const workEmpty='<div class="starter"><b>从一条任务开始</b><p>在项目会话中输入「新建任务：周报」并另起一行记录「下一步：核对数据」。</p></div>'
+ const runEmpty='<div class="starter"><b>没有未结束的流程</b><p>使用本机流程清单保存每个步骤的结果。</p></div>'
+ return '<div class="split resumeGrid">'+panel('继续工作',work||workEmpty,btn('任务列表','go:tasks','link','arrow'))+
+ panel('待接续流程',runs.map(x=>'<article class="resumeEntry"><div class="resumeBody"><div class="between wrap"><b>'+E(x.name)+'</b>'+pill(x.state==='waiting'?'等待':'进行中',x.state==='waiting'?'warn':'')+'</div><p class="taskNext">'+E(x.state==='waiting'?x.last:x.current)+'</p><div class="routeMeter"><progress value="'+x.completed+'" max="'+x.total+'"></progress><small>'+x.completed+' / '+x.total+'</small></div></div></article>').join('')||runEmpty,btn('流程记录','go:flows','link','arrow'))+'</div>'
+}
+async function taskDialog(row,page=1){
+ const x=await api('task-detail',{scope:row.scope,task:row.task,page})
+ currentTask=row
+ const command=(x.archived?'重开任务 ':'恢复任务 ')+x.id
+ const notes=x.notes.map(y=>'<div class="noteEntry">'+pill(y.kind,'neutral')+' <small>#'+y.id+'</small><p>'+E(y.body)+(y.clipped?'…（已截断）':'')+'</p></div>').join('')
+ const paging=(page>1?btn('上一页','notes:'+(page-1)):'')+(x.more?btn('下一页','notes:'+(page+1)):'')
+ dialog(x.title,'<div class="between">'+pill(x.project)+'<small>'+(x.archived?'已归档':'活跃')+' · 第 '+page+' 页</small></div>'+
+ '<div class="commandBox"><code id="taskCommand">'+E(command)+'</code>'+btn('复制指令','copytask','primary')+'</div>'+
+ '<p>复制后在对应项目的 Codex 会话里发送。'+(x.archived?'重开后再按编号恢复。':'')+'</p>'+
+ (notes||blank('暂无任务记录')),paging,()=>{})
+}
+async function copyTask(){
+ const node=$('taskCommand')
+ try{await navigator.clipboard.writeText(node.textContent);toast('已复制任务指令')}
+ catch{const range=document.createRange();range.selectNodeContents(node);const selection=getSelection();selection.removeAllRanges();selection.addRange(range);$('error').textContent='已选中指令，请手动复制'}
+}
 function home(){let {sum,ratio,total}=totals(),d=data,rec=d.memories.slice(0,3),installed=Object.values(d.hooks).filter(x=>x===1).length
 return title('查看本机的工作数据、能力与运行状态',btn('新增记忆','newmem','','plus')+btn('添加能力','newasset','primary','plus'))+
-'<div class="col"><div class="cards">'+card('brain','本地记忆',N(d.memoryTotal),d.shares.length+' 条跨设备记录')+card('cube','共享能力',N(d.assets.length),d.skills.length+' 个本机 Skills','blue')+card('chart','近 '+days+' 天 Token',d.stats.ready?short(total):'…',N(sum('calls'))+' 次模型调用','purple')+card('clock','输入缓存命中率',ratio,short(sum('cached'))+' 已缓存输入','sand')+'</div><div class="split">'+chart()+syncPanel()+'</div><div class="split">'+panel('最近记忆',rec.map((x,i)=>memRow(x,i)).join('')||blank('还没有本地记忆'),btn('查看全部','go:memory','link','arrow'))+panel('本机环境',listrow('pc',d.alias,d.system+' · 本机',pill('当前设备'))+listrow('skill','Codex 接入',installed+' / 3 个钩子已配置',btn('详情','go:devices','link'),'blue')+listrow('up','WorkKit v'+d.ver,d.updates?'自动升级已开启':'自动升级未开启',btn('管理','go:updates','link'),'purple'))+'</div></div>'}
+'<div class="col">'+resumePanel()+'<div class="cards">'+card('brain','本地记忆',N(d.memoryTotal),d.shares.length+' 条跨设备记录')+card('cube','共享能力',N(d.assets.length),d.skills.length+' 个本机 Skills','blue')+card('chart','近 '+days+' 天 Token',d.stats.ready?short(total):'…',N(sum('calls'))+' 次模型调用','purple')+card('clock','输入缓存命中率',ratio,short(sum('cached'))+' 已缓存输入','sand')+'</div><div class="split">'+chart()+syncPanel()+'</div><div class="split">'+panel('最近记忆',rec.map((x,i)=>memRow(x,i)).join('')||blank('还没有本地记忆'),btn('查看全部','go:memory','link','arrow'))+panel('本机环境',listrow('pc',d.alias,d.system+' · 本机',pill('当前设备'))+listrow('skill','Codex 接入',installed+' / 3 个钩子已配置',btn('详情','go:devices','link'),'blue')+listrow('up','WorkKit v'+d.ver,d.updates?'自动升级已开启':'自动升级未开启',btn('管理','go:updates','link'),'purple'))+'</div></div>'}
 function memRow(m,i){return listrow('brain',m.kind==='pref'?'偏好':m.kind,'#'+m.id+' · '+m.scope+'　'+m.body,btn('查看','mem:'+i,'thin'))}
 const typeName={skill:'Skill',rule:'个人规则',workflow:'工作流程'}
 function filterBar(labels){return '<div class="between wrap"><div class="tabs">'+labels.map((x,i)=>btn(x,'filter:'+x,(filter===x||!filter&&!i)?'on':'')).join('')+'</div><input type="search" id="q" class="search" placeholder="搜索名称或内容" value="'+E(q)+'"></div><div id="results" class="gap"></div>'}
@@ -105,16 +152,15 @@ function taskResults(){
   try{
    const x=await api('tasks',{query:q,mode:filter||'活跃',page:taskPage})
    if(id!==taskRequest||box!==$('results'))return
-   const rows=x.rows.map(r=>'<article class="gap" style="overflow-wrap:anywhere"><div class="between wrap"><strong>'+E(r.title)+'</strong>'+pill(r.archived?'已归档':'活跃',r.archived?'neutral':'')+'</div>'+
-   '<p>'+E(r.project)+' · '+(r.updated?E(new Date(r.updated).toLocaleString()):'旧记录')+'</p>'+
-   '<p>下一步 · '+E(r.next||'暂无记录')+'</p><code>'+(r.archived?'重开任务 ':'恢复任务 ')+E(r.id)+'</code></article>')
-   box.innerHTML='<div class="between"><small>第 '+x.page+' 页</small><div>'+(taskPage>1?btn('上一页','tp:'+(taskPage-1)):'')+(x.more?btn('下一页','tp:'+(taskPage+1)):'')+'</div></div>'+(rows.join('<hr>')||blank('没有匹配的任务'))
+   taskRows=x.rows
+   const rows=x.rows.map((r,i)=>taskEntry(r,i))
+   box.innerHTML='<div class="between"><small>第 '+x.page+' 页</small><div>'+(taskPage>1?btn('上一页','tp:'+(taskPage-1)):'')+(x.more?btn('下一页','tp:'+(taskPage+1)):'')+'</div></div>'+(rows.join('')||blank('没有匹配的任务'))
   }catch(e){if(id===taskRequest)box.textContent=e.message}
  },120)
 }
 function taskView(){
  return title('按项目别名、范围前缀、任务名或编号查找。请在对应项目的会话中使用恢复命令。')+
-  panel('项目任务',filterBar(['活跃','归档','全部']))
+  panel('我的任务',filterBar(['活跃','归档','全部']))
 }
 function flowPage(){
  const states={active:'进行中',waiting:'等待',completed:'已完成',cancelled:'已取消'}
@@ -147,6 +193,10 @@ let [k,n]=a.split(':')
 if(k=='close')return $('modal').close()
 if(k=='ok'||k=='del'||k=='detach'||k=='local'||k=='remote')return dialogFn(k)
 if(k=='go'){$('rail').classList.remove('open');location.hash=n;return}
+if(k=='recent')return taskDialog(data.recentTasks[n])
+if(k=='task')return taskDialog(taskRows[n])
+if(k=='notes')return taskDialog(currentTask,+n)
+if(k=='copytask')return copyTask()
 if(k=='tp'){taskPage=+n;results();return}
 if(k=='mp'){memPage=+n;results();return}
 if(k=='filter'){taskPage=memPage=1;if(n==='跨设备')memScope='';filter=n;render();return}

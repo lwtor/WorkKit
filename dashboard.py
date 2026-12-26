@@ -65,7 +65,7 @@ def task_page(db,d):
     mode=d.get("mode","活跃")
     check(isinstance(term,str) and len(term)<=120,"搜索最多 120 字")
     check(type(page) is int and 1<=page<=100000 and mode in ("活跃","归档","全部"),"无效的筛选条件")
-    sql="""select t.task,coalesce(t.title,'未命名'),t.archived,t.updated,
+    sql="""select t.scope,t.task,coalesce(t.title,'未命名'),t.archived,t.updated,
            coalesce(p.alias,substr(t.scope,1,8)),
            (select substr(body,1,300) from ordered_notes where scope=t.scope and sid=t.task
             and kind='下一步' order by activity desc,id desc limit 1)
@@ -75,9 +75,27 @@ def task_page(db,d):
             or instr(coalesce(p.alias,''),lower(?)) or instr(substr(t.scope,1,8),lower(?))
             or instr(substr(t.task,1,12),lower(?)))
            order by t.updated desc,t.scope,t.task limit 16 offset ?"""
-    rows=[dict(id=k[:12],title=t,archived=bool(a),updated=u//1000000,project=p,next=n)
-          for k,t,a,u,p,n in db.execute(sql,(mode,mode=="归档",term,term,term,term,(page-1)*15))]
+    rows=[dict(scope=w,task=k,id=k[:12],title=t,archived=bool(a),updated=u//1000000,project=p,next=n)
+          for w,k,t,a,u,p,n in db.execute(sql,(mode,mode=="归档",term,term,term,term,(page-1)*15))]
     return dict(rows=rows[:15],page=page,more=len(rows)>15)
+
+
+def task_detail(db, d):
+    scope=d.get("scope")
+    task=d.get("task")
+    page=d.get("page",1)
+    check(isinstance(scope,str) and isinstance(task,str) and type(page) is int and
+          1<=page<=100000, "无效的任务请求")
+    row=db.execute("""select coalesce(title,'未命名'),archived,coalesce(p.alias,substr(t.scope,1,8))
+                      from task_index t left join projects p on p.scope=t.scope
+                      where t.scope=? and t.task=?""",(scope,task)).fetchone()
+    check(row,"任务已不存在，请刷新列表")
+    notes=[dict(id=i,kind=k,body=b,clipped=n>2000) for i,k,b,n in db.execute("""
+        select id,kind,substr(body,1,2000),length(body) from ordered_notes
+        where scope=? and sid=? and kind in ('下一步','进度','约束','决策','待办')
+        order by activity desc,id desc limit 11 offset ?""",(scope,task,(page-1)*10))]
+    return dict(id=task[:12],title=row[0],archived=bool(row[1]),project=row[2],
+                notes=notes[:10],more=len(notes)>10,page=page)
 
 
 def search_memories(db, options, limit=25):
@@ -122,7 +140,7 @@ def state(db):
     path=ROOT/"updater.json"
     meta=json.loads(path.read_bytes()) if path.exists() else {}
     count,used=db.execute("select count(*),coalesce(sum(used),0) from turns").fetchone()
-    return dict(health=z.latest_health(db),runs=flows.overview(db),assets=assets,memories=recent["rows"],memoryTotal=recent["total"],shares=shares,stats=METER.refresh(),job=JOB,hooks=hooks(),
+    return dict(recentTasks=task_page(db,{})["rows"][:3],health=z.latest_health(db),runs=flows.overview(db),assets=assets,memories=recent["rows"],memoryTotal=recent["total"],shares=shares,stats=METER.refresh(),job=JOB,hooks=hooks(),
        skills=[dict(key=k,intro=head(p)) for k,p in skills().items()],
        ver=up.VERSION,installed=bool(meta),updates=bool(meta and not meta.get("paused")),checked=meta.get("checked"),
        rollback=bool(meta.get("backup")),repo=cfg.get("vault"),last=cfg.get("success"),error=cfg.get("error"),updateError=cfg.get("update_error"),
@@ -149,6 +167,7 @@ def action(db,d):
     op=d["op"]
     key=d.get("key","")
     body=d.get("body","").strip()
+    if op=="task-detail":return task_detail(db,d)
     if op=="tasks":return task_page(db,d)
     if op=="search":return search_memories(db,d)
     if op=="state":return state(db)

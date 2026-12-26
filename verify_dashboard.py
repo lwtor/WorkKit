@@ -104,3 +104,16 @@ with tempfile.TemporaryDirectory() as temp:
     assert not web.task_page(db,dict(mode="归档"))["rows"]
     db.close()
 print("PASS dashboard tasks")
+with tempfile.TemporaryDirectory() as temp:
+    wk.HOME=Path(temp)
+    db=wk.open_db()
+    msg=dict(cwd=temp,session_id="s",hook_event_name="UserPromptSubmit")
+    wk.handle(db,dict(msg,prompt="新建任务：审阅\n"+"\n".join(f"待办：工作{i}" for i in range(12))))
+    row=web.task_page(db,{})["rows"][0]
+    first=web.task_detail(db,row)
+    assert first["more"] and len(first["notes"])==10
+    assert len(web.task_detail(db,dict(row,page=2))["notes"])==2
+    wk.handle(db,dict(msg,prompt="归档任务 "+row["id"]))
+    assert web.task_detail(db,row)["archived"]
+    db.close()
+print("PASS workspace detail")

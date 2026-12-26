@@ -28,6 +28,9 @@ def check(port,smoke=False):
         if smoke:
             click("go:tasks")
             page.get_by_text("演示任务",exact=False).first.wait_for()
+            click("task:0")
+            assert page.locator("#taskCommand").inner_text().startswith("恢复任务 ")
+            page.locator("#modal [data-a=close]").click()
             click("filter:归档")
             page.get_by_text("没有匹配的任务").first.wait_for()
             click("go:flows")
