@@ -14,6 +14,7 @@ WEB_SCRIPTS = (
     "flows.js",
     "router.js",
     "actions.js",
+    "theme.js",
     "dashboard.js",
 )
 

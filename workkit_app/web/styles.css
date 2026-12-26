@@ -62,7 +62,7 @@ select,
 input,
 textarea {
   background: var(--surface);
-  border: 1px solid #dce3e8;
+  border: 1px solid var(--line);
   border-radius: 8px;
   padding: 8px 13px;
   font-size: 13px;
@@ -82,7 +82,7 @@ button:disabled {
   cursor: wait;
 }
 button:hover {
-  background: #f0f4f6;
+  background: var(--soft);
 }
 button.primary {
   background: var(--accent);
@@ -207,7 +207,7 @@ main {
   font-size: 13px;
 }
 .topbar b {
-  color: #1d2b38;
+  color: var(--ink);
 }
 .dot {
   width: 7px;
@@ -232,8 +232,8 @@ main {
   color: #985606;
 }
 .neutral {
-  background: #edf1f6;
-  color: #526479;
+  background: var(--soft);
+  color: var(--muted);
 }
 #content {
   max-width: 1580px;
@@ -345,7 +345,7 @@ main {
   right: 0;
   background: repeating-linear-gradient(
     90deg,
-    #e6eaee 0 4px,
+    var(--line) 0 4px,
     transparent 4px 7px
   );
 }
@@ -354,7 +354,7 @@ main {
   right: calc(100% + 10px);
   transform: translateY(-50%);
   font-size: 11px;
-  color: #748193;
+  color: var(--muted);
 }
 .bar {
   position: relative;
@@ -383,7 +383,7 @@ main {
 .item,
 .kv {
   padding: 14px 0;
-  border-bottom: 1px solid #edf0f3;
+  border-bottom: 1px solid var(--line);
 }
 .item:last-child,
 .kv:last-child {
@@ -410,7 +410,7 @@ main {
   padding: 11px 0;
 }
 .kv strong {
-  color: #273647;
+  color: var(--ink);
   font-weight: 500;
   word-break: break-all;
   text-align: right;
@@ -450,11 +450,11 @@ main {
 .tabs button {
   border: 0;
   background: transparent;
-  color: #536278;
+  color: var(--muted);
 }
 .tabs button.on {
-  background: #dff3ee;
-  color: #087466;
+  background: var(--mint);
+  color: var(--green);
 }
 .line {
   overflow: hidden;
@@ -463,7 +463,7 @@ main {
 }
 .track {
   height: 7px;
-  background: #edf2f4;
+  background: var(--soft);
   border-radius: 9px;
   margin: 12px 0;
   overflow: hidden;
@@ -496,7 +496,7 @@ dialog select {
   display: block;
   width: 100%;
   margin-top: 6px;
-  color: #172432;
+  color: var(--ink);
   font-size: 14px;
 }
 textarea,
@@ -510,7 +510,7 @@ pre {
   word-wrap: break-word;
 }
 pre {
-  background: #f6f8fa;
+  background: var(--soft);
   padding: 14px;
   border-radius: 10px;
   max-height: 42vh;
@@ -649,7 +649,7 @@ pre {
   overflow: hidden;
   text-overflow: ellipsis;
   margin: 3px 0;
-  color: #47596c;
+  color: var(--ink);
 }
 .routeMeter {
   display: flex;
@@ -664,11 +664,11 @@ pre {
   border: 0;
   border-radius: 8px;
   overflow: hidden;
-  background: #e9eef2;
+  background: var(--soft);
   accent-color: var(--green);
 }
 .routeMeter progress::-webkit-progress-bar {
-  background: #e9eef2;
+  background: var(--soft);
 }
 .routeMeter progress::-webkit-progress-value {
   background: var(--green);
@@ -677,7 +677,7 @@ pre {
 .starter,
 .commandBox {
   padding: 14px;
-  background: #f5f8fa;
+  background: var(--soft);
   border-radius: 10px;
   margin: 14px 0;
   overflow-wrap: anywhere;
@@ -694,7 +694,7 @@ pre {
   padding: 14px 0;
 }
 .noteEntry p {
-  color: #213548;
+  color: var(--ink);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   margin-top: 6px;
@@ -737,10 +737,10 @@ pre {
 }
 .flowDialog p {
   white-space: pre-wrap;
-  color: #34475a;
+  color: var(--ink);
 }
 .stepFocus {
-  background: #eff9f6;
+  background: var(--mint);
   border-left: 3px solid var(--green);
   padding: 12px 16px;
   border-radius: 5px;
@@ -781,7 +781,7 @@ pre {
   flex: none;
   display: grid;
   place-items: center;
-  background: #edf1f5;
+  background: var(--soft);
   border-radius: 50%;
   width: 23px;
   height: 23px;
@@ -824,7 +824,7 @@ dialog h2 {
   justify-content: space-between;
   text-align: left;
   padding: 12px 16px;
-  background: #f7fafb;
+  background: var(--soft);
 }
 .templateChoice small {
   display: block;
@@ -832,7 +832,7 @@ dialog h2 {
 }
 .templateChoice:hover {
   border-color: var(--green);
-  background: #eefaf5;
+  background: var(--mint);
 }
 .flowDetails li > div {
   min-width: 0;
@@ -957,4 +957,41 @@ h3,
     height: 75%;
     mask-image: linear-gradient(90deg, transparent, #000);
   }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+[data-theme="dark"] body {
+  --surface: #192729;
+  --ink: #e6f1f0;
+  --canvas: #101a1c;
+  --soft: #233437;
+  --green: #71dfbf;
+  --mint: #19463e;
+  --line: #344849;
+  --muted: #aabdbd;
+  --accent: #087568;
+}
+[data-theme="dark"] :is(.notice, .blue) {
+  background: #203949;
+  color: #a0d6ff;
+}
+[data-theme="dark"] .purple {
+  background: #382f50;
+  color: #d8c2ff;
+}
+[data-theme="dark"] :is(.sand, .warn) {
+  background: #483922;
+  color: #ffcf89;
+}
+[data-theme="dark"] :is(.danger, #error) {
+  color: #ff9890;
+}
+[data-theme="dark"] #toast {
+  background: #d7f7eb;
+  color: #14332b;
+}
+[data-theme="dark"] dialog::backdrop {
+  background: #020b10a6;
 }
