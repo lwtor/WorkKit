@@ -8,7 +8,7 @@ import tempfile
 
 ROOT=Path(__file__).resolve().parent
 TESTS=["upgrade","sync","p11","dashboard","kit","flows","tasks","review",
-       "health","projects","archive","reader","backup","core"]
+       "health","projects","archive","reader","backup","journey","core"]
 
 
 def main():

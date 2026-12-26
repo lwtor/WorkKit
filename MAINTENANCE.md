@@ -18,7 +18,7 @@ python -m pip install -r requirements-mcp.txt playwright
 python verify_all.py --mcp --browser chrome
 ```
 
-默认运行 14 组，附加 MCP 和浏览器后 16 组。Edge 用 --browser msedge。统一入口分进程执行，列出所有失败组。单独复现可运行对应 verify_*.py；浏览器单独运行时要加 smoke，默认使用 Edge。
+默认运行 15 组，附加 MCP 和浏览器后 17 组。Edge 用 --browser msedge。统一入口分进程执行，列出所有失败组。单独复现可运行对应 verify_*.py；浏览器单独运行时要加 smoke，默认使用 Edge。
 
 ## 已配对设备升级
 
@@ -46,3 +46,7 @@ python verify_all.py --mcp --browser chrome
 实际安装时会在 ~/.workkit 下的新暂存目录准备依赖与文件，先执行自检，再执行真实配对或同步，最后替换运行文件。请关闭网页服务，避免其他写入进程和调度并发替换文件。旧运行文件保存在 ~/.workkit/install-backups 的独立子目录，备份仅包含发生变化的文件。捕获到替换失败时尝试恢复原副本。
 
 这不是跨系统事务。已执行的钥匙串写入、私库变更、数据库更新或调度注册不随程序文件回退。中断后先确认本机和私库配对状态，再决定使用 refresh 还是 join，不要重复 create。强制结束、断电或备份文件被占用时需要核对安装目录。已有自定义钩子请先人工核对，不能直接覆盖。
+
+## 已安装副本的端到端回归
+
+verify_journey.py 使用临时用户目录、临时 Codex 目录和关闭第三方依赖的独立 Python 进程。它实际执行 plan-local、local、三个 Hook、CLI 查询、随机回环端口 HTTP 请求、备份、隔离恢复和停用，检查禁用后记录仍在。此测试不登录 Codex，也不替代真实宿主的 Hook 信任确认。若操作系统不允许绑定回环端口，请在允许本机端口的测试环境运行。
