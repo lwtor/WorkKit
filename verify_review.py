@@ -72,3 +72,35 @@ with TemporaryDirectory() as tmp:
     assert not wd.review_page(db,"folded",1)["groups"]
     db.close()
 print("PASS paged review and undo")
+
+with TemporaryDirectory() as tmp:
+    wk.HOME=Path(tmp)
+    db=wk.open_db()
+    with db:
+        for project,task in [("demo","first"),("demo","second"),("else","third")]:
+            db.execute("insert into tasks values(?,?)",(project,task))
+            wk.save(db,project,task,"约束","周报先列关键指标")
+            wk.save(db,project,task,"决策","不要保存本机数据")
+            wk.save(db,project,task,"决策","核实密码后更新")
+            wk.save(db,project,task,"进度","工作已完成")
+        wk.save(db,"demo","first","约束","只执行本地检查")
+        wk.save(db,"demo","first","决策","只执行本地检查")
+    groups=wd.lessons(db,wk)["groups"]
+    assert len(groups)==1 and groups[0]["count"]==2
+    group=groups[0]
+    assert not wk.preferences(db,"demo","周报")
+    pref=wd.promote(db,wk,1,group["token"])["id"]
+    assert "关键指标" in wk.preferences(db,"demo","周报")[0]
+    assert not wk.preferences(db,"else","周报")
+    assert not wd.lessons(db,wk)["groups"]
+    assert not db.execute("select 1 from sync_events").fetchone()
+    try:
+        wd.promote(db,wk,1,group["token"])
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("stale promotion")
+    db.execute("delete from events where id=?",(group["sources"][0]["id"],))
+    assert db.execute("select count(*) from pref_sources where pref=?",(pref,)).fetchone()[0]==1
+    db.close()
+print("PASS project lessons, evidence and isolation")

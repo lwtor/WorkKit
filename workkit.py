@@ -3,7 +3,7 @@ import uuid, tempfile, time
 import hashlib, json, os, re, sqlite3, sys
 from pathlib import Path
 
-VERSION="2.21.0"
+VERSION="2.22.0"
 HOME = Path(os.environ.get("WORKKIT_HOME", Path.home()/".workkit"))
 LIMITS = {"light":1000, "balanced":3000, "deep":8000}
 RECALL = re.compile(r"继续|恢复|接着|上次|之前|进度|交接|待办|记得|记忆|偏好|回顾|resume|recall",re.I)
@@ -29,6 +29,14 @@ def open_db():
     end;
     create view if not exists ordered_notes as
         select e.*,coalesce(a.seq,0) as activity from events e left join task_activity a on a.ref=e.id;
+    create table if not exists pref_sources(pref integer,source integer,primary key(pref,source));
+    create index if not exists by_source on pref_sources(source);
+    create trigger if not exists unlink_source_delete after delete on events begin
+        delete from pref_sources where pref=old.id or source=old.id;
+    end;
+    create trigger if not exists unlink_source_edit after update of body on events when old.body!=new.body begin
+        delete from pref_sources where pref=old.id or source=old.id;
+    end;
     create table if not exists folds(hidden integer primary key, kept integer not null, token text not null);
     create index if not exists fold_parent on folds(kept);
     create trigger if not exists unfold_delete after delete on events begin

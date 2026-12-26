@@ -127,6 +127,29 @@ const typeName={skill:'Skill',rule:'个人规则',workflow:'工作流程'}
 function filterBar(labels){return '<div class="between wrap"><div class="tabs">'+labels.map((x,i)=>btn(x,'filter:'+x,(filter===x||!filter&&!i)?'on':'')).join('')+'</div><input type="search" id="q" class="search" placeholder="搜索名称或内容" value="'+E(q)+'"></div><div id="results" class="gap"></div>'}
 let memPage=1,memScope='',memRows=[],searchId=0,searchTimer
 let reviewData
+async function lessonDialog(page=1){
+ const result=await api('lessons',{page})
+ reviewData=result
+ const list=result.groups.map((row,i)=>{
+  const sources=row.sources.map(r=>'<li>任务 '+E(r.task)+' · '+E(r.kind)+' #'+r.id+'</li>').join('')
+  return '<article class="reviewGroup"><div class="between wrap">'+pill(row.project)+'<small>'+row.count+' 个任务</small></div>'+
+    '<div class="flowNote"><p>'+E(row.body)+'</p></div>'+
+    '<details class="flowDetails"><summary>核对来源 · '+row.sources.length+' 条</summary><ul>'+sources+'</ul></details>'+
+    btn('设为项目偏好','promote:'+i,'thin gap')+'</article>'
+ }).join('')
+ const nav=(page>1?btn('上一页','lessonpage:'+(page-1)):'')+(result.more?btn('下一页','lessonpage:'+(page+1)):'')
+ dialog('项目经验','<p>同一项目至少两个任务中重复的约束或决策。确认后在本机作为项目偏好召回，原记录保留。</p>'+
+  list+(list?'':blank('目前没有符合条件的经验')),btn('返回整理','reviews:candidates')+nav,()=>{})
+ $('modal').scrollTop=0
+}
+async function promoteLesson(index){
+ const item=reviewData.groups[index]
+ if(!confirm('将这条经验设为「'+item.project+'」项目的本机偏好？'))return
+ const saved=await api('promote',{page:reviewData.page,key:item.token})
+ await refresh()
+ await lessonDialog(reviewData.page)
+ toast('已保存为项目偏好 #'+saved.id)
+}
 async function reviewDialog(mode='candidates',page=1){
  const result=await api('review-page',{mode,page})
  reviewData=result
@@ -137,7 +160,7 @@ async function reviewDialog(mode='candidates',page=1){
   return '<article class="reviewGroup">'+heading+(x.token?notes+btn(isFold?'恢复召回':'保留最新一条','reviewitem:'+i,'thin'):note('此组内容较多，请通过 CLI 完整审阅。'))+'</article>'
  }).join('')
  const tabs=btn('待审阅','reviews:candidates',!isFold?'on':'')+btn('已折叠','reviews:folded',isFold?'on':'')
- const nav=(page>1?btn('上一页','reviewpage:'+(page-1)):'')+(result.more?btn('下一页','reviewpage:'+(page+1)):'')
+ const nav=btn('项目经验','lessonpage:1','link')+(page>1?btn('上一页','reviewpage:'+(page-1)):'')+(result.more?btn('下一页','reviewpage:'+(page+1)):'')
  dialog('整理偏好','<div class="between"><div class="tabs">'+tabs+'</div><small>第 '+page+' 页</small></div>'+
  '<p class="gap">仅比较同一范围内空白不同的偏好。折叠影响召回，原始记录可在记忆中心查看。</p>'+
  (rows||blank(isFold?'暂无已折叠的偏好':'没有待整理的重复偏好')),nav,()=>{})
@@ -319,6 +342,8 @@ if(k=='go'){$('rail').classList.remove('open');location.hash=n;return}
 if(k=='newrun')return startDialog()
 if(k=='backdraft')return draftBack()
 if(k=='builtin'||k=='paste'||k=='repeat')return prepareRun(k,n)
+if(k=='lessonpage')return lessonDialog(+n)
+if(k=='promote')return promoteLesson(+n)
 if(k=='reviews')return reviewDialog(n)
 if(k=='reviewpage')return reviewDialog(reviewData.mode,+n)
 if(k=='reviewitem')return applyReview(+n)
@@ -333,7 +358,8 @@ if(k=='mp'){memPage=+n;results();return}
 if(k=='filter'){taskPage=memPage=1;if(n==='跨设备')memScope='';filter=n;render();return}
 if(k=='newmem'||k=='mem'){
 let m=(page()==='memory'?memRows:data.memories)[n]||{}
-return dialog(m.id?'编辑本地记忆':'新增本机全局偏好',note('保存到本机 WorkKit。不会同步到私库，也不会修改 Hindsight。')+field('内容','body',m.body,'area'),(m.id?btn('删除','del','danger'):'')+save(),b=>b=='del'?confirmAction('删除这条记忆？','本机记录与关联检索索引将被删除，无法在此页面撤销。',()=>run('forget',{id:m.id,rev:m.rev})):run('memory',{id:m.id,rev:m.rev,body:$('body').value}))}
+return dialog(m.id?'编辑本地记忆':'新增本机全局偏好',note('保存到本机 WorkKit。不会同步到私库，也不会修改 Hindsight。')+
+ (m.sources?.length?'<p class="gap">来源记录（最近 20 条） · #'+m.sources.join('、#')+'</p>':'')+field('内容','body',m.body,'area'),(m.id?btn('删除','del','danger'):'')+save(),b=>b=='del'?confirmAction('删除这条记忆？','本机记录与关联检索索引将被删除，无法在此页面撤销。',()=>run('forget',{id:m.id,rev:m.rev})):run('memory',{id:m.id,rev:m.rev,body:$('body').value}))}
 if(k=='share'||k=='newshare'){
 const s=data.shares[n],v=s?.versions||[],first=v.find(x=>x.body)
 return dialog('跨设备记录',note('确认后加入私库同步队列。请勿填写敏感信息。')+(v.length>1?v.map(x=>'<pre>'+E(x.kind+' '+x.body)+'</pre>').join(''):'')+field('名称','key',s?.name,'input',!!s)+'<label>类型<select id="kind"><option>共享偏好</option><option '+(first?.kind=='共享交接'?'selected':'')+'>共享交接</option></select></label>'+field('最终内容（最多 300 字）','body',first?.body,'area'),(s?btn('取消共享','del','danger'):'')+save('确认共享'),b=>{

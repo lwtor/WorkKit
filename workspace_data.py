@@ -247,3 +247,49 @@ def reader(args,wk):
         else:
             request=dict(op=args.op,query=args.query,page=args.page)
             print(json.dumps(scoped_read(db,args.directory,scope,request,wk),ensure_ascii=False,indent=2))
+
+
+def lessons(db,wk,page=1):
+    """Candidate evidence comes only from literal repetitions across distinct tasks."""
+    if type(page) is not int or not 1<=page<=100000:
+        raise ValueError("无效页码")
+    def safe(body):
+        return (4<=len(body)<=300 and bool(wk.keys(body)) and
+                not wk.PRIVATE.search(body) and not wk.SECRET.search(body) and
+                not re.search(r"不要保存|不要记录|[A-Za-z]:[\\/]|/(Users|home)/",body))
+    db.create_function("lesson_ok",1,safe)
+    sql="""select e.scope,e.body,count(distinct e.sid),coalesce(p.alias,substr(e.scope,1,8))
+           from events e join tasks t on t.scope=e.scope and t.task=e.sid
+           left join projects p on p.scope=e.scope
+           where e.kind in ('约束','决策') and e.scope!='global' and lesson_ok(e.body)
+             and not exists (select 1 from events x where x.scope=e.scope and x.sid='policy'
+                             and x.kind='pref' and x.body=e.body)
+           group by e.scope,e.body having count(distinct e.sid)>=2
+           order by max(e.id) desc limit 9 offset ?"""
+    groups=[]
+    for scope,body,count,label in db.execute(sql,((page-1)*8,)):
+        evidence=[dict(id=i,task=s[:12],kind=k) for i,s,k in db.execute(
+            """select e.id,e.sid,e.kind from events e join tasks t
+               on e.scope=t.scope and e.sid=t.task
+               where e.scope=? and e.body=? and e.kind in ('约束','决策') order by e.id desc""",
+            (scope,body))]
+        token=wk.digest(json.dumps([scope,body,evidence]))
+        groups.append(dict(scope=scope,project=label,body=body,count=count,sources=evidence,
+                           token=token))
+    return dict(groups=groups[:8],page=page,more=len(groups)>8,mode="lessons")
+
+
+def promote(db,wk,page,token):
+    with db:
+        db.execute("begin immediate")
+        for item in lessons(db,wk,page)["groups"]:
+            if item["token"]!=token:
+                continue
+            scope=item["scope"]
+            wk.save(db,scope,"policy","pref",item["body"])
+            pref=db.execute("""select id from events where scope=? and sid='policy'
+                and kind='pref' and body=?""",(scope,item["body"])).fetchone()[0]
+            db.executemany("insert into pref_sources values(?,?)",
+                           [(pref,r["id"]) for r in item["sources"]])
+            return dict(id=pref)
+        raise ValueError("候选来源已变动，请重新审阅")

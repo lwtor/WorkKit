@@ -220,6 +220,10 @@ def search_memories(db, options, limit=25):
     sql = "select id,kind,scope,body from events"+where+" order by id desc limit ? offset ?"
     rows = [dict(id=i,kind=k,scope="全局" if w=="global" else w[:8],body=b,rev=wk.digest(b))
             for i,k,w,b in db.execute(sql,values+[limit,(page-1)*limit])]
+    for row in rows:
+        if row["kind"]=="pref":
+            row["sources"]=[i for i, in db.execute(
+                "select source from pref_sources where pref=? order by source desc limit 20",(row["id"],))]
     return dict(rows=rows,total=total,page=page,more=page*limit<total)
 
 
@@ -265,7 +269,7 @@ def job_worker(op):
 def check(condition,msg="内容已变化，请刷新后重试"):
     if not condition: raise ValueError(msg)
 
-LOCAL_ACTIONS={"task-detail","tasks","search","state","meter","recount","review-page",
+LOCAL_ACTIONS={"lessons","promote","task-detail","tasks","search","state","meter","recount","review-page",
                "review-change","flow-detail","flow-preview","flow-start","flow-action",
                "memory","forget"}
 
@@ -284,6 +288,10 @@ def action(db,d):
               "本机模式未启用此操作")
     body=d.get("body","").strip()
     if op=="flow-detail":return flow_detail(db,key)
+    if op=="lessons":
+        with db:
+            db.execute("begin")
+            return workspace_data.lessons(db,wk,d.get("page",1))
     if op=="review-page":
         with db:
             db.execute("begin")
@@ -308,6 +316,8 @@ def action(db,d):
     global JOB
     with LOCK:
         check(not JOB or JOB.get("done"),"后台操作执行中，请稍后重试")
+        if op=="promote":
+            return workspace_data.promote(db,wk,d.get("page"),key)
         if op=="review-change":
             check(d.get("operation") in ("fold","undo") and isinstance(key,str)
                   and re.fullmatch("[a-f0-9]{64}",key) and type(d.get("page")) is int,"无效的审阅操作")
