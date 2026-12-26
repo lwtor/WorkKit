@@ -63,7 +63,7 @@ def run():
             subprocess.run([sys.executable,"-m","pip","install","--disable-pip-version-check","--only-binary=:all:","--target",str(stage),"-r",str(BASE/"requirements.txt")],check=True)
             if deps.exists(): deps.rename(RUN/(".deps-old-"+os.urandom(4).hex()))
             stage.rename(deps)
-    for name in ("dashboard.py","dashboard.html","meter.py","kit.py","upgrade.py","capabilities.py","workkit.py","sync.py","setup_hooks.py","requirements.txt"):
+    for name in ("dashboard.py","dashboard.html","meter.py","kit.py","flows.py","upgrade.py","capabilities.py","workkit.py","sync.py","setup_hooks.py","requirements.txt"):
         copy(BASE/name,RUN/name)
     (RUN/"gh-path.txt").write_text(shutil.which("gh"),encoding="utf8")
     cmd=[sys.executable,"-I","-B",str(RUN/"sync.py")]

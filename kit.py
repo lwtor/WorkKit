@@ -1,5 +1,7 @@
 """Offline WorkKit commands. No imports from skill directories."""
 import argparse
+import sys
+from contextlib import closing
 import hashlib
 import stat
 import json
@@ -128,6 +130,9 @@ def apply(root, project, host):
 
 
 def main():
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import flows
+    import workkit
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
     lint = commands.add_parser("audit")
@@ -137,8 +142,13 @@ def main():
         preview.add_argument("source", type=Path)
         preview.add_argument("project", type=Path)
         preview.add_argument("--host", choices=TARGETS, required=True)
+    flows.register(commands)
     args = parser.parse_args()
     try:
+        if args.command == "flow":
+            with closing(workkit.open_db()) as db:
+                print(json.dumps(flows.run(db, args), ensure_ascii=False, indent=2))
+            return 0
         rows = (audit(args.source) if args.command == "audit" else
                 (apply if args.command == "apply" else plan)(args.source, args.project, args.host))
     except (OSError, ValueError) as exc:
