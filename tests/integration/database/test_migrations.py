@@ -27,3 +27,27 @@ def test_failed_upgrade_is_atomic(db):
     with pytest.raises(RuntimeError):
         migrate(db)
     assert version(db) == 999
+
+
+def test_pre_refactor_workspace(workspace):
+    """Synthetic data created by the unmodified 4c56a6f code, including its SQLite views."""
+    from pathlib import Path
+
+    from workkit_app.application import flows, sessions, tasks
+
+    fixture = Path(__file__).resolve().parents[2] / "fixtures" / "workspace-4c56a6f.sql"
+    with closing(sqlite3.connect(workspace / "state.sqlite")) as old:
+        old.executescript(fixture.read_text(encoding="utf8"))
+        assert version(old) == 0
+    with closing(connect(workspace)) as db:
+        assert db.execute("select sent from sync_events").fetchall() == [(0,)]
+        with db:
+            task, _ = tasks.resolve(db, "project", "session", "继续上次任务", False)
+            assert any("必须兼容" in text for text in tasks.task_lines(db, "project", task))
+            assert sessions.preferences(db, "project", "周报")
+        item = flows.recent(db)[0]
+        assert item["current"] == "ship"
+        assert flows.advance(db, item["id"], 1, "done", "shipped")["state"] == "completed"
+    with closing(connect(workspace)) as reopened:
+        assert flows.show(reopened, item["id"])["revision"] == 2
+        assert reopened.execute("pragma integrity_check").fetchone() == ("ok",)

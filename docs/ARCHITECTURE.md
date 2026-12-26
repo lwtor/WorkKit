@@ -16,9 +16,20 @@ paths.py 定位资源，manifest.py 定义本地和完整安装清单。源代�
 
 `kit.py flow done` 经 interfaces/cli.py 和 flow_cli.py 解析，调用 application/flows.py 的 advance。工作台通过 interfaces/dashboard.py 和 application/records.py 调用同一个 advance。领域层给出允许的状态变化，应用层校验修订号并在事务里保存进度和历史。改动状态规则时同时验证这两个入口。
 
+## 事务与存储
+
+- infrastructure/database.py 负责连接初始化。migrations.py 通过 SQLite user_version 识别旧版本，在同一事务内升级。新版本只能在 MIGRATIONS 末尾追加。版本号与产品版本独立。
+- infrastructure/persistence 下的 task_repository、memory_repository、procedure_repository 负责参数化查询。应用用例持有连接，决定事务范围。流程写入先取得写锁，再检查修订号，最后一起保存历史与状态。
+- 任务绑定、记录编辑、流程读写已使用仓储。会话事件、复盘、项目工作区及同步队列仍有直接 SQL。数据库初始化器和各独立扩展的建表职责保持分开。
+
+## 接口边界
+
+- interfaces/http_routes.py 检查来源、会话令牌和请求格式，dashboard.py 装配并分发。诊断日志只记录组件和错误类别，不写入对话文本。
+- 工作台通过 manifest.WEB_SCRIPTS 按顺序加载资源。任务、记忆和流程脚本各自封装临时状态。界面仍共享导航、筛选和请求函数，最终由服务端在一个带 nonce 的脚本中提供，无前端构建步骤。
+- application/sync.py 面向 BlobStore 的 read 和 put 合并事件。infrastructure/github.py 负责 gh 调用及私库身份校验。设备配对仍使用 GitHub 及系统密钥存储。
+
 ## 提交前
 
-- 新规则先写正常、边界和失败用例。接口只处理输入输出，业务规则放到相应模块。新函数使用有意义的名称，公开接口标注参数和返回类型。避免在导入时启动服务或写入用户配置。
-- 新增运行文件时更新清单。纯本机模式必须能够在没有同步依赖的环境中启动。安装路径保持相对目录，备份和恢复也使用相同路径。
-- 在仓库根目录执行 `python -m pip install ruff==0.9.5`，然后执行 `ruff format .`、`ruff check .` 和 `python verify_all.py`。规则见 pyproject.toml。前端改动可用 `npx prettier@3.5.3 --check workkit_app/web` 检查。
-- [维护手册](MAINTENANCE.md) 说明依赖、浏览器和 MCP 测试。[代码评审](REVIEW.md) 记录剩余问题。[版本规范](VERSIONING.md) 说明发布条件。
+- 新规则先写正常、边界和失败用例，公开接口标注参数和返回类型。不要在导入时启动服务或写用户配置。
+- 新增运行文件时更新清单。纯本机模式必须能在没有同步依赖的环境中启动。安装路径保持相对目录，备份和恢复使用相同路径。
+- 阅读[贡献指南](../CONTRIBUTING.md)、[本机运行与事务决策](adr/001-local.md)、[维护手册](MAINTENANCE.md)和[版本规范](VERSIONING.md)。
