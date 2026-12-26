@@ -99,3 +99,56 @@ def test_newer_schema_rejected(db, workspace, tmp_path_factory):
     with pytest.raises(ValueError, match="Unsupported"):
         rehearse(parent / "copy", parent / "restore", workspace)
     assert not (parent / "restore").exists()
+
+
+def test_busy_db_times_out_without_partial_output(workspace, monkeypatch, tmp_path_factory):
+    from workkit_app.infrastructure import snapshots
+
+    monkeypatch.setattr(snapshots, "BUSY_SECONDS", 0.01)
+    parent = tmp_path_factory.mktemp("busy")
+    with closing(sqlite3.connect(workspace / "state.sqlite")) as writer:
+        writer.execute("create table demo(value)")
+        writer.execute("begin exclusive")
+        with pytest.raises((TimeoutError, sqlite3.OperationalError)):
+            backup(workspace, parent / "copy")
+    assert not list(parent.iterdir())
+
+
+def test_partial_output_cleanup_and_retry(workspace, db, tmp_path_factory, monkeypatch):
+    from workkit_app.infrastructure import snapshots
+
+    parent = tmp_path_factory.mktemp("full")
+    target = parent / "copy"
+    original = snapshots.shutil.copyfileobj
+
+    def no_links(*a, **kw):
+        raise OSError("unsupported")
+
+    def full(src, out, *args, **kwargs):
+        if str(out.name).endswith("manifest.json"):
+            raise OSError("full")
+        return original(src, out, *args, **kwargs)
+
+    monkeypatch.setattr(snapshots.os, "link", no_links)
+    with monkeypatch.context() as m:
+        m.setattr(snapshots.shutil, "copyfileobj", full)
+        with pytest.raises(OSError, match="full"):
+            backup(workspace, target)
+    assert not list(parent.iterdir())
+    assert backup(workspace, target) == verify_backup(target)
+
+
+def test_publication_preserves_unrelated_files(tmp_path, monkeypatch):
+    from workkit_app.infrastructure import snapshots
+
+    target = tmp_path / "out"
+    (tmp_path / "sample").write_bytes(b"sample")
+
+    def concurrent_writer(src, dest):
+        dest.write_bytes(b"other")
+        raise FileExistsError
+
+    monkeypatch.setattr(snapshots.os, "link", concurrent_writer)
+    with pytest.raises(FileExistsError):
+        snapshots.publish(tmp_path, target, ["sample"])
+    assert (target / "sample").read_bytes() == b"other"

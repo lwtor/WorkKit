@@ -2,10 +2,12 @@
 
 import hashlib
 import json
+import os
 import shutil
 import sqlite3
 import tempfile
-from contextlib import closing
+import time
+from contextlib import closing, suppress
 from pathlib import Path
 from typing import Any, TypedDict
 
@@ -21,14 +23,65 @@ def checksum(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+BUSY_SECONDS = 3.0
+
+
+def copy_database(source: sqlite3.Connection, dest: sqlite3.Connection) -> None:
+    """Bound retries when a writer keeps the source locked."""
+    progress_at = time.monotonic()
+
+    def progress(status: int, remaining: int, total: int) -> None:
+        nonlocal progress_at
+        if status in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+            if time.monotonic() - progress_at >= BUSY_SECONDS:
+                raise TimeoutError("Database busy. Pause writers and retry the backup.")
+        else:
+            progress_at = time.monotonic()
+
+    source.backup(dest, pages=256, progress=progress, sleep=0.05)
+
+
+def publish(stage: Path, target: Path, names: list[str]) -> None:
+    """Publish verified files exclusively. Roll back only entries we created."""
+    target.mkdir(mode=0o700)
+    created: dict[Path, os.stat_result] = {}
+    try:
+        for name in names:
+            src = stage / name
+            out = target / name
+            try:
+                os.link(src, out)
+            except FileExistsError:
+                raise
+            except OSError:
+                # Some removable filesystems do not support hard links.
+                with src.open("rb") as reader, out.open("xb") as writer:
+                    created[out] = os.fstat(writer.fileno())
+                    shutil.copyfileobj(reader, writer)
+                if checksum(src) != checksum(out):
+                    raise ValueError("Published copy differs")
+            else:
+                created[out] = src.stat()
+    except BaseException:
+        for path, identity in created.items():
+            with suppress(OSError):
+                if os.path.samestat(path.lstat(), identity):
+                    path.unlink()
+        with suppress(OSError):
+            target.rmdir()
+        raise
+
+
 def snapshot(source: Path, dest: Path) -> dict[str, Any]:
     if linked(source) or not source.is_file():
         raise ValueError("Expected a local database")
     with tempfile.TemporaryDirectory(dir=dest.parent) as scratch:
         temp = Path(scratch) / "snapshot.sqlite"
-        with closing(sqlite3.connect(source.resolve().as_uri() + "?mode=ro", uri=True)) as src:
+        with closing(
+            sqlite3.connect(source.resolve().as_uri() + "?mode=ro", uri=True, timeout=0.2)
+        ) as src:
             with closing(sqlite3.connect(temp)) as out:
-                src.backup(out)
+                copy_database(src, out)
                 if out.execute("pragma journal_mode=delete").fetchone() != ("delete",):
                     raise ValueError("Cannot finalize backup journal")
                 if out.execute("pragma integrity_check(1)").fetchone() != ("ok",):
@@ -81,14 +134,16 @@ def backup(home: Path, folder: Path) -> dict[str, Any]:
     plan = backup_plan(home, folder)
     if plan["blockers"]:
         raise ValueError("Backup unavailable: " + ", ".join(plan["blockers"]))
-    folder.mkdir(mode=0o700)
-    files = {}
-    for entry in plan["files"]:
-        name = entry["name"]
-        files[name] = snapshot(home / name, folder / name)
-    manifest = dict(format=1, files=files)
-    with (folder / "manifest.json").open("x", encoding="utf8") as stream:
-        json.dump(manifest, stream, indent=2)
+    with tempfile.TemporaryDirectory(dir=folder.parent) as scratch:
+        stage = Path(scratch)
+        files = {}
+        for entry in plan["files"]:
+            name = entry["name"]
+            files[name] = snapshot(home / name, stage / name)
+        manifest = dict(format=1, files=files)
+        with (stage / "manifest.json").open("x", encoding="utf8") as stream:
+            json.dump(manifest, stream, indent=2)
+        publish(stage, folder, [*files, "manifest.json"])
     return manifest
 
 
@@ -174,10 +229,5 @@ def rehearse(source: Path, target: Path | None, home: Path) -> dict[str, Any]:
         result = dict(verified=True, counts=summary, schema=schema, check_only=target is None)
         if target is None:
             return result
-        target.mkdir(mode=0o700)
-        for name in manifest["files"]:
-            with (stage / name).open("rb") as reader, (target / name).open("xb") as writer:
-                shutil.copyfileobj(reader, writer)
-            if checksum(target / name) != manifest["files"][name]["sha256"]:
-                raise ValueError("Restored copy differs")
+        publish(stage, target, list(manifest["files"]))
     return result
