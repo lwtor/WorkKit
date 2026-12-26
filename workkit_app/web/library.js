@@ -7,7 +7,7 @@ function filterBar(labels) {
         btn(x, "filter:" + x, filter === x || (!filter && !i) ? "on" : ""),
       )
       .join("") +
-    '</div><input type="search" id="q" class="search" placeholder="搜索名称或内容" value="' +
+    '</div><input type="search" id="q" aria-label="筛选当前列表" class="search" placeholder="搜索名称或内容" value="' +
     E(q) +
     '"></div><div id="results" class="gap"></div>'
   );

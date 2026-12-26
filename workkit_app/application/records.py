@@ -239,7 +239,7 @@ def search_memories(db: Connection, options: dict[str, Any], limit: int = 25) ->
     if not (isinstance(scope, str) and len(scope) <= 64):
         raise ValidationError("范围过长")
     check(type(page) is int and 1 <= page <= 1000000, "页码错误")
-    check(category in ("", "全部", "偏好", "任务"), "分类错误")
+    check(category in ("", "全部", "偏好", "已暂停", "任务"), "分类错误")
     matches, total, page = mem_store.search(db, query, scope, category, page, limit)
     rows = [
         dict(id=i, kind=k, scope="全局" if w == "global" else w[:8], body=b, rev=memory_rev(db, i))

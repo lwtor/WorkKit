@@ -9,11 +9,15 @@ const {
   memoryAt,
 } = (() => {
   function memRow(m, i) {
+    const alias = data.projects.filter((p) => p.scope.startsWith(m.scope));
+    const scope = alias.length === 1 ? alias[0].name : m.scope;
     return listrow(
       "brain",
       m.kind === "pref" ? (m.muted ? "偏好 · 已暂停" : "偏好") : m.kind,
-      "#" + m.id + " · " + m.scope + "　" + m.body,
-      btn("查看", "mem:" + i, "thin"),
+      "#" + m.id + " · " + scope + "　" + m.body,
+      (m.sources?.length
+        ? pill("来自 " + m.sources.length + " 条记录", "neutral")
+        : "") + btn("查看", "mem:" + i, "thin"),
     );
   }
   let memRows = [],

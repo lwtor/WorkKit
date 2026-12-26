@@ -21,3 +21,14 @@ def test_stale_edit_and_index_consistency(db):
     assert not search_memories(db, {"query": "离线"})["total"]
     assert search_memories(db, {"query": "报告"})["rows"][0]["muted"]
     assert not db.execute("select 1 from terms where word='离线'").fetchone()
+
+
+def test_paused_filter(db):
+    with db:
+        change_memory(db, {"op": "memory", "body": "默认先写结果"})
+    row = search_memories(db, {})["rows"][0]
+    for muted in (True, False):
+        with db:
+            change_memory(db, {**row, "op": "memory", "muted": muted})
+        assert search_memories(db, {"category": "已暂停"})["total"] == int(muted)
+        row = search_memories(db, {})["rows"][0]

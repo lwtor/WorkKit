@@ -17,13 +17,19 @@ function render() {
         '<div class="gap">' +
           (filter === "跨设备"
             ? ""
-            : '<input class="search" id="scope" placeholder="范围编号前缀或全局" maxlength="64" value="' +
+            : '<input class="search" id="scope" aria-label="筛选项目范围" list="scopes" placeholder="全局、项目或范围编号前缀" maxlength="64" value="' +
               E(memScope) +
-              '">') +
+              '"><datalist id="scopes"><option value="全局"></option>' +
+              data.projects
+                .map(
+                  (p) => `<option value="${E(p.scope)}">${E(p.name)}</option>`,
+                )
+                .join("") +
+              "</datalist>") +
           filterBar(
             data.localOnly
-              ? ["全部", "偏好", "任务"]
-              : ["全部", "偏好", "任务", "跨设备"],
+              ? ["全部", "偏好", "已暂停", "任务"]
+              : ["全部", "偏好", "已暂停", "任务", "跨设备"],
           ) +
           "</div>",
         btn("整理偏好", "reviews:candidates", "thin"),

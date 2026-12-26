@@ -105,6 +105,8 @@ def search(
     values: list[str] = []
     if category in ("偏好", "任务"):
         conditions.append("kind='pref'" if category == "偏好" else "kind!='pref'")
+    if category == "已暂停":
+        conditions.append("kind='pref' and id in (select ref from muted_prefs)")
     if scope:
         conditions.append("instr(scope,?)=1")
         values.append("global" if scope == "全局" else scope.lower())
