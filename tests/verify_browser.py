@@ -252,11 +252,32 @@ def check(port, smoke=False):
             click("go:sync")
             click("toggle")
             page.get_by_text("恢复自动同步").wait_for()
+            # Deliver the actual setting response after the next dialog opens.
+            page.evaluate("""() => {
+                const send = window.fetch.bind(window);
+                window.fetch = async (url, opts) => {
+                    const response = await send(url, opts);
+                    if (JSON.parse(opts.body).key === 'sync_pause') {
+                        window.fetch = send;
+                        await new Promise(resolve => window.finishToggle = resolve);
+                    }
+                    return response;
+                };
+            }""")
             click("toggle")
             click("go:memory")
             click("newshare")
             page.locator("#key").fill("handoff")
             page.locator("#body").fill("回归测试")
+            page.wait_for_function("typeof window.finishToggle === 'function'")
+            with page.expect_response(
+                lambda response: response.url.endswith("/api")
+                and response.request.post_data_json.get("op") == "state"
+            ):
+                page.evaluate("window.finishToggle()")
+            assert page.locator("#modal").is_visible()
+            assert page.locator("#body").input_value() == "回归测试"
+            assert not page.locator("#feedback").inner_text()
             ok()
             click("share:0")
             click("del")

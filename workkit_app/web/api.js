@@ -37,9 +37,12 @@ async function refresh() {
   if (data.job.op && !data.job.done) watch();
 }
 async function run(op, args = {}) {
+  // dialog() reuses the same <dialog> element but replaces its contents.
+  const modal = $("modal"),
+    owner = modal.open ? modal.firstElementChild : null;
   const r = await api(op, args);
-  $("modal").close();
-  toast(r.queued ? "操作已提交，正在执行…" : "已保存");
+  if (owner && modal.open && modal.firstElementChild === owner) modal.close();
+  if (!modal.open) toast(r.queued ? "操作已提交，正在执行…" : "已保存");
   await refresh();
 }
 function watch() {
