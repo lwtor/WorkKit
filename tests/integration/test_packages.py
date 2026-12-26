@@ -104,3 +104,26 @@ def test_git_head_only(source, workspace):
     folder, origin = extract(str(source.parent), "demo", workspace, LIMIT)
     assert (folder / "assets/icon.bin").read_bytes() == b"\x00\xff"
     assert "@" in origin
+
+
+def test_cli(source, workspace):
+    import json
+    import subprocess
+    import sys
+
+    from workkit_app.paths import ROOT
+
+    def run(*args):
+        return json.loads(
+            subprocess.check_output(
+                [sys.executable, "-I", "-S", "-B", str(ROOT / "kit.py"), "package", *args],
+                cwd=workspace,
+            )
+        )
+
+    rev = run("import", source)["revision"]
+    assert run("list", "demo")[0]["revision"] == rev
+    args = ("deploy", "demo", rev, workspace, "codex")
+    token = run(*args)["confirm"]
+    assert run(*args, "--confirm", token)["status"] == "installed"
+    assert run("export", "demo", rev, workspace) == run("show", "demo", rev)

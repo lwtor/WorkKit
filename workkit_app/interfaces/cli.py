@@ -75,6 +75,7 @@ __all__ = [
     "DATABASES",
 ]
 HELP = {
+    "package": "完整技能包导入、版本查询、预览分发与回滚",
     "compare": "只读对比 Codex 和 Claude 两个项目目标",
     "quality": "检查技能引用、同名和路径可迁移性",
     "demo": "用临时数据体验技能预览、任务接续和流程等待",
@@ -226,10 +227,16 @@ def main():
     for command in ("backup", "verify-backup"):
         commands.add_parser(command).add_argument("folder", type=Path)
     project_commands(commands)
+    from workkit_app.interfaces import package_cli
+
+    package_cli.register(commands)
     flow_cli.register(commands)
     flow_cli.register_templates(commands)
     args = parser.parse_args()
     try:
+        if args.command == "package":
+            print(json.dumps(package_cli.run(args), ensure_ascii=False, indent=2))
+            return 0
         if args.command == "demo":
             demo(workkit, flows)
             return 0
