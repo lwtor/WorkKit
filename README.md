@@ -413,3 +413,13 @@ python3 -I -B kit.py template start ./examples 版本评审与交接 TOKEN
 TOKEN 来自核对过的模板预览。只扫描指定目录直接包含的非隐藏 JSON 文件。重名、链接或无效模板会阻止使用该目录，模板路径或内容变化后需重新预览。运行记录包含启动时清单，不执行文件中的脚本。
 
 本轮决定：增加办公与项目交接案例，用完整模拟执行检验模板输入依赖。
+
+### 2.12.1 示例清单
+
+- [周报整理](examples/weekly.json) 按报告周期整理证据、成果、风险和草稿。
+- [项目交接](examples/handoff.json) 记录工作状态、决策和接续操作。
+- [版本评审与交接](examples/release.json) 核对变更范围、测试和未覆盖项。
+
+示例操作：运行 template show 检查清单，template start 创建运行。若第一步信息不全，使用 `kit.py flow wait ID 0 "待确认日期"`，再 `kit.py flow resume ID 1 "日期已确认"`，最后 `kit.py flow done ID 2 "本周一至周五，内部评审"`。使用 context 查看下一步。示例不连接邮箱、代码仓库或外部服务。
+
+本轮决定：优先修复误写任务命令回落到当前绑定和小预算截断列表的情况。

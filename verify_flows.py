@@ -160,3 +160,24 @@ with TemporaryDirectory() as tmp:
     else:
         raise AssertionError("duplicate template")
 print("PASS local template catalog")
+
+db=sqlite3.connect(":memory:")
+flows.setup(db)
+catalog=flows.templates("examples")
+assert {"周报整理","项目交接","版本评审与交接"}<=set(catalog)
+for entry in catalog.values():
+    item=flows.start(db,entry["spec"])
+    key=item["id"]
+    outputs={}
+    for step in flows.validate(entry["spec"]):
+        ctx=flows.context(db,key)
+        assert ctx["inputs"]=={name:outputs[name] for name in step["needs"]}
+        if step["needs"]:
+            item=flows.advance(db,key,item["revision"],"wait","尚未核对")
+            item=flows.advance(db,key,item["revision"],"resume","核对完成")
+            assert flows.context(db,key)["inputs"]==ctx["inputs"]
+        outputs[step["id"]]="已核对 "+step["id"]
+        item=flows.advance(db,key,item["revision"],"done",outputs[step["id"]])
+    assert item["state"]=="completed"
+db.close()
+print("PASS complete template walkthroughs")
