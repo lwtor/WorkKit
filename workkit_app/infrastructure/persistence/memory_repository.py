@@ -14,10 +14,7 @@ def remove(db: sqlite3.Connection, ref: int) -> sqlite3.Cursor:
 def edit(db: sqlite3.Connection, body: str, ref: int) -> sqlite3.Cursor:
     return db.execute(
         "update events set body=? where id=?",
-        (
-            body,
-            ref,
-        ),
+        (body, ref),
     )
 
 
@@ -54,10 +51,7 @@ def sources(db: sqlite3.Connection, ref: int) -> sqlite3.Cursor:
 def has_policy(db: sqlite3.Connection, scope: str, body: str) -> sqlite3.Cursor:
     return db.execute(
         "select 1 from events where scope=? and sid='policy' and kind='pref' and body=?",
-        (
-            scope,
-            body,
-        ),
+        (scope, body),
     )
 
 
@@ -72,12 +66,7 @@ def project(db: sqlite3.Connection, scope: str) -> sqlite3.Cursor:
 def save(db: sqlite3.Connection, scope: str, session: str, kind: str, body: str) -> sqlite3.Cursor:
     return db.execute(
         "insert or ignore into events(scope,sid,kind,body) values(?,?,?,?)",
-        (
-            scope,
-            session,
-            kind,
-            body,
-        ),
+        (scope, session, kind, body),
     )
 
 
@@ -87,22 +76,14 @@ def record_activity(
     return db.execute(
         """insert or replace into task_activity(ref)
             select id from events where scope=? and sid=? and kind=? and body=?""",
-        (
-            scope,
-            session,
-            kind,
-            body,
-        ),
+        (scope, session, kind, body),
     )
 
 
 def matching(db: sqlite3.Connection, scope: str, word: str) -> sqlite3.Cursor:
     return db.execute(
         "select ref from terms where scope in (?, 'global') and word=? and ref not in (select hidden from inactive_prefs) order by ref desc limit 8",
-        (
-            scope,
-            word,
-        ),
+        (scope, word),
     )
 
 

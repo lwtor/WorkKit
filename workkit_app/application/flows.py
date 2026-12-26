@@ -5,15 +5,19 @@ import json
 import os
 import time
 import uuid
+from pathlib import Path
+from sqlite3 import Connection
+from typing import Any
 
 from workkit_app.diagnostics import RevisionConflict
-from workkit_app.domain.procedures import TRANSITIONS, check_text, validate
+from workkit_app.domain.procedures import TRANSITIONS, check_text
+from workkit_app.domain.procedures import validate as validate
 from workkit_app.infrastructure.persistence import procedure_repository as runs
 
 setup = runs.setup
 
 
-def start(db, spec):
+def start(db: Connection, spec: dict[str, Any]) -> dict[str, Any]:
     validate(spec)
     key = uuid.uuid4().hex
     with db:
@@ -21,7 +25,7 @@ def start(db, spec):
     return show(db, key)
 
 
-def show(db, key, history=True):
+def show(db: Connection, key: str, history: bool = True) -> dict[str, Any]:
     row = runs.get(db, key).fetchone()
     if row is None:
         raise ValueError("Unknown run")
@@ -50,23 +54,18 @@ def show(db, key, history=True):
     return result
 
 
-def repeat(db, key):
+def repeat(db: Connection, key: str) -> dict[str, Any]:
     row = runs.spec(db, key).fetchone()
     if row is None:
         raise ValueError("Unknown source run")
     return start(db, json.loads(row[0]))
 
 
-def recent(db):
-    return [
-        show(db, key, False)
-        for (key,) in runs.recent(
-            db,
-        )
-    ]
+def recent(db: Connection) -> list[dict[str, Any]]:
+    return [show(db, key, False) for (key,) in runs.recent(db)]
 
 
-def advance(db, key, revision, action, note):
+def advance(db: Connection, key: str, revision: int, action: str, note: str) -> dict[str, Any]:
     check_text(note, 2000)
     with db:
         db.execute("begin immediate")
@@ -88,8 +87,8 @@ def advance(db, key, revision, action, note):
         return show(db, key)
 
 
-def parse_spec(raw):
-    def unique(pairs):
+def parse_spec(raw: bytes) -> dict[str, Any]:
+    def unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
         value = dict(pairs)
         if len(value) != len(pairs):
             raise ValueError("Duplicate JSON key")
@@ -97,22 +96,22 @@ def parse_spec(raw):
 
     if len(raw) > 262144:
         raise ValueError("Flow file exceeds 256 KiB")
-    spec = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique)
+    spec: dict[str, Any] = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique)
     validate(spec)
     return spec
 
 
-def load_spec(path):
+def load_spec(path: str | Path) -> dict[str, Any]:
     with open(path, "rb") as stream:
         return parse_spec(stream.read(262145))
 
 
-def preview(path):
+def preview(path: str | Path) -> dict[str, Any]:
     spec = load_spec(path)
     return dict(name=spec["name"], rules=spec.get("rules", ""), steps=validate(spec))
 
 
-def context(db, key):
+def context(db: Connection, key: str) -> dict[str, Any]:
     item = show(db, key, False)
     if not item["current"]:
         raise ValueError("Run has ended")
@@ -127,13 +126,13 @@ def context(db, key):
     return dict(item, rules=spec.get("rules", ""), inputs=inputs)
 
 
-def export_run(db, key, path):
+def export_run(db: Connection, key: str, path: str) -> dict[str, Any]:
     """Export local data only on request. Keep all user content in escaped preformatted blocks."""
     item = show(db, key)
     if not path.lower().endswith(".md"):
         raise ValueError("Expected a new .md file")
 
-    def block(value):
+    def block(value: str) -> str:
         return "\n<pre>" + html.escape(value) + "</pre>\n"
 
     labels = {"done": "已完成", "wait": "等待", "resume": "恢复", "cancel": "取消"}
@@ -169,7 +168,7 @@ def export_run(db, key, path):
     return dict(id=key, revision=item["revision"], exported=True)
 
 
-def overview(db):
+def overview(db: Connection) -> dict[str, list[dict[str, Any]]]:
     setup(db)
     groups = {}
     for name, states in (("open", ("active", "waiting")), ("closed", ("completed", "cancelled"))):
@@ -183,9 +182,8 @@ def overview(db):
     return groups
 
 
-def templates(folder):
+def templates(folder: str | Path) -> dict[str, dict[str, Any]]:
     import hashlib
-    from pathlib import Path
 
     from workkit_app.infrastructure.files import linked
 
@@ -214,7 +212,7 @@ def templates(folder):
     return entries
 
 
-def insights(db, page=1):
+def insights(db: Connection, page: int = 1) -> dict[str, Any]:
     """Aggregate counts only. Keep different definitions with identical names apart."""
     import hashlib
 
@@ -222,14 +220,14 @@ def insights(db, page=1):
         raise ValueError("Invalid report page")
     setup(db)
 
-    def identity(raw):
+    def identity(raw: str) -> str:
         spec = json.loads(raw)
         normalized = [spec["name"], spec.get("rules", ""), validate(spec)]
         return hashlib.sha256(json.dumps(normalized, sort_keys=True).encode()).hexdigest()
 
     db.create_function("flow_identity", 1, identity, deterministic=True)
     rows = runs.insights(db, (page - 1) * 10).fetchall()
-    groups = {}
+    groups: dict[str, tuple[list[Any], list[tuple[int, int, int]]]] = {}
     for (
         code,
         total,

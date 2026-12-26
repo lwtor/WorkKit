@@ -31,6 +31,11 @@ TESTS = [
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--mcp", action="store_true")
+    parser.add_argument(
+        "--coverage",
+        action="store_true",
+        help="Append isolated test coverage to the local coverage report",
+    )
     parser.add_argument("--browser", choices=["chrome", "msedge"])
     args = parser.parse_args()
     tests = TESTS + (["mcp"] if args.mcp else []) + (["browser"] if args.browser else [])
@@ -51,6 +56,9 @@ def main():
             cmd = [sys.executable, "-B", "-m", "tests." + script.removesuffix(".py")] + (
                 ["smoke"] if test == "browser" else []
             )
+            if args.coverage:
+                env["COVERAGE_FILE"] = str(ROOT / ".coverage")
+                cmd[2:2] = ["-m", "coverage", "run", "--append"]
             try:
                 if subprocess.run(cmd, cwd=ROOT, env=env, timeout=180).returncode:
                     failed.append(test)

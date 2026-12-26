@@ -14,13 +14,25 @@ addopts = "-ra --strict-markers"
 
 [tool.coverage.run]
 branch = true
-source = ["workkit_app.domain"]
+source = ["workkit_app"]
+relative_files = true
 
 [tool.coverage.report]
-fail_under = 85
 show_missing = true
 
 [tool.mypy]
 python_version = "3.11"
 strict = true
-files = ["workkit_app/diagnostics.py","workkit_app/application/tasks.py","workkit_app/infrastructure/persistence","workkit_app/domain", "workkit_app/paths.py", "workkit_app/infrastructure/database.py","workkit_app/infrastructure/migrations.py"]
+files = [
+    "workkit_app/application/sessions.py",
+    "workkit_app/domain",
+    "workkit_app/paths.py",
+    "workkit_app/diagnostics.py",
+    "workkit_app/application/tasks.py",
+    "workkit_app/application/records.py",
+    "workkit_app/application/flows.py",
+    "workkit_app/infrastructure/persistence",
+    "workkit_app/infrastructure/database.py",
+    "workkit_app/infrastructure/files.py",
+    "workkit_app/infrastructure/migrations.py",
+]

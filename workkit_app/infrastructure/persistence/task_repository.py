@@ -14,20 +14,14 @@ def import_legacy(db: sqlite3.Connection, scope: str) -> sqlite3.Cursor:
 def ensure(db: sqlite3.Connection, scope: str, task: str) -> sqlite3.Cursor:
     return db.execute(
         "insert or ignore into tasks values(?,?)",
-        (
-            scope,
-            task,
-        ),
+        (scope, task),
     )
 
 
 def bind(db: sqlite3.Connection, session: str, task: str) -> sqlite3.Cursor:
     return db.execute(
         "insert or replace into bindings values(?,?)",
-        (
-            session,
-            task,
-        ),
+        (session, task),
     )
 
 
@@ -36,34 +30,21 @@ def set_archived(
 ) -> sqlite3.Cursor:
     return db.execute(
         "insert or replace into task_state values(?,?,?,?)",
-        (
-            scope,
-            task,
-            archived,
-            updated,
-        ),
+        (scope, task, archived, updated),
     )
 
 
 def set_title(db: sqlite3.Connection, scope: str, task: str, title: str) -> sqlite3.Cursor:
     return db.execute(
         "insert into task_info values(?,?,?)",
-        (
-            scope,
-            task,
-            title,
-        ),
+        (scope, task, title),
     )
 
 
 def notes(db: sqlite3.Connection, scope: str, task: str, kind: str) -> sqlite3.Cursor:
     return db.execute(
         "select id,body from ordered_notes where scope=? and sid=? and kind=? order by activity desc,id desc",
-        (
-            scope,
-            task,
-            kind,
-        ),
+        (scope, task, kind),
     )
 
 
@@ -74,23 +55,14 @@ def choices(
         """select task,coalesce(title,'未命名') from task_index
         where scope=? and archived=? and (? is null or title=?)
         order by updated desc,task limit 6 offset ?""",
-        (
-            scope,
-            archived,
-            title,
-            title,
-            offset,
-        ),
+        (scope, archived, title, title, offset),
     )
 
 
 def bound(db: sqlite3.Connection, session: str, scope: str) -> sqlite3.Cursor:
     return db.execute(
         "select b.task from bindings b join task_index t on b.task=t.task where b.sid=? and t.scope=? and t.archived=0",
-        (
-            session,
-            scope,
-        ),
+        (session, scope),
     )
 
 
@@ -101,50 +73,35 @@ def unbind(db: sqlite3.Connection, task: str) -> sqlite3.Cursor:
 def title(db: sqlite3.Connection, scope: str, task: str) -> sqlite3.Cursor:
     return db.execute(
         "select title from task_info where scope=? and task=?",
-        (
-            scope,
-            task,
-        ),
+        (scope, task),
     )
 
 
 def matching(db: sqlite3.Connection, scope: str, prefix: str) -> sqlite3.Cursor:
     return db.execute(
         "select task from tasks where scope=? and task like ? limit 2",
-        (
-            scope,
-            prefix,
-        ),
+        (scope, prefix),
     )
 
 
 def by_title(db: sqlite3.Connection, scope: str, title: str) -> sqlite3.Cursor:
     return db.execute(
         "select task from task_index where archived=0 and scope=? and title=? limit 2",
-        (
-            scope,
-            title,
-        ),
+        (scope, title),
     )
 
 
 def active_matching(db: sqlite3.Connection, scope: str, prefix: str) -> sqlite3.Cursor:
     return db.execute(
         "select task from task_index where archived=0 and scope=? and task like ? limit 2",
-        (
-            scope,
-            prefix,
-        ),
+        (scope, prefix),
     )
 
 
 def active(db: sqlite3.Connection, scope: str, task: str) -> sqlite3.Cursor:
     return db.execute(
         "select 1 from task_index where archived=0 and scope=? and task=?",
-        (
-            scope,
-            task,
-        ),
+        (scope, task),
     )
 
 
@@ -166,15 +123,7 @@ def search(
             or instr(coalesce(p.alias,''),lower(?)) or instr(substr(t.scope,1,8),lower(?))
             or instr(substr(t.task,1,12),lower(?)))
            order by t.updated desc,t.scope,t.task limit 16 offset ?""",
-        (
-            mode,
-            archived,
-            term,
-            term,
-            term,
-            term,
-            offset,
-        ),
+        (mode, archived, term, term, term, term, offset),
     )
 
 
@@ -183,10 +132,7 @@ def details(db: sqlite3.Connection, scope: str, task: str) -> sqlite3.Cursor:
         """select coalesce(title,'未命名'),archived,coalesce(p.alias,substr(t.scope,1,8))
                       from task_index t left join projects p on p.scope=t.scope
                       where t.scope=? and t.task=?""",
-        (
-            scope,
-            task,
-        ),
+        (scope, task),
     )
 
 
@@ -196,20 +142,12 @@ def page_notes(db: sqlite3.Connection, scope: str, task: str, offset: int) -> sq
         select id,kind,substr(body,1,2000),length(body) from ordered_notes
         where scope=? and sid=? and kind in ('下一步','进度','约束','决策','待办')
         order by activity desc,id desc limit 11 offset ?""",
-        (
-            scope,
-            task,
-            offset,
-        ),
+        (scope, task, offset),
     )
 
 
 def touch(db: sqlite3.Connection, scope: str, task: str, updated: int) -> sqlite3.Cursor:
     return db.execute(
         "insert or replace into task_state values(?,?,0,?)",
-        (
-            scope,
-            task,
-            updated,
-        ),
+        (scope, task, updated),
     )

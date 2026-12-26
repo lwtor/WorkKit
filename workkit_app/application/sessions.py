@@ -9,6 +9,7 @@ import tempfile
 import time
 import uuid
 from pathlib import Path
+from typing import Any
 
 from workkit_app import VERSION as VERSION
 from workkit_app.application.tasks import resolve, task_lines
@@ -30,11 +31,11 @@ SECRET = re.compile(
 TOPICS = {"月报": "月度工作总结", "周报": "周工作总结", "日报": "日工作总结"}
 
 
-def digest(s):
+def digest(s: str) -> str:
     return hashlib.sha256(s.encode()).hexdigest()
 
 
-def keys(s):
+def keys(s: str) -> set[str]:
     for alias, full in TOPICS.items():
         s = s.replace(full, alias)
     return set(re.findall(r"(?=([\u4e00-\u9fff]{2}))", s)) | set(
@@ -46,11 +47,11 @@ def open_db() -> sqlite3.Connection:
     return connect(HOME)
 
 
-def save(db, w, s, kind, body):
+def save(db: sqlite3.Connection, w: str, s: str, kind: str, body: str) -> None:
     c = mem_store.save(db, w, s, kind, body)
     if kind in ("进度", "下一步", "约束", "决策", "待办"):
         mem_store.record_activity(db, w, s, kind, body)
-    if c.rowcount and kind == "pref":
+    if c.rowcount and kind == "pref" and c.lastrowid is not None:
         mem_store.add_terms(db, [(w, k, c.lastrowid) for k in keys(body)])
 
 
@@ -75,11 +76,11 @@ PRIVATE = re.compile(
 )
 
 
-def canonical(body):
+def canonical(body: str) -> str:
     return re.sub(r"\s+", " ", EXPLICIT.sub("", body.strip())).strip(" 。！!，,")
 
 
-def extract(p):
+def extract(p: str) -> tuple[str, str, bool] | None:
     explicit = EXPLICIT.match(p)
     if not explicit and not DURABLE.match(p):
         return None
@@ -93,12 +94,12 @@ def extract(p):
     return ("global" if p.startswith("全局记住") else "local", body, bool(explicit))
 
 
-def peer(d):
+def peer(d: dict[str, Any]) -> list[str]:
     """Only read this session's developer memory blocks and fresh reflection."""
     sid = d["session_id"]
     if not re.fullmatch(r"[a-zA-Z0-9_-]{1,90}", sid):
         return []
-    texts = []
+    texts: list[str] = []
     try:
         path = Path(d["transcript_path"]).resolve()
         root = codex_home().resolve() / "sessions"
@@ -138,7 +139,7 @@ def peer(d):
     return texts
 
 
-def mirrored(body, texts):
+def mirrored(body: str, texts: list[str]) -> bool:
     value = canonical(body)
     if len(value) < 6:
         return False
@@ -150,7 +151,9 @@ def mirrored(body, texts):
     )
 
 
-def filter_prefs(db, s, t, parts, d):
+def filter_prefs(
+    db: sqlite3.Connection, s: str, t: str, parts: list[str], d: dict[str, Any]
+) -> list[str]:
     if not parts:
         return []
     existing = peer(d)
@@ -168,8 +171,8 @@ def filter_prefs(db, s, t, parts, d):
     return result
 
 
-def preference_candidates(db, w, p):
-    rows = {}
+def preference_candidates(db: sqlite3.Connection, w: str, p: str) -> list[dict[str, Any]]:
+    rows: dict[int, list[str]] = {}
     for k in sorted(
         keys(p)
         - {
@@ -209,11 +212,11 @@ def preference_candidates(db, w, p):
     return out
 
 
-def preferences(db, w, p):
+def preferences(db: sqlite3.Connection, w: str, p: str) -> list[str]:
     return [row["line"] for row in preference_candidates(db, w, p)]
 
 
-def explain_preferences(db, w, p, mode):
+def explain_preferences(db: sqlite3.Connection, w: str, p: str, mode: str) -> dict[str, Any]:
     if not p.strip() or len(p) > 2000 or PRIVATE.search(p) or SECRET.search(p):
         raise ValueError("Use a short non-sensitive search phrase")
     budget = LIMITS[mode]
@@ -236,7 +239,7 @@ def explain_preferences(db, w, p, mode):
     )
 
 
-def wait_peer(db, d, w):
+def wait_peer(db: sqlite3.Connection, d: dict[str, Any], w: str) -> None:
     # Sibling Codex hooks run concurrently. Never hold a write lock while waiting.
     sid = d["session_id"]
     if not re.fullmatch(r"[0-9a-fA-F-]{36}", sid):
@@ -266,18 +269,18 @@ def wait_peer(db, d, w):
 SHARE = re.compile(r"^(共享偏好|共享交接|取消共享)[ \t]+([\w.-]{1,40})(?:[：:](.*))?$")
 
 
-def heads(db, name):
+def heads(db: sqlite3.Connection, name: str) -> list[dict[str, Any]]:
     rows = db.execute("select eid,doc from sync_events where name=?", (name,)).fetchall()
     entries = [json.loads(doc) for _, doc in rows]
     superseded = {x for item in entries for x in item["parents"]}
     return [i for i in entries if i["id"] not in superseded]
 
 
-def enqueue(db, name, kind, body):
+def enqueue(db: sqlite3.Connection, name: str, kind: str, body: str) -> str:
     prior = heads(db, name)
     if len(prior) == 1 and (prior[0]["body"], prior[0]["kind"]) == (body, kind):
-        return prior[0]["id"]
-    item = dict(
+        return str(prior[0]["id"])
+    item: dict[str, Any] = dict(
         v=1,
         id=uuid.uuid4().hex,
         name=name,
@@ -289,10 +292,10 @@ def enqueue(db, name, kind, body):
         "insert into sync_events values(?,?,?,0)",
         (item["id"], name, json.dumps(item, ensure_ascii=False)),
     )
-    return item["id"]
+    return str(item["id"])
 
 
-def shared(db, p):
+def shared(db: sqlite3.Connection, p: str) -> list[str]:
     if not db.execute("select 1 from sync_config where key='vault'").fetchone():
         return []
     items = []
@@ -316,7 +319,7 @@ def shared(db, p):
     return items[:5]
 
 
-def share_action(db, p):
+def share_action(db: sqlite3.Connection, p: str) -> str:
     hit = SHARE.fullmatch(p)
     if not hit:
         return "共享格式：共享偏好 名称：内容、共享交接 名称：内容、取消共享 名称。未入队。"
@@ -336,7 +339,7 @@ def share_action(db, p):
     return "WorkKit 已登记 " + eid[:8] + "。请勿声称远端已同步，以上传状态为准。"
 
 
-def library_context(db, p):
+def library_context(db: sqlite3.Connection, p: str) -> list[str]:
     if not db.execute(
         "select 1 from sqlite_master where type='table' and name='library'"
     ).fetchone():
@@ -372,17 +375,17 @@ def library_context(db, p):
     return [card for _, card in sorted(picked)[:4]]
 
 
-def directory_id(path):
+def directory_id(path: str | Path) -> str:
     return digest(os.path.normcase(os.path.realpath(path)))
 
 
-def project_scope(db, path):
+def project_scope(db: sqlite3.Connection, path: str | Path) -> str:
     key = directory_id(path)
     row = db.execute("select scope from project_links where directory=?", (key,)).fetchone()
-    return row[0] if row else key
+    return str(row[0]) if row else key
 
 
-def handle(db, d):
+def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
     e = d["hook_event_name"]
     if not d.get("cwd") or not d.get("session_id"):
         return {}
@@ -447,9 +450,9 @@ def handle(db, d):
             or RECALL.search(p)
             or p.startswith(("新建任务", "任务列表", "归档任务", "重开任务", "归档列表"))
         ):
-            task, notice = resolve(db, w, s, p, bool(records))
-            if notice:
-                parts = [notice]
+            task, task_notice = resolve(db, w, s, p, bool(records))
+            if task_notice:
+                parts = [task_notice]
             if task:
                 task_store.touch(db, w, task, time.time_ns())
                 for kind, body in records:
@@ -457,7 +460,7 @@ def handle(db, d):
                 db.execute("update sessions set active=1 where sid=?", (s,))
                 parts = list(task_lines(db, w, task))
         mode = db.execute("select value from sync_config where key='mode'").fetchone()
-        budget = LIMITS.get(mode[0] if mode else os.getenv("WORKKIT_MODE"), 3000)
+        budget = LIMITS.get(mode[0] if mode else os.getenv("WORKKIT_MODE", "balanced"), 3000)
         if p in ("你好", "今天星期几", "你好！"):
             return {}
         if not parts:

@@ -4,21 +4,24 @@ import json
 import re
 import secrets
 import time
+from sqlite3 import Connection
+from typing import Any
 
 from workkit_app.application import flows
 from workkit_app.application import sessions as wk
-from workkit_app.diagnostics import ValidationError
+from workkit_app.diagnostics import RevisionConflict, ValidationError
 from workkit_app.infrastructure.persistence import memory_repository as mem_store
 from workkit_app.infrastructure.persistence import procedure_repository as runs
 from workkit_app.infrastructure.persistence import task_repository as task_store
 from workkit_app.paths import DATA
 
 
-def task_page(db, d):
+def task_page(db: Connection, d: dict[str, Any]) -> dict[str, Any]:
     term = d.get("query", "")
     page = d.get("page", 1)
     mode = d.get("mode", "活跃")
-    check(isinstance(term, str) and len(term) <= 120, "搜索最多 120 字")
+    if not (isinstance(term, str) and len(term) <= 120):
+        raise ValidationError("搜索最多 120 字")
     check(
         type(page) is int and 1 <= page <= 100000 and mode in ("活跃", "归档", "全部"),
         "无效的筛选条件",
@@ -45,14 +48,15 @@ def task_page(db, d):
 class Drafts:
     """Short-lived previews, serialized with other dashboard writes by LOCK."""
 
-    def __init__(self):
-        self.items = {}
+    def __init__(self) -> None:
+        self.items: dict[str, tuple[float, dict[str, Any]]] = {}
 
-    def prepare(self, db, d):
+    def prepare(self, db: Connection, d: dict[str, Any]) -> dict[str, Any]:
         source = d.get("source")
         if source == "paste":
             body = d.get("body")
-            check(isinstance(body, str) and len(body.encode("utf8")) <= 65536, "清单最多 64 KiB")
+            if not (isinstance(body, str) and len(body.encode("utf8")) <= 65536):
+                raise ValidationError("清单最多 64 KiB")
             try:
                 spec = flows.parse_spec(body.encode("utf8"))
             except json.JSONDecodeError as exc:
@@ -60,11 +64,13 @@ class Drafts:
         elif source == "builtin":
             catalog = builtin_flows()
             key = d.get("key")
-            check(isinstance(key, str) and key in catalog, "请选择内置清单")
+            if not (isinstance(key, str) and key in catalog):
+                raise ValidationError("请选择内置清单")
             spec = catalog[key]
         elif source == "repeat":
             key = d.get("key")
-            check(isinstance(key, str), "缺少运行编号")
+            if not (isinstance(key, str)):
+                raise ValidationError("缺少运行编号")
             row = runs.spec(db, key).fetchone()
             check(row, "原运行不存在")
             spec = json.loads(row[0])
@@ -85,10 +91,12 @@ class Drafts:
         self.items[token] = (now + 600, spec)
         return dict(token=token, name=spec["name"], rules=spec.get("rules", ""), steps=steps)
 
-    def launch(self, db, token):
-        check(isinstance(token, str), "需要先预览")
+    def launch(self, db: Connection, token: str) -> dict[str, Any]:
+        if not (isinstance(token, str)):
+            raise ValidationError("需要先预览")
         value = self.items.pop(token, None)
-        check(value and value[0] > time.monotonic(), "预览已使用或过期，请重新预览")
+        if not value or value[0] <= time.monotonic():
+            raise ValidationError("预览已使用或过期，请重新预览")
         flows.setup(db)
         return dict(id=flows.start(db, value[1])["id"])
 
@@ -96,12 +104,14 @@ class Drafts:
 DRAFTS = Drafts()
 
 
-def builtin_flows():
-    return json.loads((DATA / "starter_flows.json").read_bytes())
+def builtin_flows() -> dict[str, Any]:
+    catalog: dict[str, Any] = json.loads((DATA / "starter_flows.json").read_bytes())
+    return catalog
 
 
-def flow_detail(db, key):
-    check(isinstance(key, str) and re.fullmatch("[0-9a-f]{32}", key), "无效的流程编号")
+def flow_detail(db: Connection, key: str) -> dict[str, Any]:
+    if not (isinstance(key, str) and re.fullmatch("[0-9a-f]{32}", key)):
+        raise ValidationError("无效的流程编号")
     flows.setup(db)
     with db:
         db.execute("begin")
@@ -117,15 +127,19 @@ def flow_detail(db, key):
         return item
 
 
-def flow_action(db, d):
+def flow_action(db: Connection, d: dict[str, Any]) -> dict[str, Any]:
     key = d.get("key")
     rev = d.get("revision")
     action = d.get("action")
     note = d.get("body")
-    check(isinstance(key, str) and re.fullmatch("[0-9a-f]{32}", key), "无效的流程编号")
-    check(type(rev) is int and rev >= 0, "无效版本")
-    check(action in ("wait", "resume", "done", "cancel"), "无效的流程操作")
-    check(isinstance(note, str) and 1 <= len(note.strip()) <= 2000, "请填写 1 至 2000 字说明")
+    if not (isinstance(key, str) and re.fullmatch("[0-9a-f]{32}", key)):
+        raise ValidationError("无效的流程编号")
+    if not (type(rev) is int and rev >= 0):
+        raise ValidationError("无效版本")
+    if not (isinstance(action, str) and action in ("wait", "resume", "done", "cancel")):
+        raise ValidationError("无效的流程操作")
+    if not (isinstance(note, str) and 1 <= len(note.strip()) <= 2000):
+        raise ValidationError("请填写 1 至 2000 字说明")
     check(
         not wk.SECRET.search(note) and not wk.PRIVATE.search(note), "说明可能包含私人信息，请先移除"
     )
@@ -134,24 +148,22 @@ def flow_action(db, d):
     flows.setup(db)
     try:
         result = flows.advance(db, key, rev, action, note.strip())
-    except ValueError as exc:
-        if "Stale revision" in str(exc):
-            raise ValueError("其他窗口已更新流程。请保留说明并重新查看。") from exc
-        raise
+    except RevisionConflict as exc:
+        raise RevisionConflict("其他窗口已更新流程。请保留说明并重新查看。") from exc
     return dict(id=key, revision=result["revision"], state=result["state"])
 
 
-def task_detail(db, d):
+def task_detail(db: Connection, d: dict[str, Any]) -> dict[str, Any]:
     scope = d.get("scope")
     task = d.get("task")
     page = d.get("page", 1)
-    check(
+    if not (
         isinstance(scope, str)
         and isinstance(task, str)
-        and type(page) is int
-        and 1 <= page <= 100000,
-        "无效的任务请求",
-    )
+        and (type(page) is int)
+        and (1 <= page <= 100000)
+    ):
+        raise ValidationError("无效的任务请求")
     row = task_store.details(db, scope, task).fetchone()
     check(row, "任务已不存在，请刷新列表")
     notes = [
@@ -169,12 +181,12 @@ def task_detail(db, d):
     )
 
 
-def memory_rev(db, i):
+def memory_rev(db: Connection, i: int) -> str | None:
     row = mem_store.revision(db, i).fetchone()
     return wk.digest(json.dumps(row)) if row else None
 
 
-def change_memory(db, d):
+def change_memory(db: Connection, d: dict[str, Any]) -> None:
     op = d["op"]
     body = d.get("body", "").strip()
     if op == "memory":
@@ -187,11 +199,11 @@ def change_memory(db, d):
     if i is None:
         check(op == "memory", "缺少记忆编号")
         scope = d.get("scope", "global")
-        check(
+        if not (
             scope == "global"
-            or (isinstance(scope, str) and mem_store.project(db, scope).fetchone()),
-            "请先登记项目别名",
-        )
+            or (isinstance(scope, str) and mem_store.project(db, scope).fetchone())
+        ):
+            raise ValidationError("请先登记项目别名")
         check(
             not mem_store.has_policy(db, scope, body).fetchone(),
             "该偏好已存在，请直接编辑已有记录",
@@ -217,13 +229,15 @@ def change_memory(db, d):
             mem_store.unmute(db, i)
 
 
-def search_memories(db, options, limit=25):
+def search_memories(db: Connection, options: dict[str, Any], limit: int = 25) -> dict[str, Any]:
     query = options.get("query", "")
     scope = options.get("scope", "")
     category = options.get("category", "")
     page = options.get("page", 1)
-    check(isinstance(query, str) and len(query) <= 250, "搜索最多 250 字")
-    check(isinstance(scope, str) and len(scope) <= 64, "范围过长")
+    if not (isinstance(query, str) and len(query) <= 250):
+        raise ValidationError("搜索最多 250 字")
+    if not (isinstance(scope, str) and len(scope) <= 64):
+        raise ValidationError("范围过长")
     check(type(page) is int and 1 <= page <= 1000000, "页码错误")
     check(category in ("", "全部", "偏好", "任务"), "分类错误")
     matches, total, page = mem_store.search(db, query, scope, category, page, limit)
@@ -238,6 +252,6 @@ def search_memories(db, options, limit=25):
     return dict(rows=rows, total=total, page=page, more=page * limit < total)
 
 
-def check(condition, msg="内容已变化，请刷新后重试"):
+def check(condition: object, msg: str = "内容已变化，请刷新后重试") -> None:
     if not condition:
         raise ValidationError(msg)

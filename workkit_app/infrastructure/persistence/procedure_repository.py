@@ -6,11 +6,7 @@ import sqlite3
 def create(db: sqlite3.Connection, key: str, spec: str, updated: int) -> sqlite3.Cursor:
     return db.execute(
         "insert into runs values(?,?,'active',0,0,?)",
-        (
-            key,
-            spec,
-            updated,
-        ),
+        (key, spec, updated),
     )
 
 
@@ -25,14 +21,7 @@ def append_log(
 ) -> sqlite3.Cursor:
     return db.execute(
         "insert into run_log values(?,?,?,?,?,?)",
-        (
-            key,
-            revision,
-            position,
-            action,
-            note,
-            stamp,
-        ),
+        (key, revision, position, action, note, stamp),
     )
 
 
@@ -41,13 +30,7 @@ def advance(
 ) -> sqlite3.Cursor:
     return db.execute(
         "update runs set state=?,position=?,revision=?,updated=? where id=?",
-        (
-            state,
-            position,
-            revision,
-            stamp,
-            key,
-        ),
+        (state, position, revision, stamp, key),
     )
 
 
@@ -94,10 +77,7 @@ def insights(db: sqlite3.Connection, offset: int) -> sqlite3.Cursor:
 def history(db: sqlite3.Connection, key: str, revision: int) -> sqlite3.Cursor:
     return db.execute(
         "select revision,position,action,note,stamp from run_log where run=? and revision<=? order by revision",
-        (
-            key,
-            revision,
-        ),
+        (key, revision),
     )
 
 
@@ -105,21 +85,14 @@ def output(db: sqlite3.Connection, key: str, position: int, revision: int) -> sq
     return db.execute(
         """select note from run_log where run=? and position=?
             and action='done' and revision<=? limit 2""",
-        (
-            key,
-            position,
-            revision,
-        ),
+        (key, position, revision),
     )
 
 
 def last_note(db: sqlite3.Connection, key: str, revision: int) -> sqlite3.Cursor:
     return db.execute(
         "select substr(note,1,180) from run_log where run=? and revision=?",
-        (
-            key,
-            revision,
-        ),
+        (key, revision),
     )
 
 
