@@ -30,6 +30,7 @@ const $ = (id) => document.getElementById(id),
         })
       : "暂无记录";
 const paths = {
+  search: "M19 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0M16 16l6 6",
   home: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
   brain:
     "M12 6a4 4 0 0 0-8 1 5 5 0 0 0 0 9 4 4 0 0 0 8 2V6a4 4 0 0 1 8 1 5 5 0 0 1 0 9 4 4 0 0 1-8 2M7 9l2 2m-3 5 3-2m8-5-2 2m3 5-3-2",

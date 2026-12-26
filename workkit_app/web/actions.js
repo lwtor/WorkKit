@@ -44,54 +44,7 @@ async function dispatch(a) {
   }
   if (k == "newmem" || k == "mem") {
     const m = (page() === "memory" ? memoryAt(n) : data.memories[n]) || {};
-    const choices = (data.projects || [])
-      .map(
-        (p) => '<option value="' + E(p.scope) + '">' + E(p.name) + "</option>",
-      )
-      .join("");
-    const scope = m.id
-      ? '<p class="gap">范围 · ' + E(m.scope) + "</p>"
-      : '<label>适用范围<select id="prefScope"><option value="global">本机全局</option>' +
-        choices +
-        "</select></label>";
-    const origin = m.sources?.length
-      ? '<p class="gap">来源记录（最近 20 条） · #' +
-        m.sources.join("、#") +
-        "</p>"
-      : "";
-    const mute =
-      m.kind === "pref"
-        ? '<label><input type="checkbox" id="muted" ' +
-          (m.muted ? "checked" : "") +
-          "> 暂停这条偏好的召回</label>"
-        : "";
-    const details =
-      note("保存到本机 WorkKit，不会同步到私库。") +
-      scope +
-      origin +
-      field("内容", "body", m.body, "area") +
-      mute;
-    const buttons = (m.id ? btn("删除", "del", "danger") : "") + save();
-    return dialog(
-      m.id ? "编辑本地记忆" : "新增本机偏好",
-      details,
-      buttons,
-      (b) => {
-        if (b === "del")
-          return confirmAction(
-            "删除这条记忆？",
-            "本机记录与关联检索索引将被删除，无法在此页面撤销。",
-            () => run("forget", { id: m.id, rev: m.rev }),
-          );
-        return run("memory", {
-          id: m.id,
-          rev: m.rev,
-          body: $("body").value,
-          scope: $("prefScope")?.value,
-          muted: $("muted")?.checked,
-        });
-      },
-    );
+    return editMemory(m);
   }
   if (k == "share" || k == "newshare") {
     const s = data.shares[n],
@@ -266,4 +219,53 @@ async function dispatch(a) {
     return refresh();
   }
   if (["pause", "resume", "sync"].includes(k)) return run(k);
+}
+
+function editMemory(m) {
+  const choices = (data.projects || [])
+    .map((p) => '<option value="' + E(p.scope) + '">' + E(p.name) + "</option>")
+    .join("");
+  const scope = m.id
+    ? '<p class="gap">范围 · ' + E(m.scope) + "</p>"
+    : '<label>适用范围<select id="prefScope"><option value="global">本机全局</option>' +
+      choices +
+      "</select></label>";
+  const origin = m.sources?.length
+    ? '<p class="gap">来源记录（最近 20 条） · #' +
+      m.sources.join("、#") +
+      "</p>"
+    : "";
+  const mute =
+    m.kind === "pref"
+      ? '<label><input type="checkbox" id="muted" ' +
+        (m.muted ? "checked" : "") +
+        "> 暂停这条偏好的召回</label>"
+      : "";
+  const details =
+    note("保存到本机 WorkKit，不会同步到私库。") +
+    scope +
+    origin +
+    field("内容", "body", m.body, "area") +
+    mute;
+  const buttons = (m.id ? btn("删除", "del", "danger") : "") + save();
+  return dialog(
+    m.id ? "编辑本地记忆" : "新增本机偏好",
+    details,
+    buttons,
+    (b) => {
+      if (b === "del")
+        return confirmAction(
+          "删除这条记忆？",
+          "本机记录与关联检索索引将被删除，无法在此页面撤销。",
+          () => run("forget", { id: m.id, rev: m.rev }),
+        );
+      return run("memory", {
+        id: m.id,
+        rev: m.rev,
+        body: $("body").value,
+        scope: $("prefScope")?.value,
+        muted: $("muted")?.checked,
+      });
+    },
+  );
 }

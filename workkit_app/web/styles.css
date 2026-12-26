@@ -995,3 +995,42 @@ h3,
 [data-theme="dark"] dialog::backdrop {
   background: #020b10a6;
 }
+
+#find {
+  color: var(--muted);
+  gap: 9px;
+  background: var(--canvas);
+}
+kbd {
+  font: 12px system-ui;
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+#matches {
+  max-height: 48vh;
+  overflow: auto;
+}
+.match {
+  width: 100%;
+  border: 0;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 11px;
+}
+.match span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.match small {
+  flex: none;
+  min-width: 64px;
+}
+.match.selected {
+  color: var(--green);
+  background: var(--mint);
+}
+.match:hover {
+  outline: 1px solid var(--green);
+  outline-offset: -1px;
+}

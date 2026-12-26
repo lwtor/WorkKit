@@ -15,6 +15,7 @@ WEB_SCRIPTS = (
     "router.js",
     "actions.js",
     "theme.js",
+    "palette.js",
     "dashboard.js",
 )
 
