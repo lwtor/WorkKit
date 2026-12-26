@@ -1,5 +1,6 @@
 """Cross-platform installer. Run from a reviewed WorkKit checkout."""
 from pathlib import Path
+import re
 import sqlite3
 from contextlib import closing
 import os,sys,subprocess,shutil,json,plistlib,datetime,argparse,tempfile
@@ -132,12 +133,179 @@ def install_local(prepare):
     print("Local tools ready." if prepare else "Local hooks ready. Review in Codex /hooks.")
 
 
+def inspect_hooks():
+    hooks=Path(os.environ.get("CODEX_HOME",Path.home()/".codex"))/"hooks.json"
+    config=json.loads(hooks.read_text(encoding="utf-8-sig")) if hooks.exists() else {}
+    allowed=[(RUN/"workkit.py").resolve()]
+    if os.name=="nt":
+        allowed.append((Path.home()/"AppData/Local/Packages/OpenAI.Codex_2p2nqsd0c76g0/LocalCache/Local/WorkKit/p0.1/workkit.py").resolve())
+    commands={subprocess.list2cmdline([os.path.abspath(sys.executable),"-I",str(p)]):p for p in allowed}
+    found=[]
+    for event in ("SessionStart","UserPromptSubmit","Stop"):
+        groups=config.get("hooks",{}).get(event,[])
+        if not isinstance(groups,list):
+            raise ValueError("Invalid hook groups")
+        matches=[g for g in groups if any("workkit.py" in h.get("command","").lower()
+                                         for h in g.get("hooks",[]))]
+        if matches:
+            command=matches[0]["hooks"][0].get("command")
+            expected={"hooks":[{"type":"command","command":command,"timeout":5}]}
+            if command not in commands or matches!=[expected]:
+                raise ValueError("Custom hook or different interpreter: "+event)
+            found.append(commands[command])
+    if found and (len(found)!=3 or len(set(found))!=1):
+        raise ValueError("Incomplete or mixed existing hooks")
+    return hooks,found[0] if found else None
+
+
+def file_version(directory):
+    for name in ("workkit.py","upgrade.py"):
+        path=directory/name
+        if path.is_file():
+            match=re.search(r'^VERSION\s*=\s*["\x27](\d+\.\d+\.\d+)["\x27]',path.read_text(encoding="utf8"),re.M)
+            if match:
+                return match[1]
+    return None
+
+
+def full_plan(intent,prepare):
+    blockers=[]
+    if os.getenv("WORKKIT_HOME"):
+        blockers.append("Unset WORKKIT_HOME before installing")
+    if sys.version_info<(3,11) or not shutil.which("gh"):
+        blockers.append("Install Python 3.11+ and GitHub CLI")
+    if not prepare and sys.platform not in ("darwin","win32"):
+        blockers.append("Scheduling requires Windows or macOS")
+    current=file_version(RUN)
+    target=file_version(BASE)
+    if not target:
+        blockers.append("Source version is missing")
+    elif current and tuple(map(int,current.split(".")))>tuple(map(int,target.split("."))):
+        blockers.append("Installed version is newer; refusing downgrade")
+    files={}
+    for name in RUNTIME_FILES:
+        src=BASE/name
+        dst=RUN/name
+        if not src.is_file() or src.is_symlink():
+            blockers.append("Missing or linked source "+name)
+        elif dst.is_symlink() or (dst.exists() and not dst.is_file()):
+            blockers.append("Unexpected target "+name)
+        elif not dst.exists():
+            files[name]="create"
+        else:
+            files[name]="unchanged" if src.read_bytes()==dst.read_bytes() else "replace"
+    if RUN.is_symlink() or (RUN/".deps").is_symlink():
+        blockers.append("Linked runtime not supported")
+    paired=False
+    hook_status="check"
+    try:
+        _,hook=inspect_hooks()
+        hook_status="keep" if hook else "add"
+        meta=RUN/"updater.json"
+        if meta.exists() and not isinstance(json.loads(meta.read_bytes()),dict):
+            raise ValueError("Invalid updater metadata")
+        state=ROOT/"state.sqlite"
+        if state.exists():
+            with closing(sqlite3.connect(state.resolve().as_uri()+"?mode=ro",uri=True)) as db:
+                if db.execute("select 1 from sqlite_master where type='table' and name='sync_config'").fetchone():
+                    paired=bool(db.execute("select 1 from sync_config where key='vault' and value!=''").fetchone())
+    except (OSError,sqlite3.Error,ValueError,TypeError,AttributeError) as exc:
+        blockers.append("Inspect existing hooks, metadata or database: "+type(exc).__name__)
+    if intent=="refresh" and not paired:
+        blockers.append("Refresh requires an existing paired database")
+    if intent=="create" and paired:
+        blockers.append("Already paired; use refresh")
+    reuse=(RUN/".deps").is_dir() and files.get("requirements.txt")=="unchanged"
+    return dict(intent=intent,installed=current,target=target,paired=paired,hooks=hook_status,
+                dependencies="reuse" if reuse else "install",files=files,
+                will_sync=True,will_schedule=not prepare,blockers=blockers)
+
+
+def stage_full(stage,report,args):
+    for name in RUNTIME_FILES:
+        shutil.copy2(BASE/name,stage/name)
+    libs=stage/".deps"
+    if report["dependencies"]=="reuse":
+        shutil.copytree(RUN/".deps",libs)
+    else:
+        subprocess.run([sys.executable,"-m","pip","install","--disable-pip-version-check",
+                        "--only-binary=:all:","--target",str(libs),"-r",str(stage/"requirements.txt")],check=True)
+    (stage/"gh-path.txt").write_text(shutil.which("gh"),encoding="utf8")
+    cmd=[sys.executable,"-I","-B",str(stage/"sync.py")]
+    subprocess.run(cmd+["selftest"],check=True)
+    subprocess.run(cmd+(["sync"] if args.action=="refresh" else [args.action,args.repo]),check=True)
+
+
+def activate_full(stage,expected):
+    hooks,existing=inspect_hooks()
+    if existing!=expected:
+        raise RuntimeError("Hooks changed during setup")
+    RUN.mkdir(mode=0o700,parents=True,exist_ok=True)
+    meta=RUN/"updater.json"
+    previous=json.loads(meta.read_bytes()) if meta.exists() else {}
+    dest=existing or RUN/"workkit.py"
+    (stage/"updater.json").write_text(json.dumps(dict(hook=str(dest),paused=previous.get("paused",False))),encoding="utf8")
+    backup=ROOT/"install-backups"/os.urandom(8).hex()
+    backup.mkdir(mode=0o700,parents=True)
+    changed=[]
+    try:
+        for name in (".deps",*RUNTIME_FILES,"gh-path.txt","updater.json"):
+            src=stage/name
+            target=RUN/name
+            if name==".deps" and (stage/"reuse-deps").exists():
+                continue
+            if target.is_file() and src.is_file() and target.read_bytes()==src.read_bytes():
+                continue
+            old=None
+            if target.exists():
+                old=backup/name
+                os.replace(target,old)
+            changed.append((target,old))
+            os.replace(src,target)
+        if existing and existing!=(RUN/"workkit.py").resolve():
+            copy(RUN/"workkit.py",existing)
+        if not existing:
+            hooks.parent.mkdir(parents=True,exist_ok=True)
+            subprocess.run([sys.executable,"-I","-B",str(RUN/"setup_hooks.py"),"install"],check=True)
+    except BaseException:
+        for target,old in reversed(changed):
+            if target.exists():
+                os.replace(target,stage/target.name)
+            if old:
+                os.replace(old,target)
+        raise
+
+
+def install_full(args):
+    report=full_plan(args.action,args.prepare_only)
+    if report["blockers"]:
+        raise SystemExit("; ".join(report["blockers"]))
+    _,expected=inspect_hooks()
+    ROOT.mkdir(mode=0o700,parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=ROOT) as td:
+        stage=Path(td)
+        stage_full(stage,report,args)
+        if report["dependencies"]=="reuse":
+            (stage/"reuse-deps").touch()
+        activate_full(stage,expected)
+    if not args.prepare_only:
+        schedule(True)
+    print("WorkKit installed. Review new hooks via /hooks, if requested.")
+
+
 def run():
     parser=argparse.ArgumentParser()
-    parser.add_argument("action",choices=["disable-local","plan-local","local","join","create","refresh","enable","disable"])
+    parser.add_argument("action",choices=["plan-full","disable-local","plan-local","local","join","create","refresh","enable","disable"])
     parser.add_argument("repo",nargs="?")
     parser.add_argument("--prepare-only",action="store_true")
     args=parser.parse_args()
+    if args.action=="plan-full":
+        intent=args.repo or "refresh"
+        if intent not in ("join","create","refresh"):
+            parser.error("plan-full expects join, create or refresh")
+        report=full_plan(intent,args.prepare_only)
+        print(json.dumps(report,indent=2))
+        raise SystemExit(int(bool(report["blockers"])))
     if args.action=="disable-local":
         if args.repo or args.prepare_only:
             parser.error("disable-local takes no additional arguments")
@@ -153,48 +321,11 @@ def run():
             parser.error("local needs Python 3.11+ and no repository argument")
         return install_local(args.prepare_only)
     if args.action in ("enable","disable"): return schedule(args.action=="enable")
-    if sys.version_info<(3,11) or not shutil.which("gh"): raise SystemExit("Install Python 3.11+ and GitHub CLI first")
-    if args.action!="refresh" and not args.repo: parser.error("private owner/repo required")
-    if os.getenv("WORKKIT_HOME"): raise SystemExit("Unset WORKKIT_HOME before installing the default runtime")
-    RUN.mkdir(mode=0o700,parents=True,exist_ok=True)
-    deps=RUN/".deps"
-    if not deps.is_dir() or not (RUN/"requirements.txt").exists() or (RUN/"requirements.txt").read_bytes()!=(BASE/"requirements.txt").read_bytes():
-        with tempfile.TemporaryDirectory(dir=RUN) as td:
-            stage=Path(td)/"libs"
-            subprocess.run([sys.executable,"-m","pip","install","--disable-pip-version-check","--only-binary=:all:","--target",str(stage),"-r",str(BASE/"requirements.txt")],check=True)
-            if deps.exists(): deps.rename(RUN/(".deps-old-"+os.urandom(4).hex()))
-            stage.rename(deps)
-    for name in RUNTIME_FILES:
-        copy(BASE/name,RUN/name)
-    (RUN/"gh-path.txt").write_text(shutil.which("gh"),encoding="utf8")
-    cmd=[sys.executable,"-I","-B",str(RUN/"sync.py")]
-    if args.action!="refresh":
-        subprocess.run(cmd+[args.action,args.repo],check=True)
-    else:
-        subprocess.run(cmd+["sync"],check=True)
-    hooks=Path(os.environ.get("CODEX_HOME",Path.home()/".codex"))/"hooks.json"
-    hooks.parent.mkdir(parents=True,exist_ok=True)
-    groups=json.loads(hooks.read_bytes()).get("hooks",{}) if hooks.exists() else {}
-    existing=[]
-    for event in ("SessionStart","UserPromptSubmit","Stop"):
-        for g in groups.get(event,[]):
-            for h in g.get("hooks",[]):
-                c=h.get("command","")
-                if " -I " in c and c.rstrip('"').endswith("workkit.py"):
-                    existing.append(Path(c.split(" -I ")[1].strip('"')))
-    if existing:
-        allowed=[RUN/"workkit.py"]
-        if os.name=="nt":
-            allowed.append(Path.home()/"AppData/Local/Packages/OpenAI.Codex_2p2nqsd0c76g0/LocalCache/Local/WorkKit/p0.1/workkit.py")
-        if len(existing)!=3 or len(set(existing))!=1 or existing[0] not in allowed:
-            raise RuntimeError("Existing custom hook path: review manually, no hook overwritten")
-        copy(BASE/"workkit.py",existing[0])
-    else:
-        subprocess.run([sys.executable,"-I",str(RUN/"setup_hooks.py"),"install"],check=True)
-    meta=RUN/"updater.json"
-    previous=json.loads(meta.read_text(encoding="utf8")) if meta.exists() else {}
-    meta.write_text(json.dumps(dict(hook=str(existing[0] if existing else RUN/"workkit.py"),paused=previous.get("paused",False))),encoding="utf8")
-    if not args.prepare_only: schedule(True)
-    print("WorkKit installed. Review new hooks via /hooks, if requested.")
+    if args.action!="refresh" and not args.repo:
+        parser.error("private owner/repo required")
+    if args.action=="refresh" and args.repo:
+        parser.error("refresh uses the paired repository")
+    return install_full(args)
+
 
 if __name__=="__main__": run()

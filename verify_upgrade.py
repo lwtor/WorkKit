@@ -191,3 +191,69 @@ db.close()
     subprocess.run([sys.executable,"-I","-S","-B","-c",check_local,str(root)],
                    env=dict(os.environ,WORKKIT_HOME=str(root/"state"),CODEX_HOME=str(root/"codex")),check=True)
 print("PASS standalone dashboard without remote operations")
+
+from types import SimpleNamespace
+with tempfile.TemporaryDirectory() as tmp:
+    root=Path(tmp)/"test full"
+    codex=Path(tmp)/"codex"
+    runtime=root/"runtime"
+    args=SimpleNamespace(action="join",repo="user/private",prepare_only=True)
+    with patch.object(install,"ROOT",root),patch.object(install,"RUN",runtime),patch.dict(os.environ,{"CODEX_HOME":str(codex)}):
+        os.environ.pop("WORKKIT_HOME",None)
+        with patch.object(install.shutil,"which",return_value="mock-gh"):
+            assert not install.full_plan("join",True)["blockers"]
+            assert not root.exists()
+            assert install.full_plan("refresh",True)["blockers"]
+            install.install_local(False)
+            before={p.name:p.read_bytes() for p in runtime.iterdir()}
+            hooks=codex/"hooks.json"
+            original=hooks.read_bytes()
+            realrun=subprocess.run
+            def fake(cmd,**kwargs):
+                if "pip" in cmd:
+                    Path(cmd[cmd.index("--target")+1]).mkdir()
+                elif cmd[-1]=="selftest":
+                    return realrun(cmd,**kwargs)
+                elif cmd[-2:]==["join","user/private"]:
+                    raise RuntimeError("mock pair failed")
+                else:
+                    raise AssertionError(cmd)
+            with patch.object(install.subprocess,"run",side_effect=fake):
+                try:
+                    install.install_full(args)
+                except RuntimeError as exc:
+                    assert str(exc)=="mock pair failed"
+                else:
+                    raise AssertionError("expected pairing failure")
+            assert before=={p.name:p.read_bytes() for p in runtime.iterdir()}
+            assert hooks.read_bytes()==original
+            def stage_files(stage):
+                stage.mkdir()
+                (stage/".deps").mkdir()
+                for name in install.RUNTIME_FILES:
+                    shutil.copy2(name,stage/name)
+                (stage/"gh-path.txt").write_text("mock")
+                (stage/"flows.py").write_text("# changed fixture")
+            stage=root/"stage"
+            stage_files(stage)
+            _,hook=install.inspect_hooks()
+            realreplace=os.replace
+            def fail_once(src,dst):
+                if src==stage/"sync.py" and dst==runtime/"sync.py":
+                    raise OSError("mock locked file")
+                realreplace(src,dst)
+            with patch.object(install.os,"replace",side_effect=fail_once):
+                try:
+                    install.activate_full(stage,hook)
+                except OSError as exc:
+                    assert str(exc)=="mock locked file"
+                else:
+                    raise AssertionError("expected activation failure")
+            assert before=={p.name:p.read_bytes() for p in runtime.iterdir()}
+            assert hooks.read_bytes()==original
+            stage=root/"second"
+            stage_files(stage)
+            install.activate_full(stage,hook)
+            assert (runtime/"sync.py").exists() and hooks.read_bytes()==original
+            assert install.full_plan("join",True)["dependencies"]=="reuse"
+print("PASS preflight, pairing failure, activation rollback and local-to-full upgrade")

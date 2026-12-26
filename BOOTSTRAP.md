@@ -8,6 +8,8 @@
 2. 用 git clone https://github.com/lwtor/WorkKit.git 下载到独立目录，已有工作区先核对来源、分支和未提交改动，禁止强制覆盖。进入仓库，检查安装脚本和依赖。安装使用 pip --target，macOS 若系统 Python 受管理请先创建并使用持久虚拟环境。保持 Python 可执行文件所在位置有效。
 3. 使用已登录账号的 WorkKit-Data 私有仓库（下文以 OWNER 表示此账号）。运行 gh repo view OWNER/WorkKit-Data --json visibility,defaultBranchRef。仅允许 PRIVATE。若不存在，确认账号、网络、权限和用户创建意图后，用 gh repo create OWNER/WorkKit-Data --private --add-readme 初始化。若同名仓库公开、不是本人或用途不明，立即停止，不要降级为明文存储。
 4. 先执行 python sync.py status 需有依赖；新安装可直接检查 gh api repos/OWNER/WorkKit-Data/contents/workkit-v1.enc --jq .sha，只取 SHA。存在密文时用 join。仅在已确认首次初始化且没有密文时才用 create。已经安装并绑定时更新选 refresh。
+在实际完整安装前，先运行 python install.py plan-full join（按上一步判断选择 join、create 或 refresh），核对 blockers 和现有解释器。详细说明见 MAINTENANCE.md。
+
 5. 在用户自己的交互终端运行相应命令，OWNER 替换为真实账号。新设备通过 getpass 在本地输入恢复码，不能由 Agent 获取。旧设备用户可在本地交互终端自行运行 python -I -B ~/.workkit/runtime/sync.py recovery（Windows PowerShell 请使用 "$HOME\.workkit\runtime\sync.py"），妥善离线保管。不得把恢复码填入提示、命令参数、日志或仓库。
 
 ~~~sh
