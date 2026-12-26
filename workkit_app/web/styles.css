@@ -3,16 +3,22 @@
 }
 body {
   margin: 0;
-  background: #f5f7fa;
-  color: #182332;
+  background: var(--canvas);
+  color: var(--ink);
   font:
     14px/1.6 Inter,
     "Segoe UI",
     "Microsoft YaHei",
     sans-serif;
-  --green: #087e70;
-  --line: #e3e8ed;
-  --muted: #677587;
+  --canvas: #f4f6f5;
+  --surface: #fff;
+  --ink: #182b2b;
+  --soft: #eef3f2;
+  --accent: #087568;
+  --radius: 16px;
+  --green: #087568;
+  --line: #dfe7e5;
+  --muted: #5a6c71;
   --mint: #e3f6f0;
   font-variant-numeric: tabular-nums;
 }
@@ -55,7 +61,7 @@ button,
 select,
 input,
 textarea {
-  background: white;
+  background: var(--surface);
   border: 1px solid #dce3e8;
   border-radius: 8px;
   padding: 8px 13px;
@@ -79,7 +85,7 @@ button:hover {
   background: #f0f4f6;
 }
 button.primary {
-  background: var(--green);
+  background: var(--accent);
   color: white;
   border-color: transparent;
 }
@@ -134,7 +140,7 @@ aside {
   display: flex;
   flex-direction: column;
   padding: 22px 16px 18px;
-  background: #142330;
+  background: #102c30;
   color: #d3dfe6;
   overflow: auto;
 }
@@ -168,12 +174,12 @@ aside footer button {
   margin-bottom: 4px;
 }
 nav .on {
-  background: #214340;
+  background: #1c4947;
   color: #79edc6;
 }
 nav button:hover,
 aside footer button:hover {
-  background: #243745;
+  background: #193e40;
 }
 nav em {
   margin-left: auto;
@@ -195,7 +201,7 @@ main {
 .topbar {
   height: 64px;
   padding: 0 32px;
-  background: #fff;
+  background: var(--surface);
   border-bottom: 1px solid var(--line);
   color: var(--muted);
   font-size: 13px;
@@ -243,9 +249,9 @@ main {
 }
 .panel,
 .card {
-  background: white;
+  background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: var(--radius);
   box-shadow: 0 2px 3px #1e374003;
   padding: 21px;
   min-width: 0;
@@ -516,7 +522,7 @@ pre {
   left: 50%;
   transform: translateX(-50%);
   padding: 12px 22px;
-  background: #142330;
+  background: #102c30;
   color: white;
   border-radius: 10px;
   max-width: 95%;
@@ -838,4 +844,58 @@ dialog h2 {
 }
 .reviewGroup p {
   white-space: pre-wrap;
+}
+
+:focus-visible {
+  outline: 3px solid #38ad99;
+  outline-offset: 3px;
+}
+#content:focus {
+  outline: none;
+}
+dialog {
+  background: var(--surface);
+}
+button,
+select {
+  min-height: 36px;
+}
+button.link {
+  min-height: 30px;
+}
+button:active {
+  transform: translateY(1px);
+}
+button,
+.panel,
+.card {
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+}
+.panel > .between:first-child {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.panel h2 {
+  letter-spacing: -0.25px;
+}
+nav button.on {
+  font-weight: 650;
+}
+nav button.on em {
+  color: inherit;
+}
+h1,
+h2,
+h3,
+.item b,
+.resumeBody {
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
 }
