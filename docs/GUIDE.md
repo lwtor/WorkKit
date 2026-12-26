@@ -250,9 +250,22 @@ JSON Lines 和 MCP 在同一只读事务内检查范围并查询数据。项目�
 
 ### 本机数据备份
 
-运行 `python3 -I -B kit.py backup /private/path/new-folder`，指定已存在的私人父目录下的全新目录。再用 `kit.py verify-backup /private/path/new-folder` 核对文件清单和摘要。仅备份 state.sqlite 和存在时的 deployments.sqlite，各库分别使用 SQLite 一致性副本。跨库操作请先停止写入。备份未加密，可能包含任务、同步记录、设备配置和旧版技能正文，请勿放进代码仓库或公共目录。不会备份钥匙串、Hook、共享目录中的未同步编辑或运行程序。摘要只用来发现意外损坏，不能证明来源可信。
+先停止工作台、同步和其他写入。备份会分别读取 state.sqlite、存在时的 deployments.sqlite 和 packages.sqlite。每个数据库单独使用 SQLite 一致性副本，跨库没有共同时间点。备份是明文，包含偏好历史、工作记录、设备设置、完整技能包和来源路径等。不要存入共享目录或代码仓库。钥匙串、Hook、运行程序和共享目录中的未同步编辑不在备份内。
+
+工作台的「本机设置」或设备页提供「备份预检」。也可将以下示例中的父目录换成实际的私有目录。父目录必须存在，目标目录必须全新且位于工作区外。
+
+```sh
+python3 -I -B kit.py backup-plan /private/path/new-folder
+python3 -I -B kit.py backup /private/path/new-folder
+python3 -I -B kit.py verify-backup /private/path/new-folder
+python3 -I -B kit.py rehearse /private/path/new-folder --check-only
+```
+
+预检不创建目录，出现 blockers 时退出码为 1。大小估计包含预写日志，创建和演练还需临时空间。数据库持续占用时请暂停写入后重试。只有写入清单、校验和演练都完成后才应依赖该备份。摘要仅检测意外损坏，不能证明来源可信。
 
 ### 隔离恢复演练
+
+仅对可信副本使用 `rehearse 备份目录 --check-only`。命令在临时目录校验文件、SQLite 完整性、技能包各版内容与部署引用，并在一次性副本上演练架构迁移。报告包含记录数量及迁移前后的架构编号。正常结束后清理临时文件，不保留演练副本。旧备份中缺失的技能包无法凭空恢复。新版本创建的备份如含技能包库，旧客户端会拒绝不认识的文件。
 
 `python3 -I -B kit.py rehearse /private/path/backup /private/path/new-test` 仅接受自己保管的可信备份。先核对清单、SQLite 完整性、任务和事件关联，再写入新的隔离目录并核对文件摘要。目标不能位于原备份或当前 WorkKit 目录。演练副本含原机设置，请勿用它启动同步程序或替换现用数据库。本命令不切换生产目录。输出为明文数据库，请妥善保存或自行清理。
 
