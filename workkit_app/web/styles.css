@@ -1050,3 +1050,21 @@ kbd {
   display: block;
   text-align: right;
 }
+
+#decision {
+  max-width: 420px;
+}
+#feedback:not(:empty),
+#error:not(:empty) {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--soft);
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+#feedback {
+  color: var(--green);
+}
+#error:empty {
+  display: none;
+}

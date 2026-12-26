@@ -75,7 +75,11 @@ const {
   }
   async function promoteLesson(index) {
     const item = reviewData.groups[index];
-    if (!confirm("将这条经验设为「" + item.project + "」项目的本机偏好？"))
+    if (
+      !(await askConfirmation(
+        "将这条经验设为「" + item.project + "」项目的本机偏好？",
+      ))
+    )
       return;
     const saved = await api("promote", {
       page: reviewData.page,
@@ -149,11 +153,11 @@ const {
       group = result.groups[i],
       undo = result.mode === "folded";
     if (
-      !confirm(
+      !(await askConfirmation(
         undo
           ? "恢复这一组偏好的召回？"
           : "仅保留 #" + group.keep + " 参与召回？原文不会删除。",
-      )
+      ))
     )
       return;
     await api("review-change", {

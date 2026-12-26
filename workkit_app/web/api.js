@@ -10,12 +10,22 @@ async function api(op, args = {}) {
   return x;
 }
 function toast(s) {
+  if ($("modal").open && $("feedback")) {
+    const live = $("feedback");
+    live.textContent = s;
+    setTimeout(() => {
+      if (live.textContent === s) live.textContent = "";
+    }, 3500);
+    return;
+  }
   $("toast").hidden = false;
   $("toast").textContent = s;
   clearTimeout(timer);
   timer = setTimeout(() => ($("toast").hidden = true), 3500);
 }
 function err(e) {
+  if (e instanceof TypeError && /fetch/i.test(e.message))
+    e = new Error("无法连接工作台，请确认本机服务仍在运行后重试。");
   if ($("modal").open) $("error").textContent = e.message;
   else toast(e.message);
 }

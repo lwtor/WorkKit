@@ -43,8 +43,18 @@
       </div>
       <section id="content" tabindex="-1"><p>正在读取本机数据…</p></section>
     </main>
-    <dialog id="modal"></dialog>
-    <div id="toast" hidden></div>
+    <dialog id="modal" aria-labelledby="dialogTitle"></dialog>
+    <dialog id="decision" aria-labelledby="decisionTitle">
+      <form method="dialog">
+        <h2 id="decisionTitle">请确认操作</h2>
+        <p id="question" class="gap"></p>
+        <div class="row right gap">
+          <button value="no" autofocus>返回</button
+          ><button class="primary" id="accept" value="yes">确认</button>
+        </div>
+      </form>
+    </dialog>
+    <div id="toast" role="status" aria-live="polite" hidden></div>
     <script nonce="__TOKEN__">
       /*WORKKIT_JS*/
     </script>

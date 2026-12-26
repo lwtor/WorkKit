@@ -98,16 +98,23 @@ const field = (name, id, value = "", type = "input", lock = false) =>
 function dialog(title, body, buttons, fn) {
   dialogFn = fn;
   $("modal").innerHTML =
-    '<div class="between"><h2>' +
+    '<div class="between"><h2 id="dialogTitle">' +
     E(title) +
     "</h2>" +
     btn("关闭", "close", "link", "close") +
     '</div><div class="gap">' +
     body +
-    '</div><div id="error" role="alert"></div><div class="row right wrap gap">' +
+    '</div><div id="feedback" role="status"></div><div id="error" role="alert"></div><div class="row right wrap gap">' +
     buttons +
     "</div>";
-  if (!$("modal").open) $("modal").showModal();
+  const modal = $("modal");
+  if (!modal.open) modal.showModal();
+  modal.scrollTop = 0;
+  modal
+    .querySelector(
+      "textarea:not([readonly]),input:not([readonly]):not([type=checkbox])",
+    )
+    ?.focus({ preventScroll: true });
 }
 const save = (s = "保存") => btn(s, "ok", "primary");
 function confirmAction(s, info, fn) {
@@ -118,10 +125,26 @@ function syncRoute() {
   if (!data) return;
   if (location.hash && !available(location.hash.slice(1)))
     history.replaceState(null, "", "#home");
+  if ($("decision").open) $("decision").close("no");
   if ($("modal").open) $("modal").close();
   taskPage = memPage = 1;
   memScope = filter = q = "";
   render();
   scrollTo(0, 0);
   $("content").focus({ preventScroll: true });
+}
+
+function askConfirmation(message) {
+  const decision = $("decision");
+  if (decision.open) return Promise.resolve(false);
+  $("question").textContent = message;
+  decision.returnValue = "no";
+  return new Promise((resolve) => {
+    decision.addEventListener(
+      "close",
+      () => resolve(decision.returnValue === "yes"),
+      { once: true },
+    );
+    decision.showModal();
+  });
 }

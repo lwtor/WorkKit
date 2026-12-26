@@ -4,6 +4,7 @@ document.addEventListener("click", async (e) => {
     if (!e.target.closest("aside,#menu")) $("rail").classList.remove("open");
     return;
   }
+  if ($("modal").open && $("error")) $("error").textContent = "";
   b.disabled = true;
   try {
     await dispatch(b.dataset.a);

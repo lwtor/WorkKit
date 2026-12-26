@@ -322,7 +322,9 @@ const {
     if (!body) throw Error("请先填写结果或原因");
     const confirmed =
       action === "cancel" &&
-      confirm("确认取消整个流程？此运行无法恢复，历史记录将保留。");
+      (await askConfirmation(
+        "确认取消整个流程？此运行无法恢复，历史记录将保留。",
+      ));
     if (action === "cancel" && !confirmed) return;
     const result = await api("flow-action", {
       key: x.id,
