@@ -2,25 +2,26 @@
 
 import json
 import re
+import sqlite3
 import time
 import uuid
+from collections.abc import Iterator
+
+from workkit_app.infrastructure.persistence import task_repository as task_store
 
 PICK = re.compile(r"恢复任务\s+([0-9a-f]{8,64})", re.I)
 
 
-def task_choices(db, w, title=None, page=1, archived=False):
-    rows = db.execute(
-        """select task,coalesce(title,'未命名') from task_index
-        where scope=? and archived=? and (? is null or title=?)
-        order by updated desc,task limit 6 offset ?""",
-        (w, archived, title, title, (page - 1) * 5),
-    ).fetchall()
+def task_choices(
+    db: sqlite3.Connection, w: str, title: str | None = None, page: int = 1, archived: bool = False
+) -> str:
+    rows = task_store.choices(db, w, archived, title, (page - 1) * 5).fetchall()
     command = "重开任务" if archived else "恢复任务"
     label = "归档列表" if archived else "任务列表"
     if not rows:
         return "本页没有匹配的任务。"
 
-    def short(name):
+    def short(name: str) -> str:
         if len(json.dumps(name, ensure_ascii=False).encode()) <= 96:
             return name
         while name and len(json.dumps(name, ensure_ascii=False).encode()) > 90:
@@ -35,18 +36,13 @@ def task_choices(db, w, title=None, page=1, archived=False):
     return f"请用“{command} 编号”选择。\n" + "\n".join(lines)
 
 
-def resolve(db, w, s, p, writing):
+def resolve(
+    db: sqlite3.Connection, w: str, s: str, p: str, writing: bool
+) -> tuple[str | None, str | None]:
     # P0.1 did not distinguish generated progress from genuine notes.
     # Only import legacy tasks backed by user-authored constraints or todos.
-    db.execute(
-        """insert or ignore into tasks select distinct scope,sid from events
-                where scope=? and kind in ('约束','待办')""",
-        (w,),
-    )
-    link = db.execute(
-        "select b.task from bindings b join task_index t on b.task=t.task where b.sid=? and t.scope=? and t.archived=0",
-        (s, w),
-    ).fetchone()
+    task_store.import_legacy(db, w)
+    link = task_store.bound(db, s, w).fetchone()
     first = p.splitlines()[0]
     listing = re.fullmatch(r"(任务列表|归档列表)(?: +([1-9][0-9]{0,4}))?", first)
     if listing and p == first:
@@ -56,17 +52,13 @@ def resolve(db, w, s, p, writing):
     change = re.fullmatch(r"(归档任务|重开任务) +([a-fA-F0-9]{8,24})", p)
     if change:
         archive = change[1] == "归档任务"
-        ids = db.execute(
-            "select task from tasks where scope=? and task like ? limit 2", (w, change[2] + "%")
-        ).fetchall()
+        ids = task_store.matching(db, w, change[2] + "%").fetchall()
         if len(ids) != 1:
             return None, "任务编号不存在或不唯一。"
         task = ids[0][0]
-        db.execute(
-            "insert or replace into task_state values(?,?,?,?)", (w, task, archive, time.time_ns())
-        )
+        task_store.set_archived(db, w, task, archive, time.time_ns())
         if archive:
-            db.execute("delete from bindings where task=?", (task,))
+            task_store.unbind(db, task)
         return None, ("已归档 " if archive else "已重开，请恢复任务 ") + task[:12]
     pick = PICK.fullmatch(first)
     named = re.fullmatch(r"(?:恢复|继续)任务[：:] *(.+)", first)
@@ -81,18 +73,12 @@ def resolve(db, w, s, p, writing):
         return None, "任务格式有误。请用“恢复任务 编号”或“继续任务：名称”。"
     title = None
     if named:
-        ids = db.execute(
-            "select task from task_index where archived=0 and scope=? and title=? limit 2",
-            (w, named[1].strip()),
-        ).fetchall()
+        ids = task_store.by_title(db, w, named[1].strip()).fetchall()
         if len(ids) != 1:
             return None, task_choices(db, w, named[1].strip())
         task = ids[0][0]
     elif pick:
-        ids = db.execute(
-            "select task from task_index where archived=0 and scope=? and task like ? limit 2",
-            (w, pick[1] + "%"),
-        ).fetchall()
+        ids = task_store.active_matching(db, w, pick[1] + "%").fetchall()
         if len(ids) != 1:
             return None, "任务编号不存在或不唯一。"
         task = ids[0][0]
@@ -103,37 +89,30 @@ def resolve(db, w, s, p, writing):
         task = uuid.uuid4().hex
     elif link:
         return link[0], None
-    elif db.execute(
-        "select 1 from task_index where archived=0 and scope=? and task=?", (w, s)
-    ).fetchone():
+    elif task_store.active(db, w, s).fetchone():
         task = s
     elif writing and not re.match(r"^(恢复|继续|接着)", p):
         task = uuid.uuid4().hex
     else:
-        ids = db.execute(
-            "select task from task_index where archived=0 and scope=? limit 2", (w,)
-        ).fetchall()
+        ids = task_store.candidates(db, w).fetchall()
         if len(ids) > 1:
             return None, task_choices(db, w)
         if not ids and not writing:
             return None, None
         task = ids[0][0] if ids else uuid.uuid4().hex
-    db.execute("insert or ignore into tasks values(?,?)", (w, task))
+    task_store.ensure(db, w, task)
     if title:
-        db.execute("insert into task_info values(?,?,?)", (w, task, title))
-    db.execute("insert or replace into bindings values(?,?)", (s, task))
+        task_store.set_title(db, w, task, title)
+    task_store.bind(db, s, task)
     return task, None
 
 
-def task_lines(db, w, task):
-    row = db.execute("select title from task_info where scope=? and task=?", (w, task)).fetchone()
+def task_lines(db: sqlite3.Connection, w: str, task: str) -> Iterator[str]:
+    row = task_store.title(db, w, task).fetchone()
     if row and row[0]:
         yield "任务名：" + row[0]
     for kind in ("下一步", "进度", "约束", "决策", "待办"):
-        for i, b in db.execute(
-            "select id,body from ordered_notes where scope=? and sid=? and kind=? order by activity desc,id desc",
-            (w, task, kind),
-        ):
+        for i, b in task_store.notes(db, w, task, kind):
             yield f"{kind}#{i} {b}"
             if kind in ("进度", "下一步"):
                 break

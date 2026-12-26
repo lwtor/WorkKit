@@ -23,4 +23,4 @@ show_missing = true
 [tool.mypy]
 python_version = "3.11"
 strict = true
-files = ["workkit_app/domain", "workkit_app/paths.py", "workkit_app/infrastructure/database.py","workkit_app/infrastructure/migrations.py"]
+files = ["workkit_app/application/tasks.py","workkit_app/infrastructure/persistence","workkit_app/domain", "workkit_app/paths.py", "workkit_app/infrastructure/database.py","workkit_app/infrastructure/migrations.py"]

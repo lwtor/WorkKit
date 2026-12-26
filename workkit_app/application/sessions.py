@@ -14,6 +14,7 @@ from workkit_app import VERSION as VERSION
 from workkit_app.application.tasks import resolve, task_lines
 from workkit_app.domain.context import HEADER, render, size
 from workkit_app.infrastructure.database import connect
+from workkit_app.infrastructure.persistence import task_repository as task_store
 from workkit_app.paths import codex_home, workspace_home
 
 HOME = workspace_home()
@@ -408,10 +409,7 @@ def handle(db, d):
         )
         if e == "Stop":
             active = db.execute("select active from sessions where sid=?", (s,)).fetchone()[0]
-            link = db.execute(
-                "select b.task from bindings b join task_index t on b.task=t.task where b.sid=? and t.scope=? and t.archived=0",
-                (s, w),
-            ).fetchone()
+            link = task_store.bound(db, s, w).fetchone()
             msg = (d.get("last_assistant_message") or "").strip()
             progress = re.fullmatch(
                 r"(?:进度[：:]\s*(.{3,300})|(步骤[^\n]{2,240}完成[。！]?))", msg
@@ -464,9 +462,7 @@ def handle(db, d):
             if notice:
                 parts = [notice]
             if task:
-                db.execute(
-                    "insert or replace into task_state values(?,?,0,?)", (w, task, time.time_ns())
-                )
+                task_store.touch(db, w, task, time.time_ns())
                 for kind, body in records:
                     save(db, w, task, kind, body)
                 db.execute("update sessions set active=1 where sid=?", (s,))

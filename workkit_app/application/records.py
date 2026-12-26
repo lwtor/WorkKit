@@ -7,6 +7,7 @@ import time
 
 from workkit_app.application import flows
 from workkit_app.application import sessions as wk
+from workkit_app.infrastructure.persistence import task_repository as task_store
 from workkit_app.paths import DATA
 
 
@@ -19,16 +20,7 @@ def task_page(db, d):
         type(page) is int and 1 <= page <= 100000 and mode in ("活跃", "归档", "全部"),
         "无效的筛选条件",
     )
-    sql = """select t.scope,t.task,coalesce(t.title,'未命名'),t.archived,t.updated,
-           coalesce(p.alias,substr(t.scope,1,8)),
-           (select substr(body,1,300) from ordered_notes where scope=t.scope and sid=t.task
-            and kind='下一步' order by activity desc,id desc limit 1)
-           from task_index t left join projects p on p.scope=t.scope
-           where (?='全部' or t.archived=?) and
-           (instr(lower(coalesce(t.title,'未命名')),lower(?))
-            or instr(coalesce(p.alias,''),lower(?)) or instr(substr(t.scope,1,8),lower(?))
-            or instr(substr(t.task,1,12),lower(?)))
-           order by t.updated desc,t.scope,t.task limit 16 offset ?"""
+
     rows = [
         dict(
             scope=w,
@@ -40,8 +32,8 @@ def task_page(db, d):
             project=p,
             next=n,
         )
-        for w, k, t, a, u, p, n in db.execute(
-            sql, (mode, mode == "归档", term, term, term, term, (page - 1) * 15)
+        for w, k, t, a, u, p, n in task_store.search(
+            db, mode, mode == "归档", term, (page - 1) * 15
         )
     ]
     return dict(rows=rows[:15], page=page, more=len(rows) > 15)
@@ -161,22 +153,11 @@ def task_detail(db, d):
         and 1 <= page <= 100000,
         "无效的任务请求",
     )
-    row = db.execute(
-        """select coalesce(title,'未命名'),archived,coalesce(p.alias,substr(t.scope,1,8))
-                      from task_index t left join projects p on p.scope=t.scope
-                      where t.scope=? and t.task=?""",
-        (scope, task),
-    ).fetchone()
+    row = task_store.details(db, scope, task).fetchone()
     check(row, "任务已不存在，请刷新列表")
     notes = [
         dict(id=i, kind=k, body=b, clipped=n > 2000)
-        for i, k, b, n in db.execute(
-            """
-        select id,kind,substr(body,1,2000),length(body) from ordered_notes
-        where scope=? and sid=? and kind in ('下一步','进度','约束','决策','待办')
-        order by activity desc,id desc limit 11 offset ?""",
-            (scope, task, (page - 1) * 10),
-        )
+        for i, k, b, n in task_store.page_notes(db, scope, task, (page - 1) * 10)
     ]
     return dict(
         id=task[:12],
