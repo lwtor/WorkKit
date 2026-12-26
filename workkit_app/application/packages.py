@@ -143,3 +143,37 @@ def load(db, name: str, revision: str) -> Package:
     if package.revision != revision:
         raise ValueError("Package integrity check failed")
     return package
+
+
+def compare(before: Package, after: Package) -> list[dict[str, str]]:
+    """Bound the cost of line comparisons, including generated and binary files."""
+    import difflib
+
+    left, right = before.manifest(), after.manifest()
+    changes = []
+    for key in sorted(left.keys() | right.keys()):
+        if left.get(key) == right.get(key):
+            continue
+        change = {"path": key, "old": left.get(key, ""), "new": right.get(key, "")}
+        changes.append(change)
+        old, new = before.files.get(key, b""), after.files.get(key, b"")
+        if old == new:
+            continue
+        if (
+            max(len(old), len(new)) > 65536
+            or b"\x00" in old + new
+            or max(old.count(b"\n"), new.count(b"\n")) > 1000
+        ):
+            change["preview"] = "binary or large"
+            continue
+        try:
+            lines = difflib.unified_diff(
+                old.decode().splitlines(True),
+                new.decode().splitlines(True),
+                fromfile="before/" + key,
+                tofile="after/" + key,
+            )
+            change["diff"] = "".join(lines)
+        except UnicodeError:
+            change["preview"] = "binary"
+    return changes

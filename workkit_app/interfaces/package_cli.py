@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from workkit_app.application.distribution import deploy
-from workkit_app.application.packages import LIMIT, import_folder, load
+from workkit_app.application.packages import LIMIT, compare, import_folder, load
 from workkit_app.application.skill_files import TARGETS
 from workkit_app.infrastructure.catalog import catalog, versions
 from workkit_app.infrastructure.git_source import extract
@@ -17,6 +17,9 @@ def register(commands):
     remote.add_argument("repository")
     remote.add_argument("directory")
     group.add_parser("list", help="按导入顺序查看版本及来源").add_argument("name", nargs="?")
+    diff = group.add_parser("diff", help="对比两个已导入版本，包含文本内容")
+    for field in ("name", "before", "after"):
+        diff.add_argument(field)
     for op, label in (
         ("deploy", "预览分发，传入 --confirm 后执行"),
         ("export", "导出到不存在的新目录"),
@@ -43,6 +46,8 @@ def run(args):
     with catalog() as db:
         if op == "import":
             return import_folder(db, args.folder)
+        if op == "diff":
+            return compare(load(db, args.name, args.before), load(db, args.name, args.after))
         if op == "list":
             return versions(db, args.name)
         if op == "deploy":

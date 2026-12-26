@@ -127,3 +127,44 @@ def test_cli(source, workspace):
     token = run(*args)["confirm"]
     assert run(*args, "--confirm", token)["status"] == "installed"
     assert run("export", "demo", rev, workspace) == run("show", "demo", rev)
+
+
+def test_diff(source):
+    from workkit_app.application.packages import compare
+
+    old = read_package(source)
+    (source / "assets/icon.bin").write_bytes(b"changed")
+    (source / "notes.txt").write_text("new")
+    changes = compare(old, read_package(source))
+    assert "binary" in changes[0]["preview"]
+    assert "+new" in changes[1]["diff"]
+
+
+def test_failure_preserves_old_install(source, workspace, monkeypatch):
+    from pathlib import Path
+
+    from workkit_app.application.distribution import deploy
+    from workkit_app.application.packages import import_folder
+    from workkit_app.infrastructure.catalog import catalog
+
+    target = workspace / ".agents/skills/demo"
+    original = Path.rename
+
+    def fail(path, dest):
+        if dest == target and path.parent.name.startswith(".workkit-stage-"):
+            raise OSError("simulated lock")
+        return original(path, dest)
+
+    with catalog() as db:
+
+        def install():
+            args = (db, workspace, "codex", "demo", import_folder(db, source)["revision"])
+            deploy(*args, deploy(*args)["confirm"])
+
+        install()
+        (source / "notes.txt").write_text("updated")
+        monkeypatch.setattr(Path, "rename", fail)
+        with pytest.raises(OSError, match="simulated"):
+            install()
+        assert (target / "assets/icon.bin").read_bytes() == b"\x00\xff"
+        assert not (target / "notes.txt").exists()
