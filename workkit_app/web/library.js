@@ -42,6 +42,7 @@ function results() {
             (x.favorite ? pill("已收藏") : "") +
               (x.category ? pill(x.category, "neutral") : "") +
               (x.tags || []).map((t) => pill("#" + t, "neutral")).join("") +
+              btn("检查", "skillcheck:" + i, "thin") +
               btn("整理", "organize:" + i, "thin") +
               (multiple ? pill("同名", "warn") : "") +
               pill(
@@ -185,5 +186,57 @@ function organizeSkill(s) {
             tags: $("skillTags").value,
             favorite: $("favorite").checked,
           }),
+  );
+}
+
+async function checkSkill(skill) {
+  const r = await api("skill-check", { key: skill.key });
+  const labels = {
+    frontmatter: "缺少元数据区",
+    name: "名称缺失或格式错误",
+    description: "请检查描述",
+    unreadable: "文件不可读",
+    "too-large": "超过检查大小上限",
+    "empty-body": "正文为空",
+    "directory-mismatch": "目录与名称不一致",
+    "local-dependency": "本地资源存在",
+    "missing-resource": "本地资源缺失",
+    "machine-specific": "包含本机路径",
+    "outside-skill": "引用超出技能目录",
+    "linked-resource": "链接资源未跟随",
+    "nonportable-path": "路径无法跨设备使用",
+    "long-instructions": "说明较长",
+  };
+  return dialog(
+    "技能检查 · " + skill.key,
+    note(
+      "静态检查常见命令及文件引用。工具可见性取决于工作台的 PATH，未执行脚本或验证版本。",
+    ) +
+      "<h3>格式</h3>" +
+      (r.issues.map((k) => pill(labels[k] || k, "warn")).join(" ") ||
+        "未发现格式问题") +
+      "<h3>命令线索</h3>" +
+      (r.tools
+        .map((t) =>
+          pill(
+            t.name + (t.available ? " · 可用" : " · 未找到"),
+            t.available ? "neutral" : "warn",
+          ),
+        )
+        .join(" ") || "未识别到常见命令") +
+      "<h3>资源与可移植性 · " +
+      r.count +
+      "</h3>" +
+      (r.warnings
+        .map(
+          (w) =>
+            "<p>" +
+            (w.line ? "第 " + w.line + " 行 · " : "") +
+            E(labels[w.code] || w.code) +
+            "</p>",
+        )
+        .join("") || "无提示") +
+      (r.count > 100 ? note("仅显示前 100 项") : ""),
+    btn("关闭", "close"),
   );
 }

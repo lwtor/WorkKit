@@ -90,6 +90,7 @@ async function dispatch(a) {
       },
     );
   }
+  if (k === "skillcheck") return checkSkill(data.skills[n]);
   if (k === "organize") return organizeSkill(data.skills[n]);
   if (k === "loguse") return dialogFn(k);
   if (k === "pkgdiff") return dialogFn(k, Number(n));

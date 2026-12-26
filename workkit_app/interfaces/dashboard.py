@@ -246,6 +246,7 @@ LOCAL_ACTIONS = {
     "tasks",
     "explain",
     "pref-details",
+    "skill-check",
     "skill-profile",
     "skill-use",
     "search",
@@ -278,6 +279,10 @@ def action(db, d):
             "本机模式未启用此操作",
         )
     body = d.get("body", "").strip()
+    if op == "skill-check":
+        path = skills().get(key) if isinstance(key, str) else None
+        check(path and path.is_file(), "技能已移除，请刷新")
+        return skill_profiles.inspect_environment(path)
     if op == "package-diff":
         from workkit_app.application.packages import preview_changes
 

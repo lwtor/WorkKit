@@ -4,6 +4,7 @@ import json
 import re
 import sqlite3
 import time
+from pathlib import Path
 from typing import Any
 
 from workkit_app.diagnostics import RevisionConflict, ValidationError
@@ -60,4 +61,30 @@ def record(db: sqlite3.Connection, key: str, d: dict[str, Any]) -> None:
     db.execute(
         "update skill_profiles set category=?,tags=?,favorite=?,revision=revision+1 where key=?",
         (category.strip(), json.dumps(labels), int(favorite), key),
+    )
+
+
+def inspect_environment(path: Path) -> dict[str, Any]:
+    """Static, best-effort checks. Never execute commands from a skill."""
+    import shutil
+
+    from workkit_app.application.skill_files import quality
+
+    if path.name != "SKILL.md" or not path.is_file():
+        raise ValidationError("技能已移除，请刷新")
+    row = next(quality(path.parent))
+    tools = []
+    if not {"too-large", "unreadable"}.intersection(row["issues"]):
+        with path.open(encoding="utf-8-sig") as stream:
+            text = stream.read(65536)
+        commands = re.findall(
+            r"(?m)(?:^\s*|\x60|\$ )(python3?|node|npm|npx|git|ffmpeg|uv|bash|ruby|deno|pnpm)(?=\s|\x60|$)",
+            text,
+        )
+        tools = [
+            dict(name=name, available=shutil.which(name) is not None)
+            for name in sorted(set(commands))
+        ]
+    return dict(
+        issues=row["issues"], warnings=row["warnings"], count=row["warning_count"], tools=tools
     )

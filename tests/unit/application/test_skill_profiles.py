@@ -21,3 +21,22 @@ def test_profiles(db):
     with pytest.raises(ValidationError), db:
         record(db, "Agents/demo", dict(edit, category="a" * 25))
     assert "Agents/demo" not in profiles(db)
+
+
+def test_static_check(workspace, monkeypatch):
+    from workkit_app.application.skill_profiles import inspect_environment
+
+    folder = workspace / "demo"
+    folder.mkdir()
+    skill = folder / "SKILL.md"
+    skill.write_text(
+        "---\nname: demo\ndescription: demo\n---\n`python3 scripts/test.py`\n[doc](missing.md)\n`node run`\n`custom-tool run`"
+    )
+    monkeypatch.setattr("shutil.which", lambda cmd: "/bin/node" if cmd == "node" else None)
+    result = inspect_environment(skill)
+    assert result["tools"] == [
+        dict(name="node", available=True),
+        dict(name="python3", available=False),
+    ]
+    assert str(workspace) not in str(result)
+    assert result["warnings"] == [dict(code="missing-resource", line=6)]

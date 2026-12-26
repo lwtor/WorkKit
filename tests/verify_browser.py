@@ -74,6 +74,9 @@ def check(port, smoke=False):
             click("packages")
             page.get_by_text("暂未导入完整技能包").wait_for()
             page.keyboard.press("Escape")
+            click("skillcheck:0")
+            page.locator("#modal").get_by_text("缺少元数据区", exact=False).wait_for()
+            page.keyboard.press("Escape")
             click("organize:0")
             page.locator("#skillGroup").fill("文档")
             page.locator("#skillTags").fill("报告、排版")
@@ -285,7 +288,7 @@ def check_local(dash):
             page.evaluate("location.hash='skills'")
             page.click('[data-a="packages"]')
             page.click('[data-a="pkgdiff:0"]')
-            page.locator("#modal pre").wait_for()
+            page.locator("#modal pre", has_text="+<b>change</b>").wait_for()
             assert "+<b>change</b>" in page.locator("#modal pre").inner_text()
             assert not page.locator("#modal pre b").count()
             assert not errors, errors
