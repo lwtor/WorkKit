@@ -107,3 +107,15 @@ const save = (s = "保存") => btn(s, "ok", "primary");
 function confirmAction(s, info, fn) {
   dialog(s, note(info), btn("取消", "close") + save("确认"), fn);
 }
+
+function syncRoute() {
+  if (!data) return;
+  if (location.hash && !available(location.hash.slice(1)))
+    history.replaceState(null, "", "#home");
+  if ($("modal").open) $("modal").close();
+  taskPage = memPage = 1;
+  memScope = filter = q = "";
+  render();
+  scrollTo(0, 0);
+  $("content").focus({ preventScroll: true });
+}

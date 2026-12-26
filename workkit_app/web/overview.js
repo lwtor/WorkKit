@@ -30,6 +30,7 @@ function nav() {
     E(data.ver) +
     "</small></div></button>";
   $("crumb").textContent = pages[page()][0];
+  document.title = pages[page()][0] + " · WorkKit";
   $("refresh").innerHTML = ic("sync", 14) + "刷新";
 }
 function title(desc, actions = "") {

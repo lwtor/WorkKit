@@ -5,7 +5,9 @@ async function dispatch(a) {
     return dialogFn(k);
   if (k == "go") {
     $("rail").classList.remove("open");
-    location.hash = n;
+    if (!available(n)) return;
+    if (location.hash === "#" + n) syncRoute();
+    else location.hash = n;
     return;
   }
   if (k == "insights") return flowInsights(+n);

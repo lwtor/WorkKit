@@ -15,12 +15,7 @@ document.addEventListener("click", async (e) => {
 });
 $("menu").onclick = () => $("rail").classList.toggle("open");
 $("refresh").onclick = () => refresh().catch(err);
-window.onhashchange = () => {
-  taskPage = memPage = 1;
-  memScope = filter = q = "";
-  scrollTo(0, 0);
-  render();
-};
+window.onhashchange = syncRoute;
 refresh().catch(err);
 setInterval(async () => {
   if (

@@ -20,8 +20,10 @@ function err(e) {
   else toast(e.message);
 }
 async function refresh() {
+  const initial = !data;
   data = await api("state");
-  render();
+  if (initial) syncRoute();
+  else render();
   if (data.job.op && !data.job.done) watch();
 }
 async function run(op, args = {}) {
