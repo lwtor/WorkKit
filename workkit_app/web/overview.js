@@ -177,6 +177,7 @@ function home() {
   return (
     welcome(d) +
     '<div class="col">' +
+    firstSteps() +
     resumePanel() +
     '<div class="cards">' +
     card(
@@ -267,4 +268,22 @@ function welcome(d) {
     <h1>${d.activeCount || d.runs.open.length ? "继续上次的工作" : "开始今天的工作"}</h1>
     <div class="row wrap">${btn("新建流程", "newrun", "", "plus")}${btn("新增记忆", "newmem", "", "brain")}${btn("查看任务", "go:tasks", "", "arrow")}</div></div>
   </header>`;
+}
+
+function firstSteps() {
+  if (
+    data.activeCount ||
+    data.runs.open.length ||
+    data.runs.closed.length ||
+    data.memoryTotal
+  )
+    return "";
+  return panel(
+    "初次使用",
+    '<div class="starter">在项目的 Codex 会话发送 <b>新建任务：周报</b>，再单独发送 <b>下一步：核对数据</b>。回到这里刷新，即可看到接续指令。</div><div class="row wrap">' +
+      btn("核对接入", "go:devices") +
+      btn("试用流程模板", "newrun") +
+      btn("新增本机偏好", "newmem") +
+      "</div>",
+  );
 }

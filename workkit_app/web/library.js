@@ -70,5 +70,11 @@ function results() {
     arr.join("") +
     (arr.length
       ? ""
-      : blank(q || filter ? "没有匹配的记录" : "暂无内容，可从右上角添加"));
+      : q || filter
+        ? blank("没有匹配的记录") + btn("清除筛选", "clear")
+        : blank(
+            page() === "skills"
+              ? "未发现技能，请检查宿主的 skills 目录和 SKILL.md 文件。"
+              : "暂无共享能力，可从本机技能导入。",
+          ));
 }

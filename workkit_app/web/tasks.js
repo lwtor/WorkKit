@@ -169,7 +169,11 @@ const {
           (taskPage > 1 ? btn("上一页", "tp:" + (taskPage - 1)) : "") +
           (x.more ? btn("下一页", "tp:" + (taskPage + 1)) : "") +
           "</div></div>" +
-          (rows.join("") || blank("没有匹配的任务"));
+          (rows.join("") ||
+            (q || filter
+              ? blank("没有匹配的任务") + btn("清除筛选", "clear")
+              : blank("在 Codex 中发送「新建任务：周报」，再刷新这里。") +
+                btn("查看接入设置", "go:devices")));
       } catch (e) {
         if (id === taskRequest) box.textContent = e.message;
       }

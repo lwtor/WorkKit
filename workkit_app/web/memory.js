@@ -228,7 +228,12 @@ const {
           nav +
           "</div></div>" +
           rows.join("") +
-          (rows.length ? "" : blank("没有匹配的记录"));
+          (rows.length
+            ? ""
+            : q || memScope || filter
+              ? blank("没有匹配的记录") + btn("清除筛选", "clear")
+              : blank("添加一条常用偏好，以便下次会话召回。") +
+                btn("新增记忆", "newmem"));
       } catch (e) {
         if (id === searchId) box.textContent = e.message;
       }
