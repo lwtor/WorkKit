@@ -1,0 +1,10 @@
+{
+  "name": "版本评审与交接",
+  "rules": "每步只记录可核对的结论，不写凭证。任何对外发布单独确认。",
+  "steps": [
+    {"id": "scope", "text": "核对本版本需求和变更范围"},
+    {"id": "tests", "text": "按范围运行测试，记录命令和结果", "needs": ["scope"]},
+    {"id": "review", "text": "评估已知风险，列出未覆盖项", "needs": ["scope", "tests"]},
+    {"id": "handoff", "text": "整理评审结论和待人工确认事项", "needs": ["review"]}
+  ]
+}

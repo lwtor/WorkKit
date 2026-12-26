@@ -1,5 +1,6 @@
 """Local serial procedures. Input text is data, never shell code."""
 import json
+import re
 import time
 import uuid
 
@@ -29,8 +30,24 @@ def validate(spec):
     steps = spec.get("steps")
     if not isinstance(steps, list) or not 1 <= len(steps) <= 100:
         raise ValueError("Expected 1 to 100 steps")
-    for step in steps:
-        check_text(step, 500)
+    seen = set()
+    parsed = []
+    for number, raw in enumerate(steps,1):
+        if isinstance(raw,str):
+            raw=dict(id=f"step-{number}",text=raw)
+        if not isinstance(raw,dict) or set(raw)-{"id","text","needs"}:
+            raise ValueError(f"Invalid step {number}")
+        key=check_text(raw.get("id"),40)
+        if not re.fullmatch("[a-z][a-z0-9_-]*",key) or key in seen:
+            raise ValueError(f"Invalid or duplicate step id at {number}")
+        text=check_text(raw.get("text"),500)
+        needs=raw.get("needs",[])
+        if (not isinstance(needs,list) or any(not isinstance(n,str) or n not in seen for n in needs)
+                or len(set(needs))!=len(needs)):
+            raise ValueError(f"Expected distinct earlier step ids at {number}")
+        seen.add(key)
+        parsed.append(dict(id=key,text=text,needs=needs))
+    return parsed
 
 
 def start(db, spec):
@@ -48,10 +65,13 @@ def show(db, key, history=True):
         raise ValueError("Unknown run")
     raw, state, pos, rev, updated = row
     spec = json.loads(raw)
-    steps = spec["steps"]
+    steps = validate(spec)
     result = dict(id=key, name=spec["name"], state=state, completed=pos,
                   total=len(steps), revision=rev, updated=updated,
-                  current=steps[pos] if state in ("active","waiting") else None)
+                  current=steps[pos]["text"] if state in ("active","waiting") else None)
+    if result["current"]:
+        result["step_id"]=steps[pos]["id"]
+        result["needs"]=steps[pos]["needs"]
     if history:
         result["spec"] = spec
         result["history"] = [dict(revision=r, step=p+1, action=a, note=n, time=t)

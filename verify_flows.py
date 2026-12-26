@@ -56,3 +56,23 @@ flows.advance(db,key,0,"done","note")
 groups = flows.overview(db)
 assert len(groups["open"]) == 15 and groups["closed"][0]["last"] == "note"
 db.close()
+
+import json
+definition=json.loads(Path("examples/release.json").read_text(encoding="utf8"))
+db=sqlite3.connect(":memory:")
+flows.setup(db)
+item=flows.start(db,definition)
+assert item["step_id"]=="scope" and item["needs"]==[]
+item=flows.advance(db,item["id"],0,"done","确认")
+assert item["current"]==definition["steps"][1]["text"] and item["needs"]==["scope"]
+for step in (dict(id="a",text="重复"),dict(id="b",text="引用未出现",needs=["c"]),
+             dict(id="b",text="重复引用",needs=["a","a"]),dict(id="b",text="命令",run="x")):
+    try:
+        flows.start(db,dict(name="bad",steps=[dict(id="a",text="一"),step]))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(step)
+assert len(flows.recent(db))==1
+db.close()
+print("PASS validated dependencies")
