@@ -21,6 +21,7 @@ WEB_SCRIPTS = (
 )
 
 LOCAL_FILES = (
+    "workkit_app/application/distribution.py",
     "workkit_app/infrastructure/catalog.py",
     "workkit_app/application/packages.py",
     "workkit_app/interfaces/http_routes.py",

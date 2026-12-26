@@ -42,3 +42,37 @@ def test_catalog(source):
         second = import_folder(db, source)
         assert [r["revision"] for r in versions(db)] == [second["revision"], first["revision"]]
         assert load(db, "demo", first["revision"]).files["assets/icon.bin"] == b"\x00\xff"
+
+
+@pytest.mark.parametrize("host,base", [("codex", ".agents"), ("claude", ".claude")])
+def test_lifecycle(source, workspace, host, base):
+    from workkit_app.application.distribution import deploy
+    from workkit_app.application.packages import import_folder
+    from workkit_app.infrastructure.catalog import catalog
+
+    project = workspace / "my project"
+    project.mkdir()
+    target = project / base / "skills/demo/assets/icon.bin"
+
+    def apply(rev):
+        plan = deploy(db, project, host, "demo", rev)
+        return deploy(db, project, host, "demo", rev, plan["confirm"])
+
+    with catalog() as db:
+        first = import_folder(db, source)["revision"]
+        with pytest.raises(ValueError):
+            deploy(db, project, host, "demo", first, "stale")
+        assert not target.exists()
+        apply(first)
+        (source / "assets/icon.bin").write_bytes(b"new")
+        second = import_folder(db, source)["revision"]
+        assert apply(second)["changes"] == {"assets/icon.bin": "modified"}
+        apply("previous")
+        assert target.read_bytes() == b"\x00\xff"
+        apply("off")
+        assert not target.exists()
+        apply("previous")
+        target.write_bytes(b"local")
+        with pytest.raises(ValueError, match="Local changes"):
+            apply(second)
+        assert target.read_bytes() == b"local"
