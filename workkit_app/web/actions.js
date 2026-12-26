@@ -21,6 +21,8 @@ async function dispatch(a) {
   if (k == "reviewitem") return applyReview(+n);
   if (k == "flow") return openRun(n);
   if (k == "run") return submitRun(n);
+  if (k === "quickTask" || k === "quickRecent")
+    return quickTask(+n, k === "quickRecent");
   if (k == "recent") return taskDialog(data.recentTasks[n]);
   if (k == "task") return openTask(n);
   if (k == "notes") return taskNotes(+n);

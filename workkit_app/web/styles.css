@@ -1034,3 +1034,14 @@ kbd {
   outline: 1px solid var(--green);
   outline-offset: -1px;
 }
+
+.taskButtons {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.resumeBody b {
+  overflow-wrap: anywhere;
+}

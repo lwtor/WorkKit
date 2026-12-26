@@ -4,6 +4,7 @@ const {
   taskDialog,
   copyTask,
   taskResults,
+  quickTask,
   openTask,
   taskNotes,
 } = (() => {
@@ -26,7 +27,14 @@ const {
       '<article class="resumeEntry">' +
       ico("flow", r.archived ? "purple" : "") +
       body +
+      '<div class="taskButtons">' +
+      btn(
+        r.archived ? "复制重开指令" : "复制接续指令",
+        (home ? "quickRecent:" : "quickTask:") + index,
+        "link",
+      ) +
       btn("详情", (home ? "recent:" : "task:") + index, "thin", "arrow") +
+      "</div>" +
       "</article>"
     );
   }
@@ -84,7 +92,7 @@ const {
       page,
     });
     currentTask = row;
-    const command = (x.archived ? "重开任务 " : "恢复任务 ") + x.id;
+    const command = taskCommandFor(x);
     const notes = x.notes
       .map(
         (y) =>
@@ -175,6 +183,18 @@ const {
     );
   }
 
+  const taskCommandFor = (row) =>
+    (row.archived ? "重开任务 " : "恢复任务 ") + row.id;
+  async function quickTask(index, home) {
+    const row = (home ? data.recentTasks : taskRows)[index];
+    try {
+      await navigator.clipboard.writeText(taskCommandFor(row));
+      toast("指令已复制，请在对应项目的 Codex 会话发送");
+    } catch {
+      await taskDialog(row);
+      await copyTask();
+    }
+  }
   const openTask = (index) => taskDialog(taskRows[index]);
   const taskNotes = (page) => taskDialog(currentTask, page);
 
@@ -184,6 +204,7 @@ const {
     taskDialog,
     copyTask,
     taskResults,
+    quickTask,
     openTask,
     taskNotes,
   };
