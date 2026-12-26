@@ -8,6 +8,7 @@ import time
 from workkit_app.application import flows
 from workkit_app.application import sessions as wk
 from workkit_app.infrastructure.persistence import memory_repository as mem_store
+from workkit_app.infrastructure.persistence import procedure_repository as runs
 from workkit_app.infrastructure.persistence import task_repository as task_store
 from workkit_app.paths import DATA
 
@@ -63,7 +64,7 @@ class Drafts:
         elif source == "repeat":
             key = d.get("key")
             check(isinstance(key, str), "缺少运行编号")
-            row = db.execute("select spec from runs where id=?", (key,)).fetchone()
+            row = runs.spec(db, key).fetchone()
             check(row, "原运行不存在")
             spec = json.loads(row[0])
         else:
@@ -104,15 +105,11 @@ def flow_detail(db, key):
     with db:
         db.execute("begin")
         item = flows.show(db, key, False)
-        spec = json.loads(db.execute("select spec from runs where id=?", (key,)).fetchone()[0])
+        spec = json.loads(runs.spec(db, key).fetchone()[0])
         item["steps"] = flows.validate(spec)
         item["rules"] = spec.get("rules", "")
         item["inputs"] = flows.context(db, key)["inputs"] if item["current"] else {}
-        rows = db.execute(
-            """select position,action,note,stamp,revision from run_log
-                 where run=? order by revision desc limit 20""",
-            (key,),
-        )
+        rows = runs.latest_events(db, key)
         item["history"] = [
             dict(step=p + 1, action=a, note=n, time=t, revision=r) for p, a, n, t, r in rows
         ]

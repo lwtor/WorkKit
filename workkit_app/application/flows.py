@@ -7,33 +7,21 @@ import time
 import uuid
 
 from workkit_app.domain.procedures import TRANSITIONS, check_text, validate
+from workkit_app.infrastructure.persistence import procedure_repository as runs
 
-
-def setup(db):
-    db.execute("""create table if not exists runs(
-        id text primary key, spec text not null, state text not null,
-        position integer not null, revision integer not null, updated integer not null)""")
-    db.execute("""create table if not exists run_log(
-        run text, revision integer, position integer, action text, note text,
-        stamp integer, primary key(run,revision))""")
-    db.execute("create index if not exists by_updated on runs(updated desc)")
+setup = runs.setup
 
 
 def start(db, spec):
     validate(spec)
     key = uuid.uuid4().hex
     with db:
-        db.execute(
-            "insert into runs values(?,?,'active',0,0,?)",
-            (key, json.dumps(spec, ensure_ascii=False), int(time.time())),
-        )
+        runs.create(db, key, json.dumps(spec, ensure_ascii=False), int(time.time()))
     return show(db, key)
 
 
 def show(db, key, history=True):
-    row = db.execute(
-        "select spec,state,position,revision,updated from runs where id=?", (key,)
-    ).fetchone()
+    row = runs.get(db, key).fetchone()
     if row is None:
         raise ValueError("Unknown run")
     raw, state, pos, rev, updated = row
@@ -56,16 +44,13 @@ def show(db, key, history=True):
         result["spec"] = spec
         result["history"] = [
             dict(revision=r, step=p + 1, action=a, note=n, time=t)
-            for r, p, a, n, t in db.execute(
-                "select revision,position,action,note,stamp from run_log where run=? and revision<=? order by revision",
-                (key, rev),
-            )
+            for r, p, a, n, t in runs.history(db, key, rev)
         ]
     return result
 
 
 def repeat(db, key):
-    row = db.execute("select spec from runs where id=?", (key,)).fetchone()
+    row = runs.spec(db, key).fetchone()
     if row is None:
         raise ValueError("Unknown source run")
     return start(db, json.loads(row[0]))
@@ -74,7 +59,9 @@ def repeat(db, key):
 def recent(db):
     return [
         show(db, key, False)
-        for (key,) in db.execute("select id from runs order by updated desc,rowid desc limit 30")
+        for (key,) in runs.recent(
+            db,
+        )
     ]
 
 
@@ -92,16 +79,11 @@ def advance(db, key, revision, action, note):
             context(db, key)
         pos = item["completed"]
         stamp = int(time.time())
-        db.execute(
-            "insert into run_log values(?,?,?,?,?,?)", (key, revision + 1, pos, action, note, stamp)
-        )
+        runs.append_log(db, key, revision + 1, pos, action, note, stamp)
         pos += int(action == "done")
         if pos == item["total"]:
             state = "completed"
-        db.execute(
-            "update runs set state=?,position=?,revision=?,updated=? where id=?",
-            (state, pos, revision + 1, stamp, key),
-        )
+        runs.advance(db, state, pos, revision + 1, stamp, key)
         return show(db, key)
 
 
@@ -133,15 +115,11 @@ def context(db, key):
     item = show(db, key, False)
     if not item["current"]:
         raise ValueError("Run has ended")
-    spec = json.loads(db.execute("select spec from runs where id=?", (key,)).fetchone()[0])
+    spec = json.loads(runs.spec(db, key).fetchone()[0])
     positions = {step["id"]: i for i, step in enumerate(validate(spec))}
     inputs = {}
     for name in item["needs"]:
-        rows = db.execute(
-            """select note from run_log where run=? and position=?
-            and action='done' and revision<=? limit 2""",
-            (key, positions[name], item["revision"]),
-        ).fetchall()
+        rows = runs.output(db, key, positions[name], item["revision"]).fetchall()
         if len(rows) != 1:
             raise ValueError("Missing or ambiguous output: " + name)
         inputs[name] = check_text(rows[0][0], 2000)
@@ -195,16 +173,9 @@ def overview(db):
     groups = {}
     for name, states in (("open", ("active", "waiting")), ("closed", ("completed", "cancelled"))):
         items = []
-        for (key,) in db.execute(
-            """select id from runs where state in (?,?)
-                order by updated desc,rowid desc limit 15""",
-            states,
-        ):
+        for (key,) in runs.by_states(db, states):
             item = show(db, key, False)
-            last = db.execute(
-                "select substr(note,1,180) from run_log where run=? and revision=?",
-                (key, item["revision"]),
-            ).fetchone()
+            last = runs.last_note(db, key, item["revision"]).fetchone()
             item["last"] = last[0] if last else ""
             items.append(item)
         groups[name] = items
@@ -256,23 +227,7 @@ def insights(db, page=1):
         return hashlib.sha256(json.dumps(normalized, sort_keys=True).encode()).hexdigest()
 
     db.create_function("flow_identity", 1, identity, deterministic=True)
-    rows = db.execute(
-        """with grouped as (
-            select flow_identity(spec) code,state,updated,id from runs
-        ), summaries as (
-            select code,count(*) total,sum(state='completed') finished,sum(state='cancelled') cancelled,
-                   sum(state='waiting') waiting,sum(state='active') active,max(updated) last,min(id) sample
-            from grouped group by code order by last desc,code limit 11 offset ?
-        ), pauses as (
-            select g.code,l.position,count(*) times,count(distinct l.run) affected
-            from grouped g join summaries s on s.code=g.code
-            join run_log l on l.run=g.id and l.action='wait' group by g.code,l.position
-        )
-        select s.code,s.total,s.finished,s.cancelled,s.waiting,s.active,s.last,s.sample,
-               p.position,p.times,p.affected from summaries s left join pauses p on p.code=s.code
-        order by s.last desc,s.code,p.times desc,p.position""",
-        ((page - 1) * 10,),
-    ).fetchall()
+    rows = runs.insights(db, (page - 1) * 10).fetchall()
     groups = {}
     for (
         code,
@@ -295,7 +250,7 @@ def insights(db, page=1):
     report = []
     for code, (stats, delays) in list(groups.items())[:10]:
         total, completed, cancelled, waiting, active, last, sample = stats
-        spec = json.loads(db.execute("select spec from runs where id=?", (sample,)).fetchone()[0])
+        spec = json.loads(runs.spec(db, sample).fetchone()[0])
         steps = validate(spec)
         hot = [dict(step=steps[i]["id"], events=n, runs=count) for i, n, count in delays[:3]]
         report.append(
