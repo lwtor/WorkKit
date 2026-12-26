@@ -347,3 +347,9 @@ python3 -I -B kit.py rollback-copy ./skills/review ./project --host codex --revi
 使用安装时的相同解释器执行 `python3 install.py disable-local` 后重启 Codex。仅删除匹配的纯本机 Hook，保留 CLI、数据库、第三方配置和备份。重复执行不新增文件。完整安装中的 disable 仅管理同步调度，与此命令用途不同。
 
 本轮决定：下一步为保留下来的本机数据库提供独立备份与恢复演练。
+
+### 2.7.0 本机数据备份
+
+运行 `python3 -I -B kit.py backup /private/path/new-folder`，指定已存在的私人父目录下的全新目录。再用 `kit.py verify-backup /private/path/new-folder` 核对文件清单和摘要。仅备份 state.sqlite 和存在时的 deployments.sqlite，各库分别使用 SQLite 一致性副本。跨库操作请先停止写入。备份未加密，可能包含任务、同步记录、设备配置和旧版技能正文，请勿放进代码仓库或公共目录。不会备份钥匙串、Hook、共享目录中的未同步编辑或运行程序。摘要只用来发现意外损坏，不能证明来源可信。
+
+本轮决定：演练仅输出到新的隔离目录，不提供覆盖正在使用的数据目录的命令。

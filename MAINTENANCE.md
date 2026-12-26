@@ -18,7 +18,7 @@ python -m pip install -r requirements-mcp.txt playwright
 python verify_all.py --mcp --browser chrome
 ```
 
-默认运行 13 组，附加 MCP 和浏览器后 15 组。Edge 用 --browser msedge。统一入口分进程执行，列出所有失败组。单独复现可运行对应 verify_*.py；浏览器单独运行时要加 smoke，默认使用 Edge。
+默认运行 14 组，附加 MCP 和浏览器后 16 组。Edge 用 --browser msedge。统一入口分进程执行，列出所有失败组。单独复现可运行对应 verify_*.py；浏览器单独运行时要加 smoke，默认使用 Edge。
 
 ## 已配对设备升级
 
