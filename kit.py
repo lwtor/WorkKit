@@ -47,6 +47,7 @@ from snapshots import (
 HELP = {
     "compare":"只读对比 Codex 和 Claude 两个项目目标",
     "quality":"检查技能引用、同名和路径可迁移性",
+    "demo":"用临时数据体验技能预览、任务接续和流程等待",
     "audit":"检查单文件技能目录",
     "plan":"只读预览某一宿主的分发差异",
     "apply":"创建缺失的技能副本",
@@ -77,6 +78,51 @@ class CommandGroup:
         return self.commands.add_parser(name,help=HELP[name],description=HELP[name])
 
 
+def demo(wk,flows):
+    """Exercise real operations with a disposable workspace and synthetic notes."""
+    import tempfile
+    original=wk.HOME
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            wk.HOME=root/"state"
+            project=root/"demo"
+            source=root/"report"
+            project.mkdir()
+            source.mkdir()
+            (source/"SKILL.md").write_text(
+                "---\nname: report\ndescription: 汇总本周成果\n---\n列出交付物和证据。",encoding="utf8")
+            diff=compare_hosts(source,project)
+            print("1 · 技能预览")
+            for host,status in diff["counts"].items():
+                print(f"  {host}  待创建 {status.get('create',0)} 项")
+            with closing(wk.open_db()) as db:
+                def ask(session,text):
+                    message=dict(session_id=session,cwd=str(project),prompt=text,
+                                 hook_event_name="UserPromptSubmit")
+                    return wk.handle(db,message).get("hookSpecificOutput",{}).get("additionalContext","")
+                ask("demo-a","新建任务：周报\n进度：已整理交付清单\n下一步：核对测试结果")
+                print("\n2 · 会话 B 恢复会话 A 的任务")
+                print(ask("demo-b","继续任务：周报"))
+                flows.setup(db)
+                run=flows.start(db,dict(name="周报",steps=[
+                    dict(id="facts",text="确认事实"),
+                    dict(id="draft",text="生成草稿",needs=["facts"])]))
+                key=run["id"]
+                flows.advance(db,key,0,"wait","等待测试报告")
+                flows.advance(db,key,1,"resume","报告已收到")
+                flows.advance(db,key,2,"done","示例项目通过 8 项检查")
+                ctx=flows.context(db,key)
+                print("\n3 · 暂停、恢复和传递结果")
+                print("  下一步",ctx["current"]," · 输入",ctx["inputs"]["facts"])
+                finished=flows.advance(db,key,3,"done","草稿完成")
+                print("  流程状态",finished["state"])
+                print("  同步队列",db.execute("select count(*) from sync_events").fetchone()[0])
+    finally:
+        wk.HOME=original
+    print("\n演示结束，临时目录已清理。")
+
+
 def main():
     if hasattr(sys.stdout,"reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -87,6 +133,7 @@ def main():
         epilog="示例  kit.py flow preview examples/release.json  |  kit.py query . tasks")
     parser.add_argument("--version",action="version",version="WorkKit "+workkit.VERSION)
     commands = CommandGroup(parser)
+    commands.add_parser("demo")
     commands.add_parser("quality").add_argument("source",type=Path)
     compare=commands.add_parser("compare")
     compare.add_argument("source",type=Path)
@@ -129,6 +176,9 @@ def main():
     flows.register_templates(commands)
     args = parser.parse_args()
     try:
+        if args.command=="demo":
+            demo(workkit,flows)
+            return 0
         if args.command=="rehearse":
             print(json.dumps(rehearse(args.source,args.target,workkit.HOME),indent=2))
             return 0

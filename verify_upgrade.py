@@ -154,3 +154,11 @@ with tempfile.TemporaryDirectory() as tmp:
     error=subprocess.run(cli+["flow","preview",str(invalid)],capture_output=True)
     assert error.returncode==2 and b"JSON" in error.stderr
 print("PASS standalone CLI help and version")
+with tempfile.TemporaryDirectory() as tmp:
+    home=Path(tmp)/"untouched"
+    result=subprocess.check_output([sys.executable,"-I","-S","-B","kit.py","demo"],
+                                   env=dict(os.environ,WORKKIT_HOME=str(home),CODEX_HOME=str(home)))
+    text=result.decode("utf8")
+    assert "核对测试结果" in text and "completed" in text and "同步队列 0" in text
+    assert not home.exists()
+print("PASS isolated offline demo")
