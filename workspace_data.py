@@ -10,26 +10,55 @@ import re
 from pathlib import Path
 
 
-def duplicate_groups(db):
-    """Only whitespace variants within the same scope are candidates."""
+def duplicate_groups(db,limit=50,offset=0):
+    """Group once and fetch candidate ids by primary key instead of rescanning events."""
     db.create_function("compact", 1, lambda body: " ".join(body.split()))
-    sql = """select scope,compact(body)
-             from events where kind='pref' and id not in (select hidden from folds) and id not in (select kept from folds)
-             group by scope,compact(body) having count(*)>1 order by max(id) desc limit 50"""
-    groups = []
-    for scope, text in db.execute(sql):
-        records = [dict(id=i, body=b) for i,b in db.execute(
-            """select id,body from events where scope=? and kind='pref'
-            and compact(body)=? and id not in (select hidden from folds) and id not in (select kept from folds) order by id desc""",
-            (scope,text))]
-        if len(records)<2:
+    sql = """select scope,group_concat(id)
+             from events where kind='pref' and id not in (select hidden from folds)
+             and id not in (select kept from folds)
+             group by scope,compact(body) having count(*)>1
+             order by max(id) desc limit ? offset ?"""
+    groups=[]
+    for scope, raw_ids in db.execute(sql,(limit,offset)):
+        ids=sorted(map(int,raw_ids.split(",")),reverse=True)
+        records=[]
+        for first in range(0,len(ids),500):
+            batch=ids[first:first+500]
+            placeholders=",".join("?" for _ in batch)
+            records.extend(dict(id=i,body=b) for i,b in db.execute(
+                "select id,body from events where id in ("+placeholders+") and scope=? and kind='pref' order by id desc",
+                [*batch,scope]))
+        if len(records)!=len(ids) or len({" ".join(r["body"].split()) for r in records})!=1:
             continue
-        token = hashlib.sha256(json.dumps([scope,records]).encode()).hexdigest()
-        groups.append(dict(scope=scope, keep=records[0]["id"], records=records, token=token))
+        token=hashlib.sha256(json.dumps([scope,records]).encode()).hexdigest()
+        groups.append(dict(scope=scope,keep=records[0]["id"],records=records,token=token))
     return groups
 
 
-def review(db, action, token):
+def review_page(db,mode,page):
+    if mode not in ("candidates","folded") or type(page) is not int or not 1<=page<=10000:
+        raise ValueError("Invalid review page")
+    offset=(page-1)*8
+    if mode=="candidates":
+        groups=duplicate_groups(db,9,offset)
+    else:
+        groups=[]
+        for token,keep,scope,body,n in db.execute("""
+            select f.token,f.kept,e.scope,e.body,count(*) from folds f
+            join events e on f.kept=e.id group by f.token,f.kept
+            order by f.kept desc limit 9 offset ?""",(offset,)):
+            groups.append(dict(scope=scope,keep=keep,records=[dict(id=keep,body=body)],
+                               token=token,hidden=n))
+    for group in groups:
+        group["scope"]="全局" if group["scope"]=="global" else group["scope"][:8]
+        group["count"]=len(group["records"])
+        if group["count"]>12 or any(len(r["body"])>4000 for r in group["records"]):
+            group["records"]=[]
+            group["token"]=None
+    return dict(groups=groups[:8],more=len(groups)>8,page=page,mode=mode)
+
+
+def review(db, action, token, page=None):
     if action=="review":
         return duplicate_groups(db)
     if action=="folded":
@@ -44,8 +73,9 @@ def review(db, action, token):
             return dict(restored=changed)
         if action!="fold":
             raise ValueError("Unknown operation")
-        for group in duplicate_groups(db):
-            if group["token"]==token:
+        candidates=duplicate_groups(db) if page is None else review_page(db,"candidates",page)["groups"]
+        for group in candidates:
+            if token and group["token"]==token:
                 keep = group["keep"]
                 db.executemany("insert into folds values(?,?,?)",
                     [(entry["id"],keep,token) for entry in group["records"][1:]])

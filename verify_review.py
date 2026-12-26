@@ -54,3 +54,21 @@ with TemporaryDirectory() as tmp:
     assert db.total_changes==before
     db.close()
 print("PASS explain")
+with TemporaryDirectory() as tmp:
+    import workspace_data as wd
+    wk.HOME=Path(tmp)
+    db=wk.open_db()
+    with db:
+        for i in range(16):
+            wk.save(db,"work","policy","pref",f"项目 {i}")
+            wk.save(db,"work","policy","pref",f"项目  {i}")
+    assert wd.review_page(db,"candidates",1)["more"]
+    results=wd.review_page(db,"candidates",2)
+    group=results["groups"][0]
+    assert not results["more"]
+    wd.review(db,"fold",group["token"],2)
+    assert wd.review_page(db,"folded",1)["groups"][0]["hidden"]==1
+    wd.review(db,"undo",group["token"])
+    assert not wd.review_page(db,"folded",1)["groups"]
+    db.close()
+print("PASS paged review and undo")

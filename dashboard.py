@@ -7,6 +7,7 @@ ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT))
 sys.path.insert(0,str(ROOT/".webdeps"))
 import sync as z
+import workspace_data
 import flows
 from sync import wk,capabilities as cap,upgrade as up
 from meter import Meter
@@ -261,6 +262,10 @@ def action(db,d):
     key=d.get("key","")
     body=d.get("body","").strip()
     if op=="flow-detail":return flow_detail(db,key)
+    if op=="review-page":
+        with db:
+            db.execute("begin")
+            return workspace_data.review_page(db,d.get("mode"),d.get("page"))
     if op=="task-detail":return task_detail(db,d)
     if op=="tasks":return task_page(db,d)
     if op=="search":return search_memories(db,d)
@@ -281,6 +286,10 @@ def action(db,d):
     global JOB
     with LOCK:
         check(not JOB or JOB.get("done"),"后台操作执行中，请稍后重试")
+        if op=="review-change":
+            check(d.get("operation") in ("fold","undo") and isinstance(key,str)
+                  and re.fullmatch("[a-f0-9]{64}",key) and type(d.get("page")) is int,"无效的审阅操作")
+            return workspace_data.review(db,d["operation"],key,d["page"])
         if op=="flow-preview":return DRAFTS.prepare(db,d)
         if op=="flow-start":return DRAFTS.launch(db,key)
         if op=="flow-action":return flow_action(db,d)

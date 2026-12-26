@@ -48,6 +48,8 @@ dialog h2{overflow-wrap:anywhere;min-width:0}
 .templateChoice small{display:block;margin-top:3px}
 .templateChoice:hover{border-color:var(--green);background:#eefaf5}
 .flowDetails li>div{min-width:0}
+.reviewGroup{border-top:1px solid var(--line);padding:16px 0;overflow-wrap:anywhere}
+.reviewGroup p{white-space:pre-wrap}
 </style></head><body>
 <aside id="rail"><div class="row brand"><svg width="34" height="32" viewBox="0 0 36 32"><path d="M2 6h7l5 14L19 6h6l-8 21h-7z" fill="currentColor"/><path d="M27 6h7l-8 21h-6z" fill="#fff"/></svg>WorkKit</div><nav id="nav"></nav><footer id="foot"></footer></aside>
 <main><div class="topbar"><div class="row"><button class="mobile thin" id="menu">☰</button><span class="hide">个人工作台　 / </span><b id="crumb"></b></div><div class="row"><span class="row tight"><i class="dot"></i>本地运行</span><span class="hide">127.0.0.1</span><button id="refresh" class="thin">刷新</button></div></div><section id="content"><p>正在读取本机数据…</p></section></main>
@@ -123,6 +125,31 @@ function memRow(m,i){return listrow('brain',m.kind==='pref'?'偏好':m.kind,'#'+
 const typeName={skill:'Skill',rule:'个人规则',workflow:'工作流程'}
 function filterBar(labels){return '<div class="between wrap"><div class="tabs">'+labels.map((x,i)=>btn(x,'filter:'+x,(filter===x||!filter&&!i)?'on':'')).join('')+'</div><input type="search" id="q" class="search" placeholder="搜索名称或内容" value="'+E(q)+'"></div><div id="results" class="gap"></div>'}
 let memPage=1,memScope='',memRows=[],searchId=0,searchTimer
+let reviewData
+async function reviewDialog(mode='candidates',page=1){
+ const result=await api('review-page',{mode,page})
+ reviewData=result
+ const isFold=mode==='folded'
+ const rows=result.groups.map((x,i)=>{
+  const heading='<div class="between wrap">'+pill(x.scope,'neutral')+'<small>'+(isFold?'折叠 '+x.hidden+' 条':'相似 '+x.count+' 条')+'</small></div>'
+  const notes=x.records.map(r=>'<div class="flowNote"><small>#'+r.id+(r.id===x.keep?' · 保留':'')+'</small><p>'+E(r.body)+'</p></div>').join('')
+  return '<article class="reviewGroup">'+heading+(x.token?notes+btn(isFold?'恢复召回':'保留最新一条','reviewitem:'+i,'thin'):note('此组内容较多，请通过 CLI 完整审阅。'))+'</article>'
+ }).join('')
+ const tabs=btn('待审阅','reviews:candidates',!isFold?'on':'')+btn('已折叠','reviews:folded',isFold?'on':'')
+ const nav=(page>1?btn('上一页','reviewpage:'+(page-1)):'')+(result.more?btn('下一页','reviewpage:'+(page+1)):'')
+ dialog('整理偏好','<div class="between"><div class="tabs">'+tabs+'</div><small>第 '+page+' 页</small></div>'+
+ '<p class="gap">仅比较同一范围内空白不同的偏好。折叠影响召回，原始记录可在记忆中心查看。</p>'+
+ (rows||blank(isFold?'暂无已折叠的偏好':'没有待整理的重复偏好')),nav,()=>{})
+ $('modal').scrollTop=0
+}
+async function applyReview(i){
+ const result=reviewData,group=result.groups[i],undo=result.mode==='folded'
+ if(!confirm(undo?'恢复这一组偏好的召回？':'仅保留 #'+group.keep+' 参与召回？原文不会删除。'))return
+ await api('review-change',{operation:undo?'undo':'fold',key:group.token,page:result.page})
+ await refresh()
+ await reviewDialog(result.mode,result.page)
+ toast(undo?'已恢复召回':'已折叠重复偏好')
+}
 function memoryResults(){
  const id=++searchId, box=$('results')
  clearTimeout(searchTimer)
@@ -256,7 +283,7 @@ async function submitRun(action){
 }
 function render(){
 nav()
-const bodies={home,tasks:taskView,flows:flowPage,memory:()=>title('查看和维护 WorkKit 的本机记录与跨设备交接',btn('新建共享记录','newshare')+btn('新增记忆','newmem','primary','plus'))+panel('记忆记录','<div class="gap">'+(filter==='跨设备'?'':'<input class="search" id="scope" placeholder="范围编号前缀或全局" maxlength="64" value="'+E(memScope)+'">')+filterBar(['全部','偏好','任务','跨设备'])+'</div>'),
+const bodies={home,tasks:taskView,flows:flowPage,memory:()=>title('查看和维护 WorkKit 的本机记录与跨设备交接',btn('新建共享记录','newshare')+btn('新增记忆','newmem','primary','plus'))+panel('记忆记录','<div class="gap">'+(filter==='跨设备'?'':'<input class="search" id="scope" placeholder="范围编号前缀或全局" maxlength="64" value="'+E(memScope)+'">')+filterBar(['全部','偏好','任务','跨设备'])+'</div>',btn('整理偏好','reviews:candidates','thin')),
 skills:()=>title('发现 本机技能及插件缓存。缓存不代表已启用，系统与插件文件只读。')+panel('已发现的技能','<div class="gap">'+filterBar(['全部','Codex','Agents','系统','插件缓存'])+'</div>'),
 assets:()=>title('已登记的 Markdown 能力随私库同步，不执行附带脚本。',btn('从 Skills 导入','go:skills')+btn('添加能力','newasset','primary','plus'))+panel('共享能力','<div class="gap">'+filterBar(['全部','Skill','个人规则','工作流程'])+'</div>'),tokens,devices,sync:syncPage,updates}
 $('content').innerHTML=(data.job.op&&!data.job.done?note('后台操作进行中，请稍候…'):'')+bodies[page()]();results()
@@ -277,6 +304,9 @@ if(k=='go'){$('rail').classList.remove('open');location.hash=n;return}
 if(k=='newrun')return startDialog()
 if(k=='backdraft')return draftBack()
 if(k=='builtin'||k=='paste'||k=='repeat')return prepareRun(k,n)
+if(k=='reviews')return reviewDialog(n)
+if(k=='reviewpage')return reviewDialog(reviewData.mode,+n)
+if(k=='reviewitem')return applyReview(+n)
 if(k=='flow')return openRun(n)
 if(k=='run')return submitRun(n)
 if(k=='recent')return taskDialog(data.recentTasks[n])
