@@ -10,7 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from workkit_app.application.skill_files import inspect_skill, resource_status
-from workkit_app.infrastructure.files import linked
+from workkit_app.infrastructure.files import check_part, linked
 
 LIMIT = 16 * 1024 * 1024
 
@@ -19,17 +19,6 @@ def validate_name(name: str) -> None:
     if len(name) > 64 or not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", name):
         raise ValueError("Invalid skill name")
     check_part(name)
-
-
-def check_part(part: str) -> None:
-    if (
-        not part
-        or part.startswith(".")
-        or part.endswith((" ", "."))
-        or re.search(r'[<>:"/\\|?*\x00-\x1f]', part)
-        or re.fullmatch(r"con|prn|aux|nul|com[1-9]|lpt[1-9]", part.split(".")[0], re.I)
-    ):
-        raise ValueError(f"Unsupported hidden or nonportable path: {part!r}")
 
 
 @dataclass(frozen=True)

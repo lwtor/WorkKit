@@ -76,3 +76,31 @@ def test_lifecycle(source, workspace, host, base):
         with pytest.raises(ValueError, match="Local changes"):
             apply(second)
         assert target.read_bytes() == b"local"
+
+
+def test_git_head_only(source, workspace):
+    import subprocess
+
+    from workkit_app.application.packages import LIMIT
+    from workkit_app.infrastructure.git_source import extract
+
+    for args in (
+        ["init", "-q"],
+        ["add", "demo"],
+        [
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=fixture@example.org",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "fixture",
+        ],
+    ):
+        subprocess.run(["git", *args], cwd=source.parent, check=True)
+    (source / "assets/icon.bin").write_bytes(b"uncommitted")
+    folder, origin = extract(str(source.parent), "demo", workspace, LIMIT)
+    assert (folder / "assets/icon.bin").read_bytes() == b"\x00\xff"
+    assert "@" in origin

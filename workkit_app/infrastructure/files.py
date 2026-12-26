@@ -1,5 +1,6 @@
 """Portable filesystem checks."""
 
+import re
 import stat
 from pathlib import Path
 
@@ -25,3 +26,14 @@ def linked_path(root: Path, relative: str) -> bool:
         if linked(root):
             return True
     return False
+
+
+def check_part(part: str) -> None:
+    if (
+        not part
+        or part.startswith(".")
+        or part.endswith((" ", "."))
+        or re.search(r'[<>:"/\\|?*\x00-\x1f]', part)
+        or re.fullmatch(r"con|prn|aux|nul|com[1-9]|lpt[1-9]", part.split(".")[0], re.I)
+    ):
+        raise ValueError(f"Unsupported hidden or nonportable path: {part!r}")
