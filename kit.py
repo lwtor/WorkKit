@@ -42,13 +42,46 @@ from snapshots import (
 )
 
 
+HELP = {
+    "audit":"检查单文件技能目录",
+    "plan":"只读预览某一宿主的分发差异",
+    "apply":"创建缺失的技能副本",
+    "update-copy":"更新未手改的托管技能",
+    "rollback-copy":"恢复上一次托管版本",
+    "review":"列出相似偏好供审阅",
+    "folded":"查看折叠关系",
+    "fold":"按审阅结果折叠重复偏好",
+    "undo":"恢复折叠前的召回范围",
+    "handoff":"预览或导出指定任务交接",
+    "explain":"查看关键词和注入预算",
+    "serve":"按行处理项目只读 JSON 请求",
+    "query":"查询任务、事件或项目偏好",
+    "backup":"新建明文本机数据库备份",
+    "verify-backup":"核对备份文件与清单",
+    "rehearse":"在新目录演练数据恢复",
+    "project":"管理本机目录映射",
+    "flow":"预览、启动、推进和交接串行流程",
+}
+
+
+class CommandGroup:
+    def __init__(self,parser):
+        self.commands=parser.add_subparsers(dest="command",required=True,metavar="COMMAND")
+
+    def add_parser(self,name):
+        return self.commands.add_parser(name,help=HELP[name],description=HELP[name])
+
+
 def main():
     if hasattr(sys.stdout,"reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     import flows
     import workkit
-    parser = argparse.ArgumentParser()
-    commands = parser.add_subparsers(dest="command", required=True)
+    parser = argparse.ArgumentParser(
+        description="WorkKit · 本机技能、记忆与流程管理",
+        epilog="示例  kit.py flow preview examples/release.json  |  kit.py query . tasks")
+    parser.add_argument("--version",action="version",version="WorkKit "+workkit.VERSION)
+    commands = CommandGroup(parser)
     lint = commands.add_parser("audit")
     lint.add_argument("source", type=Path)
     for command in ("plan", "apply", "update-copy", "rollback-copy"):
@@ -118,6 +151,8 @@ def main():
             return 0
         rows = (audit(args.source) if args.command == "audit" else
                 (apply if args.command == "apply" else plan)(args.source, args.project, args.host))
+    except json.JSONDecodeError as exc:
+        parser.error(f"JSON 第 {exc.lineno} 行，第 {exc.colno} 列格式错误")
     except (OSError, ValueError, sqlite3.Error) as exc:
         parser.error(str(exc))
     print(json.dumps(rows, ensure_ascii=False, indent=2))

@@ -383,3 +383,9 @@ python3 -I -B kit.py rollback-copy ./skills/review ./project --host codex --revi
 kit.py 保留 CLI 和原有函数导入。skill_files.py 管理技能，workspace_data.py 负责项目与查询，snapshots.py 负责备份和演练。跨小版本请更新完整运行副本，不要单独复制 kit.py。Hook 仍可独立运行。
 
 本轮决定：下一版统一命令行帮助与版本查询，使纯本机模式无需导入第三方包也能确认版本。
+
+### 2.10.1 命令发现
+
+`python3 -I -B kit.py --help` 列出每条命令用途，`--version` 显示当前源码或本机副本版本。两者均无需第三方依赖。版本常量统一在 workkit.VERSION，签名升级模块沿用 upgrade.VERSION 导出。
+
+本轮决定：补技能资源检查，特别关注文档中存在但分发后不可用的本地依赖。

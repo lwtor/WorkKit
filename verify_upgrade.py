@@ -142,3 +142,15 @@ with tempfile.TemporaryDirectory() as tmp:
             raise AssertionError("custom hook removed")
         assert json.loads(config.read_bytes())==existing
 print("PASS quoted paths, upgrades and customized hook preservation")
+with tempfile.TemporaryDirectory() as tmp:
+    for name in install.LOCAL_FILES:
+        shutil.copy2(name,tmp)
+    cli=[sys.executable,"-I","-S","-B",str(Path(tmp)/"kit.py")]
+    assert subprocess.check_output(cli+["--version"]).decode().strip()=="WorkKit "+upgrade.VERSION
+    help_text=subprocess.check_output(cli+["--help"]).decode("utf8")
+    assert "kit.py flow preview" in help_text and "verify-backup" in help_text
+    invalid=Path(tmp)/"bad.json"
+    invalid.write_text("{")
+    error=subprocess.run(cli+["flow","preview",str(invalid)],capture_output=True)
+    assert error.returncode==2 and b"JSON" in error.stderr
+print("PASS standalone CLI help and version")

@@ -3,6 +3,7 @@ import uuid, tempfile, time
 import hashlib, json, os, re, sqlite3, sys
 from pathlib import Path
 
+VERSION="2.10.1"
 HOME = Path(os.environ.get("WORKKIT_HOME", Path.home()/".workkit"))
 LIMITS = {"light":1000, "balanced":3000, "deep":8000}
 RECALL = re.compile(r"继续|恢复|接着|上次|之前|进度|交接|待办|记得|记忆|偏好|回顾|resume|recall",re.I)
