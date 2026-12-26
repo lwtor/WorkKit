@@ -61,15 +61,16 @@ function ic(k,n=18){return '<svg width="'+n+'" height="'+n+'" viewBox="0 0 24 24
 const ico=(k,c='')=>'<span class="ico '+c+'">'+ic(k)+'</span>',pill=(s,c='')=>'<span class="pill '+c+'">'+E(s)+'</span>',btn=(s,a,c='',k='')=>'<button data-a="'+E(a)+'" class="'+c+'">'+(k?ic(k,15):'')+E(s)+'</button>',kv=(n,v)=>'<div class="between kv"><span>'+E(n)+'</span><strong>'+E(v)+'</strong></div>',note=s=>'<div class="notice">'+E(s)+'</div>',blank=s=>'<div class="empty">'+E(s)+'</div>',panel=(title,body,side='')=>'<section class="panel"><div class="between"><h2>'+E(title)+'</h2>'+side+'</div>'+body+'</section>',listrow=(icon,name,sub,side='',col='')=>'<div class="row item">'+ico(icon,col)+'<div class="grow"><b>'+E(name)+'</b><p>'+E(sub)+'</p></div>'+side+'</div>'
 let data,days=7,q='',filter='',timer,jobTimer,dialogFn
 const pages={home:['概览','home'],memory:['记忆中心','brain'],tasks:['项目任务','flow'],flows:['流程记录','chart'],assets:['能力库','cube'],skills:['本机 Skills','skill'],devices:['设备管理','pc'],sync:['数据同步','sync'],updates:['版本更新','up'],tokens:['Token 用量','chart']}
-const page=()=>Object.hasOwn(pages,location.hash.slice(1))?location.hash.slice(1):'home'
+const available=key=>Object.hasOwn(pages,key)&&(!data?.localOnly||!['sync','updates','assets'].includes(key))
+const page=()=>available(location.hash.slice(1))?location.hash.slice(1):'home'
 async function api(op,args={}){const res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-WorkKit':'__TOKEN__'},body:JSON.stringify({...args,op})});const x=await res.json();if(x.error&&op!='state')throw Error(x.error);if(!res.ok)throw Error(x.error);return x}
 function toast(s){$('toast').hidden=false;$('toast').textContent=s;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,3500)}
 function err(e){if($('modal').open)$('error').textContent=e.message;else toast(e.message)}
 async function refresh(){data=await api('state');render();if(data.job.op&&!data.job.done)watch()}
 async function run(op,args={}){const r=await api(op,args);$('modal').close();toast(r.queued?'操作已提交，正在执行…':'已保存');await refresh()}
 function watch(){clearTimeout(jobTimer);jobTimer=setTimeout(async()=>{try{await refresh();let j=data.job;if(j.done)toast(j.ok?(j.result==='up-to-date'?'已是最新版本':'操作完成'):'未完成，请检查网络、权限或运行状态')}catch(e){err(e)}},1800)}
-function nav(){let counts={memory:data.memoryTotal,assets:data.assets.length,skills:data.skills.length}
-$('nav').innerHTML=Object.entries(pages).map(([key,[label,icon]])=>(key=='memory'?'<div class="label">工作空间</div>':key=='devices'?'<div class="label">系统管理</div>':'')+'<button data-a="go:'+key+'" class="'+(key==page()?'on':'')+'">'+ic(icon)+label+(key in counts?'<em>'+counts[key]+'</em>':'')+'</button>').join('')
+function nav(){if(data.localOnly)pages.devices[0]='本机设置';let counts={memory:data.memoryTotal,assets:data.assets.length,skills:data.skills.length}
+$('nav').innerHTML=Object.entries(pages).filter(([k])=>available(k)).map(([key,[label,icon]])=>(key=='memory'?'<div class="label">工作空间</div>':key=='devices'?'<div class="label">系统管理</div>':'')+'<button data-a="go:'+key+'" class="'+(key==page()?'on':'')+'">'+ic(icon)+label+(key in counts?'<em>'+counts[key]+'</em>':'')+'</button>').join('')
 $('foot').innerHTML='<button data-a="go:devices">'+ic('pc')+'<div class="grow line" style="text-align:left">'+E(data.alias)+'<br><small>本机 · v'+E(data.ver)+'</small></div></button>'
 $('crumb').textContent=pages[page()][0];$('refresh').innerHTML=ic('sync',14)+'刷新'}
 function title(desc,actions=''){return '<div class="between heading"><div><h1>'+pages[page()][0]+'</h1><p>'+E(desc)+'</p></div><div class="row wrap">'+actions+'</div></div>'}
@@ -119,8 +120,8 @@ async function copyTask(){
  catch{const range=document.createRange();range.selectNodeContents(node);const selection=getSelection();selection.removeAllRanges();selection.addRange(range);$('error').textContent='已选中指令，请手动复制'}
 }
 function home(){let {sum,ratio,total}=totals(),d=data,rec=d.memories.slice(0,3),installed=Object.values(d.hooks).filter(x=>x===1).length
-return title('查看本机的工作数据、能力与运行状态',btn('新增记忆','newmem','','plus')+btn('添加能力','newasset','primary','plus'))+
-'<div class="col">'+resumePanel()+'<div class="cards">'+card('brain','本地记忆',N(d.memoryTotal),d.shares.length+' 条跨设备记录')+card('cube','共享能力',N(d.assets.length),d.skills.length+' 个本机 Skills','blue')+card('chart','近 '+days+' 天 Token',d.stats.ready?short(total):'…',N(sum('calls'))+' 次模型调用','purple')+card('clock','输入缓存命中率',ratio,short(sum('cached'))+' 已缓存输入','sand')+'</div><div class="split">'+chart()+syncPanel()+'</div><div class="split">'+panel('最近记忆',rec.map((x,i)=>memRow(x,i)).join('')||blank('还没有本地记忆'),btn('查看全部','go:memory','link','arrow'))+panel('本机环境',listrow('pc',d.alias,d.system+' · 本机',pill('当前设备'))+listrow('skill','Codex 接入',installed+' / 3 个钩子已配置',btn('详情','go:devices','link'),'blue')+listrow('up','WorkKit v'+d.ver,d.updates?'自动升级已开启':'自动升级未开启',btn('管理','go:updates','link'),'purple'))+'</div></div>'}
+return title(d.localOnly?'仅本机工作台 · 数据保存在本机':'查看本机的工作数据、能力与运行状态',btn('新增记忆','newmem','','plus')+(d.localOnly?btn('新建流程','newrun','primary','plus'):btn('添加能力','newasset','primary','plus')))+
+'<div class="col">'+resumePanel()+'<div class="cards">'+card('brain','本地记忆',N(d.memoryTotal),d.localOnly?'偏好与任务历史':d.shares.length+' 条跨设备记录')+(d.localOnly?card('cube','本机 Skills',N(d.skills.length),'含系统和插件缓存','blue'):card('cube','共享能力',N(d.assets.length),d.skills.length+' 个本机 Skills','blue'))+card('chart','近 '+days+' 天 Token',d.stats.ready?short(total):'…',N(sum('calls'))+' 次模型调用','purple')+card('clock','输入缓存命中率',ratio,short(sum('cached'))+' 已缓存输入','sand')+'</div><div class="split">'+chart()+(d.localOnly?localSummary():syncPanel())+'</div><div class="split">'+panel('最近记忆',rec.map((x,i)=>memRow(x,i)).join('')||blank('还没有本地记忆'),btn('查看全部','go:memory','link','arrow'))+panel('本机环境',listrow('pc',d.alias,d.system+' · 本机',pill('当前设备'))+listrow('skill','Codex 接入',installed+' / 3 个钩子已配置',btn('详情','go:devices','link'),'blue')+(d.localOnly?'':listrow('up','WorkKit v'+d.ver,d.updates?'自动升级已开启':'自动升级未开启',btn('管理','go:updates','link'),'purple')))+'</div></div>'}
 function memRow(m,i){return listrow('brain',m.kind==='pref'?'偏好':m.kind,'#'+m.id+' · '+m.scope+'　'+m.body,btn('查看','mem:'+i,'thin'))}
 const typeName={skill:'Skill',rule:'个人规则',workflow:'工作流程'}
 function filterBar(labels){return '<div class="between wrap"><div class="tabs">'+labels.map((x,i)=>btn(x,'filter:'+x,(filter===x||!filter&&!i)?'on':'')).join('')+'</div><input type="search" id="q" class="search" placeholder="搜索名称或内容" value="'+E(q)+'"></div><div id="results" class="gap"></div>'}
@@ -180,7 +181,21 @@ if(page()=='assets')data.assets.forEach((x,i)=>{let kind=x.key.split('/')[0];if(
 $('results').innerHTML='<small>共 '+arr.length+' 项</small>'+arr.join('')+(arr.length?'':blank(q||filter?'没有匹配的记录':'暂无内容，可从右上角添加'))}
 function tokens(){const {a,sum,total,ratio}=totals(),s=data.stats
 return title('按本机时间汇总最近 '+days+' 天的 Codex 会话日志，含今天',btn('重新统计','recount','','sync'))+'<div class="col"><div class="cards">'+card('chart','输入与输出合计',short(total),N(total)+' Token')+card('up','总输入',short(sum('input')),N(sum('input')-sum('cached'))+' 未缓存','blue')+card('flow','总输出',short(sum('output')),N(sum('reason'))+' 推理 Token','purple')+card('clock','缓存命中率',ratio,N(sum('calls'))+' 次模型调用','sand')+'</div><div class="split">'+chart()+panel('记忆注入开销',kv('WorkKit',s.exactEncoder?N(sum('wk'))+' Token':N(sum('wkBytes'))+' 字节')+kv('Hindsight',s.exactEncoder?N(sum('hs'))+' Token':N(sum('hsBytes'))+' 字节')+kv('已读日志文件',s.files||0)+kv('读取失败',s.errors||0)+kv('统计时间',date(s.updated))+'<p class="gap">'+(s.exactEncoder?'按 o200k_base 估算可识别的注入正文。':'未安装分词器，仅显示插件正文字节。')+'不含后端模型用量。</p>')+'</div>'+note('输入已包含缓存，输出已包含推理。插件正文是请求的一部分，不要重复相加。按会话累计量变化过滤重复快照，不等于账单。')+panel('每日明细','<div style="overflow:auto"><table style="width:100%;text-align:right;white-space:nowrap;border-spacing:12px"><thead><tr><th>日期</th><th>模型调用</th><th>输入</th><th>缓存输入</th><th>输出</th><th>合计</th></tr></thead><tbody>'+a.reverse().map(x=>'<tr><td>'+x.day+'</td><td>'+N(x.calls)+'</td><td>'+N(x.input)+'</td><td>'+N(x.cached)+'</td><td>'+N(x.output)+'</td><td>'+N((x.input||0)+(x.output||0))+'</td></tr>').join('')+'</tbody></table></div>')+'</div>'}
-function devices(){let d=data
+function localSettings(){
+ const d=data
+ const hooks=Object.entries(d.hooks).map(([k,v])=>kv(k,v===1?'已配置':v+' 条')).join('')
+ const budgets=['light','balanced','deep'].map((mode,i)=>btn(['轻量 · 1,000','均衡 · 3,000','深度 · 8,000'][i]+' 字节','mode:'+mode,d.mode===mode?'primary':'')).join('')
+ return title('当前工作台仅使用本机数据。')+'<div class="col">'+
+ panel('Codex 接入',hooks+'<p class="gap">请在 Codex 的 /hooks 核对信任状态。</p>')+
+ panel('记忆策略',kv('累计请求',N(d.turns))+kv('注入正文',N(d.used)+' 字节')+'<div class="row wrap gap">'+budgets+'</div><p class="gap">从下一轮请求开始生效。</p>')+
+ panel('本机工具',kv('当前版本','v'+d.ver)+kv('第三方编码器','未加载')+'<p class="gap">当前工作台不会发起同步、设备登记或远程更新。需要配对时请参考仓库内的 BOOTSTRAP.md。</p>')+'</div>'
+}
+function localSummary(){
+ return panel('本机模式',kv('活跃任务',N(data.activeCount))+kv('可用流程清单',data.starters.length+' 项')+
+ kv('本机技能及缓存',data.skills.length+' 项')+'<p class="gap">当前工作台未接入私库。定期使用 kit.py backup 保存工作记录。</p>'+
+ btn('本机设置','go:devices','full gap'))
+}
+function devices(){if(data.localOnly)return localSettings();let d=data
 return title('管理本机接入和自愿登记的设备')+'<div class="col"><div class="split halves">'+panel('当前设备',listrow('pc',d.alias,d.system+' · WorkKit '+d.ver,btn('改名','rename','thin'))+kv('设备登记',d.register?'开启':'未开启')+'<p class="gap">开启后，别名、操作系统和约 6 小时精度的活跃时间随私库同步。关闭后下次同步撤销登记。</p>'+btn(d.register?'关闭登记':'开启登记','register','gap'))+panel('Codex 钩子',Object.entries(d.hooks).map(([k,v])=>kv(k,v==1?'已配置':v+' 条')).join('')+'<p class="gap">仅统计 WorkKit 配置，信任状态请在 Codex 的 /hooks 核对。</p>')+'</div>'+panel('其他已登记设备',d.devices.map(x=>listrow('pc',x.alias,x.os+' · 记录时间 '+date(x.time))).join('')||blank('尚无其他设备登记。未登记的电脑也可以正常同步。'))+panel('记忆策略',kv('累计钩子请求',N(d.turns))+kv('累计注入正文',N(d.used)+' 字节')+kv('抑制重复内容',N(d.skipped)+' 条')+'<div class="row wrap gap">'+['light','balanced','deep'].map((x,i)=>btn(['轻量 · 1,000','均衡 · 3,000','深度 · 8,000'][i]+' 字节','mode:'+x,d.mode===x?'primary':'')).join('')+'</div><p class="gap">限制 WorkKit 每轮注入的正文。修改后从下一轮开始生效。</p>')+'</div>'}
 function healthPanel(h){
  if(!h)return panel('本机巡检',blank('后台任务运行后显示最近一次巡检结果'))
@@ -283,7 +298,7 @@ async function submitRun(action){
 }
 function render(){
 nav()
-const bodies={home,tasks:taskView,flows:flowPage,memory:()=>title('查看和维护 WorkKit 的本机记录与跨设备交接',btn('新建共享记录','newshare')+btn('新增记忆','newmem','primary','plus'))+panel('记忆记录','<div class="gap">'+(filter==='跨设备'?'':'<input class="search" id="scope" placeholder="范围编号前缀或全局" maxlength="64" value="'+E(memScope)+'">')+filterBar(['全部','偏好','任务','跨设备'])+'</div>',btn('整理偏好','reviews:candidates','thin')),
+const bodies={home,tasks:taskView,flows:flowPage,memory:()=>title(data.localOnly?'本机偏好和任务历史':'查看和维护 WorkKit 的本机记录与跨设备交接',(data.localOnly?'':btn('新建共享记录','newshare'))+btn('新增记忆','newmem','primary','plus'))+panel('记忆记录','<div class="gap">'+(filter==='跨设备'?'':'<input class="search" id="scope" placeholder="范围编号前缀或全局" maxlength="64" value="'+E(memScope)+'">')+filterBar(data.localOnly?['全部','偏好','任务']:['全部','偏好','任务','跨设备'])+'</div>',btn('整理偏好','reviews:candidates','thin')),
 skills:()=>title('发现 本机技能及插件缓存。缓存不代表已启用，系统与插件文件只读。')+panel('已发现的技能','<div class="gap">'+filterBar(['全部','Codex','Agents','系统','插件缓存'])+'</div>'),
 assets:()=>title('已登记的 Markdown 能力随私库同步，不执行附带脚本。',btn('从 Skills 导入','go:skills')+btn('添加能力','newasset','primary','plus'))+panel('共享能力','<div class="gap">'+filterBar(['全部','Skill','个人规则','工作流程'])+'</div>'),tokens,devices,sync:syncPage,updates}
 $('content').innerHTML=(data.job.op&&!data.job.done?note('后台操作进行中，请稍候…'):'')+bodies[page()]();results()
@@ -325,8 +340,8 @@ return dialog('跨设备记录',note('确认后加入私库同步队列。请勿
 const d={key:$('key').value,ids:v.map(x=>x.id),kind:$('kind').value,body:$('body').value}
 return b=='del'?confirmAction('取消共享？','其他设备下次同步后不再召回，历史密文保留。',()=>run('handoff',{...d,kind:'取消共享',body:''})):run('handoff',d)})}
 if(k=='skill'){
-const s=data.skills[n],x=await api('detail',{local:true,key:s.key}),allowed=/^(Codex|Agents)\//.test(s.key)
-return dialog(s.key,'<pre>'+E(x.body)+'</pre>'+(allowed?note('仅分享上述 Markdown，不含脚本和其他文件。请先检查公司资料、凭据和本机路径。')+field('共享名 · 小写字母、中文、数字、横线或下划线','key',s.key.split('/')[1].toLowerCase())+'<label><input type="checkbox" id="follow"> 持续跟踪源文件（未来改动也会共享）</label>':''),(s.key.startsWith('Codex/')?btn('编辑本机文件','local'):'')+(allowed?save('确认加入共享能力库'):btn('关闭','close')),b=>{
+const s=data.skills[n],x=await api('detail',{local:true,key:s.key}),allowed=!data.localOnly&&/^(Codex|Agents)\//.test(s.key)
+return dialog(s.key,'<pre>'+E(x.body)+'</pre>'+(allowed?note('仅分享上述 Markdown，不含脚本和其他文件。请先检查公司资料、凭据和本机路径。')+field('共享名 · 小写字母、中文、数字、横线或下划线','key',s.key.split('/')[1].toLowerCase())+'<label><input type="checkbox" id="follow"> 持续跟踪源文件（未来改动也会共享）</label>':''),(!data.localOnly&&s.key.startsWith('Codex/')?btn('编辑本机文件','local'):'')+(allowed?save('确认加入共享能力库'):btn('关闭','close')),b=>{
 if(b=='local')return dialog('编辑 '+s.key,note('直接更新本机 SKILL.md，修改前自动备份。已跟踪的文件还会同步到私库。')+field('正文','body',x.body,'area'),save('保存到本机'),()=>run('edit_skill',{key:s.key,rev:x.rev,body:$('body').value}))
 return run('import',{source:s.key,rev:x.rev,key:'skill/'+$('key').value,follow:$('follow').checked})})}
 if(k=='asset'||k=='newasset'){

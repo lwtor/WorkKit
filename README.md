@@ -333,7 +333,7 @@ python3 -I -B kit.py rollback-copy ./skills/review ./project --host codex --revi
 
 ### 2.6.0 纯本机安装
 
-全新设备可运行 `python3 install.py local --prepare-only` 只放置本机工具，或运行 `python3 install.py local` 同时接入 Codex Hook。请在 /hooks 核对信任。无需 GitHub CLI、pip 或远端仓库，不启用定时任务、网页后台、同步或自动更新。命令位于 ~/.workkit/runtime/kit.py。检测到完整安装或已配对数据库时停止。以后需要同步，可按 BOOTSTRAP.md 使用相同解释器升级为完整安装。
+全新设备可运行 `python3 install.py local --prepare-only` 只放置本机工具，或运行 `python3 install.py local` 同时接入 Codex Hook。请在 /hooks 核对信任。无需 GitHub CLI、pip 或远端仓库，不启用定时任务、同步或自动更新，工作台手动启动。命令位于 ~/.workkit/runtime/kit.py。检测到完整安装或已配对数据库时停止。以后需要同步，可按 BOOTSTRAP.md 使用相同解释器升级为完整安装。
 
 本轮决定：在实际写入前增加本机安装预检，明确列出潜在钩子冲突。
 
@@ -467,3 +467,11 @@ TOKEN 来自核对过的模板预览。只扫描指定目录直接包含的非�
 在「记忆中心 → 整理偏好」查看同一作用域内空白不同的记录。确认后保留最新一条参与召回，原始记录仍在。切换「已折叠」可恢复。每页 8 组，超过 12 条或单条超过 4000 字的组请用 CLI 完整核对。查询仅在打开整理窗口时执行。
 
 本轮决定：为没有私库的用户提供纯本机后台，隔离同步和升级依赖。
+
+### 2.19.0 纯本机工作台
+
+运行 local 安装或更新后，macOS 执行 `python3 -I -B ~/.workkit/runtime/dashboard.py --open`，Windows PowerShell 执行 `python -I -B "$HOME\.workkit\runtime\dashboard.py" --open`。仅绑定回环地址，适合可信单用户电脑。纯本机安装可管理记忆、任务和流程，查看技能和 Token 统计、设置记忆预算。不加载同步模块、外部编码器或远端升级功能。旧版纯本机安装需重新执行 local。
+
+完整安装可给 dashboard.py 追加 --local，仅限制本次页面服务。已有后台 worker、钩子和同步设置不会因此停用。如需停用调度请单独处理。工作台启动时发现不同模式占用端口会拒绝复用。
+
+本轮决定：检查从纯本机升级为完整安装时可能出现的半安装状态，并保护原有可用副本。

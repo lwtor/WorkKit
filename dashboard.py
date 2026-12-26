@@ -6,14 +6,19 @@ from contextlib import closing
 ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT))
 sys.path.insert(0,str(ROOT/".webdeps"))
-import sync as z
+LOCAL_ONLY=not (ROOT/"sync.py").is_file() or (__name__=="__main__" and "--local" in sys.argv)
+import workkit as wk
+if not LOCAL_ONLY:
+    import sync as z
+    from sync import capabilities as cap,upgrade as up
 import workspace_data
 import flows
-from sync import wk,capabilities as cap,upgrade as up
 from meter import Meter
 
 CODEX=Path(os.getenv("CODEX_HOME",Path.home()/".codex"))
 METER=Meter(CODEX)
+if LOCAL_ONLY:
+    METER.started=True  # Do not initialize an optional encoder that may fetch a vocabulary.
 TOKEN=secrets.token_urlsafe(32)
 LOCK=threading.Lock()
 JOB={}
@@ -220,25 +225,28 @@ def search_memories(db, options, limit=25):
 
 def state(db):
     cfg=dict(db.execute("select key,value from sync_config"))
-    assets=[a for k, in db.execute("select name from library order by name") if (a:=asset(db,k))]
+    assets=[] if LOCAL_ONLY else [a for k, in db.execute("select name from library order by name") if (a:=asset(db,k))]
     for item in assets:
         item["intro"]=item.pop("body")[:130]
         item.pop("remote")
     recent=search_memories(db,{},3)
     shares=[]
-    for name, in db.execute("select distinct name from sync_events order by name"):
+    for name, in ([] if LOCAL_ONLY else db.execute("select distinct name from sync_events order by name")):
         vs=wk.heads(db,name)
         if len(vs)==1 and vs[0]["kind"]=="取消共享":continue
         shares.append(dict(name=name,versions=vs))
     path=ROOT/"updater.json"
-    meta=json.loads(path.read_bytes()) if path.exists() else {}
+    meta=json.loads(path.read_bytes()) if not LOCAL_ONLY and path.exists() else {}
     count,used=db.execute("select count(*),coalesce(sum(used),0) from turns").fetchone()
     starters=[dict(key=k,name=v["name"],count=len(v["steps"])) for k,v in builtin_flows().items()]
-    return dict(starters=starters,recentTasks=task_page(db,{})["rows"][:3],health=z.latest_health(db),runs=flows.overview(db),assets=assets,memories=recent["rows"],memoryTotal=recent["total"],shares=shares,stats=METER.refresh(),job=JOB,hooks=hooks(),
+    active=db.execute("select count(*) from task_index where archived=0").fetchone()[0]
+    if LOCAL_ONLY:
+        cfg={"mode":cfg.get("mode","balanced")}
+    return dict(localOnly=LOCAL_ONLY,activeCount=active,starters=starters,recentTasks=task_page(db,{})["rows"][:3],health=None if LOCAL_ONLY else z.latest_health(db),runs=flows.overview(db),assets=assets,memories=recent["rows"],memoryTotal=recent["total"],shares=shares,stats=METER.refresh(),job=JOB,hooks=hooks(),
        skills=[dict(key=k,intro=head(p)) for k,p in skills().items()],
-       ver=up.VERSION,installed=bool(meta),updates=bool(meta and not meta.get("paused")),checked=meta.get("checked"),
+       ver=wk.VERSION,installed=bool(meta),updates=bool(meta and not meta.get("paused")),checked=meta.get("checked"),
        rollback=bool(meta.get("backup")),repo=cfg.get("vault"),last=cfg.get("success"),error=cfg.get("error"),updateError=cfg.get("update_error"),
-       pending=db.execute("select count(*) from sync_events where sent=0").fetchone()[0],paused=cfg.get("sync_pause")=="1",
+       pending=0 if LOCAL_ONLY else db.execute("select count(*) from sync_events where sent=0").fetchone()[0],paused=cfg.get("sync_pause")=="1",
        turns=count,used=used,skipped=db.execute("select coalesce(sum(amount),0) from reductions").fetchone()[0],
        alias=cfg.get("device_alias",platform.system()),system=platform.system(),register=cfg.get("device_share")=="1",
        devices=json.loads(cfg.get("peer_list","[]")),mode=cfg.get("mode","balanced"))
@@ -257,9 +265,23 @@ def job_worker(op):
 def check(condition,msg="内容已变化，请刷新后重试"):
     if not condition: raise ValueError(msg)
 
+LOCAL_ACTIONS={"task-detail","tasks","search","state","meter","recount","review-page",
+               "review-change","flow-detail","flow-preview","flow-start","flow-action",
+               "memory","forget"}
+
+
 def action(db,d):
     op=d["op"]
     key=d.get("key","")
+    if LOCAL_ONLY:
+        if op=="setting" and key=="mode":
+            mode=d.get("body")
+            check(isinstance(mode,str) and mode in wk.LIMITS,"未知预算")
+            with db:
+                db.execute("insert or replace into sync_config values('mode',?)",(mode,))
+            return {"ok":True}
+        check(op in LOCAL_ACTIONS or (op=="detail" and d.get("local") is True),
+              "本机模式未启用此操作")
     body=d.get("body","").strip()
     if op=="flow-detail":return flow_detail(db,key)
     if op=="review-page":
@@ -369,6 +391,7 @@ class Handler(BaseHTTPRequestHandler):
     def respond(self,status,data,mime="application/json"):
         data=data if isinstance(data,bytes) else json.dumps(data,ensure_ascii=False).encode()
         self.send_response(status)
+        self.send_header("X-WorkKit-Mode","local" if LOCAL_ONLY else "full")
         for k,v in {"Content-Type":mime+"; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-"+TOKEN+"'; connect-src 'self'; img-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"}.items():self.send_header(k,v)
         self.send_header("Content-Length",str(len(data)))
         self.end_headers()
@@ -392,7 +415,10 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(500,{"error":"操作未完成，请检查本机配置或刷新重试"})
 
 def server(port):
-    with closing(wk.open_db()) as db:cap.setup(db)
+    with closing(wk.open_db()) as db:
+        if not LOCAL_ONLY:
+            cap.setup(db)
+        flows.setup(db)
     http=ThreadingHTTPServer(("127.0.0.1",port),Handler)
     http.authority="127.0.0.1:"+str(http.server_port)
     return http
@@ -405,6 +431,8 @@ if __name__=="__main__":
         import urllib.request
         url="http://127.0.0.1:"+str(port)+"/"
         with urllib.request.urlopen(url,timeout=2) as r:
+            if r.headers.get("X-WorkKit-Mode")!=("local" if LOCAL_ONLY else "full"):
+                raise SystemExit("A different WorkKit mode or version is already running")
             if b"<title>WorkKit" not in r.read(1024): raise
         webbrowser.open(url)
         sys.exit(0)

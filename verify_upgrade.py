@@ -162,3 +162,32 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "核对测试结果" in text and "completed" in text and "同步队列 0" in text
     assert not home.exists()
 print("PASS isolated offline demo")
+
+with tempfile.TemporaryDirectory() as tmp:
+    root=Path(tmp)
+    for name in install.LOCAL_FILES:
+        shutil.copy2(name,root/name)
+    check_local="""
+import sys
+sys.path.insert(0,sys.argv[1])
+import dashboard as web
+assert web.LOCAL_ONLY and "sync" not in sys.modules and "cryptography" not in sys.modules
+web.roots=lambda:{}
+web.METER.refresh=lambda:{"ready":True}
+db=web.wk.open_db()
+db.execute("insert into sync_config values('vault','hidden')")
+db.commit()
+assert web.action(db,dict(op='state'))['repo'] is None
+for op in ('sync','update','rollback','handoff','import','edit_skill','setting'):
+    try:
+        web.action(db,dict(op=op,key='device_share',body='1'))
+    except ValueError:
+        continue
+    raise AssertionError(op)
+web.action(db,dict(op='setting',key='mode',body='light'))
+assert web.action(db,dict(op='state'))['mode']=='light'
+db.close()
+"""
+    subprocess.run([sys.executable,"-I","-S","-B","-c",check_local,str(root)],
+                   env=dict(os.environ,WORKKIT_HOME=str(root/"state"),CODEX_HOME=str(root/"codex")),check=True)
+print("PASS standalone dashboard without remote operations")

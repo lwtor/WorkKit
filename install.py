@@ -48,7 +48,7 @@ def copy(src,dest):
         f.write(src.read_bytes())
     os.replace(f.name,dest)
 
-LOCAL_FILES=("kit.py","skill_files.py","workspace_data.py","snapshots.py","workkit.py","flows.py","setup_hooks.py")
+LOCAL_FILES=("dashboard.py","dashboard.html","meter.py","starter_flows.json","kit.py","skill_files.py","workspace_data.py","snapshots.py","workkit.py","flows.py","setup_hooks.py")
 
 
 def local_guard(status=None):
@@ -129,7 +129,7 @@ def install_local(prepare):
     if not prepare:
         hooks.parent.mkdir(parents=True,exist_ok=True)
         subprocess.run([sys.executable,"-I","-B",str(RUN/"setup_hooks.py"),"install"],check=True)
-    print("Local CLI ready." if prepare else "Local hooks ready. Review in Codex /hooks.")
+    print("Local tools ready." if prepare else "Local hooks ready. Review in Codex /hooks.")
 
 
 def run():

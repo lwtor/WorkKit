@@ -122,6 +122,35 @@ def check(port,smoke=False):
         print("desktop + mobile",port,"errors",errors,flush=True)
         browser.close()
         assert not errors
+def check_local(dash):
+    dash.LOCAL_ONLY=True
+    dash.roots=lambda:{}
+    dash.METER.started=True
+    server=dash.server(0)
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    try:
+        with sync_playwright() as p:
+            browser=p.chromium.launch(channel=os.getenv("WORKKIT_BROWSER","msedge"),headless=True)
+            page=browser.new_page(viewport={"width":390,"height":844})
+            page.set_default_timeout(6000)
+            errors=[]
+            page.on("pageerror",lambda err:errors.append(str(err)))
+            page.goto("http://"+server.authority+"/#sync")
+            page.get_by_text("仅本机工作台",exact=False).wait_for()
+            assert not page.locator('[data-a="go:sync"],[data-a="sync"],[data-a="newasset"]').count()
+            for route in ("memory","tasks","flows","skills","devices","tokens"):
+                page.evaluate("r=>location.hash=r",route)
+                page.wait_for_timeout(200)
+                assert page.evaluate("document.body.scrollWidth<=innerWidth"),route
+                assert not page.locator('[data-a="newshare"],[data-a="register"]').count()
+            assert not errors,errors
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+    print("PASS local dashboard mobile")
+
+
 if __name__=="__main__":
     if sys.argv[1]=='live':check(18321)
     else:
@@ -145,3 +174,4 @@ if __name__=="__main__":
             threading.Thread(target=server.serve_forever,daemon=True).start()
             try:check(server.server_port,True)
             finally:server.shutdown();server.server_close()
+            check_local(dash)
