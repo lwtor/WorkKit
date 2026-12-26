@@ -102,17 +102,23 @@ let data,
   jobTimer,
   dialogFn;
 const pages = {
-  home: ["概览", "home"],
+  home: ["工作台", "home"],
   memory: ["记忆中心", "brain"],
   tasks: ["项目任务", "flow"],
   flows: ["流程记录", "chart"],
   assets: ["能力库", "cube"],
-  skills: ["本机 Skills", "skill"],
+  skills: ["本机技能", "skill"],
   devices: ["设备管理", "pc"],
   sync: ["数据同步", "sync"],
   updates: ["版本更新", "up"],
   tokens: ["Token 用量", "chart"],
 };
+const sections = [
+  ["", ["home"]],
+  ["工作空间", ["tasks", "flows", "memory"]],
+  ["能力管理", ["skills", "assets"]],
+  ["系统管理", ["tokens", "devices", "sync", "updates"]],
+];
 const available = (key) =>
   Object.hasOwn(pages, key) &&
   (!data?.localOnly || !["sync", "updates", "assets"].includes(key));

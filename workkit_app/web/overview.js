@@ -5,25 +5,21 @@ function nav() {
     assets: data.assets.length,
     skills: data.skills.length,
   };
-  $("nav").innerHTML = Object.entries(pages)
-    .filter(([k]) => available(k))
-    .map(
-      ([key, [label, icon]]) =>
-        (key == "memory"
-          ? '<div class="label">工作空间</div>'
-          : key == "devices"
-            ? '<div class="label">系统管理</div>'
-            : "") +
-        '<button data-a="go:' +
-        key +
-        '" class="' +
-        (key == page() ? "on" : "") +
-        '">' +
-        ic(icon) +
-        label +
-        (key in counts ? "<em>" + counts[key] + "</em>" : "") +
-        "</button>",
-    )
+  counts.tasks = data.activeCount;
+  $("nav").innerHTML = sections
+    .map(([group, keys]) => {
+      const links = keys
+        .filter(available)
+        .map((key) => {
+          const [label, icon] = pages[key];
+          const active = key === page() ? 'class="on" aria-current="page"' : "";
+          return `<button data-a="go:${key}" ${active}>${ic(icon)}${label}${key in counts ? "<em>" + counts[key] + "</em>" : ""}</button>`;
+        })
+        .join("");
+      return links && group
+        ? '<div class="label">' + group + "</div>" + links
+        : links;
+    })
     .join("");
   $("foot").innerHTML =
     '<button data-a="go:devices">' +
