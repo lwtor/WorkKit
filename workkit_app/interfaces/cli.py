@@ -226,7 +226,10 @@ def main():
     commands.add_parser("backup-plan").add_argument("folder", type=Path, nargs="?")
     restore = commands.add_parser("rehearse")
     restore.add_argument("source", type=Path)
-    restore.add_argument("target", type=Path)
+    restore.add_argument("target", type=Path, nargs="?")
+    restore.add_argument(
+        "--check-only", action="store_true", help="只用临时目录检验当前版本能否读取备份"
+    )
     for command in ("backup", "verify-backup"):
         commands.add_parser(command).add_argument("folder", type=Path)
     project_commands(commands)
@@ -248,6 +251,8 @@ def main():
             print(json.dumps(plan, indent=2))
             return int(bool(plan["blockers"]))
         if args.command == "rehearse":
+            if args.check_only != (args.target is None):
+                parser.error("请指定一个全新演练目录，或单独使用 --check-only")
             print(json.dumps(rehearse(args.source, args.target, workkit.HOME), indent=2))
             return 0
         if args.command in ("backup", "verify-backup"):

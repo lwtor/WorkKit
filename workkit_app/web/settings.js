@@ -320,7 +320,7 @@ async function backupPlan() {
         : note(
             "停止其他写入后，在终端指定工作区外的全新私有目录。将占位路径替换为实际路径。",
           ) +
-          "<pre>python3 kit.py backup-plan 新目录\npython3 kit.py backup 新目录\npython3 kit.py verify-backup 新目录\npython3 kit.py rehearse 新目录 隔离演练目录</pre>"),
+          "<pre>python3 kit.py backup-plan 新目录\npython3 kit.py backup 新目录\npython3 kit.py verify-backup 新目录\npython3 kit.py rehearse 新目录 --check-only</pre>"),
     btn("关闭", "close"),
   );
 }

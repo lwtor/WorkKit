@@ -7,20 +7,21 @@ import sqlite3
 import tempfile
 from contextlib import closing
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict
 
 from workkit_app.infrastructure.catalog import inspect_catalog
 from workkit_app.infrastructure.files import linked
+from workkit_app.infrastructure.migrations import migrate, version
 
 DATABASES = ("state.sqlite", "deployments.sqlite", "packages.sqlite")
 
 
-def checksum(path):
+def checksum(path: Path) -> str:
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def snapshot(source, dest):
+def snapshot(source: Path, dest: Path) -> dict[str, Any]:
     if linked(source) or not source.is_file():
         raise ValueError("Expected a local database")
     with tempfile.TemporaryDirectory(dir=dest.parent) as scratch:
@@ -37,9 +38,15 @@ def snapshot(source, dest):
     return dict(bytes=dest.stat().st_size, sha256=checksum(dest))
 
 
+class SourceSize(TypedDict):
+    name: str
+    bytes: int
+    wal: int
+
+
 def backup_plan(home: Path, folder: Path | None = None) -> dict[str, Any]:
     """Inspect filenames and sizes only. Never initialize a missing workspace."""
-    files = []
+    files: list[SourceSize] = []
     blockers = []
     if linked(home):
         blockers.append("linked-workspace")
@@ -51,7 +58,7 @@ def backup_plan(home: Path, folder: Path | None = None) -> dict[str, Any]:
                 blockers.append("linked:" + name)
             elif source.is_file():
                 files.append(
-                    dict(
+                    SourceSize(
                         name=name,
                         bytes=source.stat().st_size,
                         wal=journal.stat().st_size if journal.is_file() else 0,
@@ -85,7 +92,7 @@ def backup(home: Path, folder: Path) -> dict[str, Any]:
     return manifest
 
 
-def verify_backup(folder):
+def verify_backup(folder: Path) -> dict[str, Any]:
     path = folder / "manifest.json"
     if linked(folder) or linked(path) or not path.is_file() or path.stat().st_size > 4096:
         raise ValueError("Missing or invalid backup manifest")
@@ -112,13 +119,36 @@ def verify_backup(folder):
     return doc
 
 
-def rehearse(source, target, home):
+def check_migration(source: sqlite3.Connection) -> dict[str, int]:
+    """Open a disposable copy with the current schema without changing the restored bytes."""
+    with closing(sqlite3.connect("")) as trial:
+        trial.execute("pragma trusted_schema=off")
+        source.backup(trial)
+        previous = version(trial)
+        try:
+            migrate(trial)
+        except RuntimeError as exc:
+            raise ValueError("Unsupported backup schema") from exc
+        trial.execute("select ref,since,hits,last_used from preference_usage limit 0")
+        trial.execute("select ref,body,saved from preference_history limit 0")
+        trial.execute("select key,category,tags,favorite,revision from skill_profiles limit 0")
+        trial.execute("select scope,task from task_index limit 0")
+        if trial.execute("pragma integrity_check(1)").fetchone() != ("ok",):
+            raise ValueError("Integrity check after migration failed")
+        return dict(original=previous, current=version(trial))
+
+
+def rehearse(source: Path, target: Path | None, home: Path) -> dict[str, Any]:
     manifest = verify_backup(source)
-    for protected in (source, home):
-        if target.resolve().is_relative_to(protected.resolve()):
-            raise ValueError("Use a separate new rehearsal directory")
+    if target is not None:
+        for protected in (source, home):
+            if target.resolve().is_relative_to(protected.resolve()):
+                raise ValueError("Use a separate new rehearsal directory")
+        if target.exists() or linked(target):
+            raise FileExistsError("Choose a new rehearsal directory")
+    schema = {}
     summary = {}
-    with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+    with tempfile.TemporaryDirectory(dir=target.parent if target else None) as tmp:
         stage = Path(tmp)
         for name, meta in manifest["files"].items():
             path = stage / name
@@ -132,6 +162,7 @@ def rehearse(source, target, home):
                 if db.execute("pragma integrity_check(1)").fetchone() != ("ok",):
                     raise ValueError("Integrity check failed")
                 if name == "state.sqlite":
+                    schema = check_migration(db)
                     summary["events"] = db.execute("select count(*) from events").fetchone()[0]
                     summary["tasks"] = db.execute("select count(*) from tasks").fetchone()[0]
                     summary["task_notes"] = db.execute("""select count(*) from events e
@@ -140,10 +171,13 @@ def rehearse(source, target, home):
                     summary.update(inspect_catalog(db))
                 else:
                     summary["managed"] = db.execute("select count(*) from deployed").fetchone()[0]
+        result = dict(verified=True, counts=summary, schema=schema, check_only=target is None)
+        if target is None:
+            return result
         target.mkdir(mode=0o700)
         for name in manifest["files"]:
             with (stage / name).open("rb") as reader, (target / name).open("xb") as writer:
                 shutil.copyfileobj(reader, writer)
             if checksum(target / name) != manifest["files"][name]["sha256"]:
                 raise ValueError("Restored copy differs")
-    return dict(verified=True, counts=summary)
+    return result

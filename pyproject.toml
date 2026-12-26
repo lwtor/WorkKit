@@ -42,4 +42,5 @@ files = [
     "workkit_app/infrastructure/database.py",
     "workkit_app/infrastructure/files.py",
     "workkit_app/infrastructure/migrations.py",
+    "workkit_app/infrastructure/snapshots.py",
 ]

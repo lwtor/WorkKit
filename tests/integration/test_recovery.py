@@ -71,3 +71,31 @@ def test_backup_plan_is_read_only(workspace, tmp_path_factory):
         assert not dest.exists()
         assert "inside-workspace" in backup_plan(workspace, workspace / "copy")["blockers"]
         assert "destination-exists" in backup_plan(workspace, dest.parent)["blockers"]
+
+
+def test_rehearsal_migrates_only_disposable_copy(workspace, tmp_path_factory):
+    from workkit_app.infrastructure.migrations import MIGRATIONS, migrate
+
+    parent = tmp_path_factory.mktemp("old")
+    with closing(sqlite3.connect(workspace / "state.sqlite")) as db:
+        migrate(db, MIGRATIONS[:1])
+        with db:
+            db.execute("insert into events values(1,'here','policy','pref','private note')")
+    doc = backup(workspace, parent / "copy")
+    result = rehearse(parent / "copy", None, workspace)
+    assert result["check_only"] and result["schema"] == dict(original=1, current=len(MIGRATIONS))
+    assert "private note" not in str(result)
+    assert doc == verify_backup(parent / "copy")
+    rehearse(parent / "copy", parent / "restore", workspace)
+    for root in [workspace, parent / "restore"]:
+        with closing(sqlite3.connect(root / "state.sqlite")) as db:
+            assert db.execute("pragma user_version").fetchone() == (1,)
+
+
+def test_newer_schema_rejected(db, workspace, tmp_path_factory):
+    db.execute("pragma user_version=999")
+    parent = tmp_path_factory.mktemp("future")
+    backup(workspace, parent / "copy")
+    with pytest.raises(ValueError, match="Unsupported"):
+        rehearse(parent / "copy", parent / "restore", workspace)
+    assert not (parent / "restore").exists()
