@@ -90,3 +90,17 @@ with tempfile.TemporaryDirectory() as temp:
     assert web.search_memories(db,dict(query="ENGLISH",scope="全局"))["total"]==1
     assert not web.search_memories(db,dict(query="%' OR 1=1"))["rows"]
     db.close()
+with tempfile.TemporaryDirectory() as temp:
+    wk.HOME=Path(temp)
+    db=wk.open_db()
+    scope=wk.directory_id(temp)
+    db.execute("insert into projects values('demo',?)",(scope,))
+    for i in range(16):
+        wk.handle(db,dict(cwd=temp,session_id="a",hook_event_name="UserPromptSubmit",
+                         prompt=f"新建任务：任务{i}\n下一步：操作{i}"))
+    result=web.task_page(db,dict(query="demo"))
+    assert result["more"] and result["rows"][0]["next"]=="操作15"
+    assert len(web.task_page(db,dict(page=2))["rows"])==1
+    assert not web.task_page(db,dict(mode="归档"))["rows"]
+    db.close()
+print("PASS dashboard tasks")

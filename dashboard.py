@@ -59,6 +59,27 @@ def asset(db,key):
                 follow=bool(db.execute("select 1 from sources where name=?",(key,)).fetchone()),
                 remote=json.loads(conflict)["body"] if conflict else None)
 
+def task_page(db,d):
+    term=d.get("query","")
+    page=d.get("page",1)
+    mode=d.get("mode","活跃")
+    check(isinstance(term,str) and len(term)<=120,"搜索最多 120 字")
+    check(type(page) is int and 1<=page<=100000 and mode in ("活跃","归档","全部"),"无效的筛选条件")
+    sql="""select t.task,coalesce(t.title,'未命名'),t.archived,t.updated,
+           coalesce(p.alias,substr(t.scope,1,8)),
+           (select substr(body,1,300) from events where scope=t.scope and sid=t.task
+            and kind='下一步' order by id desc limit 1)
+           from task_index t left join projects p on p.scope=t.scope
+           where (?='全部' or t.archived=?) and
+           (instr(lower(coalesce(t.title,'未命名')),lower(?))
+            or instr(coalesce(p.alias,''),lower(?)) or instr(substr(t.scope,1,8),lower(?))
+            or instr(substr(t.task,1,12),lower(?)))
+           order by t.updated desc,t.scope,t.task limit 16 offset ?"""
+    rows=[dict(id=k[:12],title=t,archived=bool(a),updated=u//1000000,project=p,next=n)
+          for k,t,a,u,p,n in db.execute(sql,(mode,mode=="归档",term,term,term,term,(page-1)*15))]
+    return dict(rows=rows[:15],page=page,more=len(rows)>15)
+
+
 def search_memories(db, options, limit=25):
     query = options.get("query", "")
     scope = options.get("scope", "")
@@ -128,6 +149,7 @@ def action(db,d):
     op=d["op"]
     key=d.get("key","")
     body=d.get("body","").strip()
+    if op=="tasks":return task_page(db,d)
     if op=="search":return search_memories(db,d)
     if op=="state":return state(db)
     if op=="detail":

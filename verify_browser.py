@@ -20,12 +20,16 @@ def check(port,smoke=False):
         if not smoke:
             page.wait_for_timeout(1500)
             page.screenshot(path='.pw/home.png')
-        for route in ("flows",'memory','assets','skills','devices','sync','updates','tokens','home'):
+        for route in ("tasks","flows",'memory','assets','skills','devices','sync','updates','tokens','home'):
             click("go:"+route)
             page.wait_for_function("r=>location.hash=='#'+r",arg=route)
             page.wait_for_timeout(130)
             assert page.evaluate("document.body.scrollWidth<=innerWidth"),route
         if smoke:
+            click("go:tasks")
+            page.get_by_text("演示任务",exact=False).first.wait_for()
+            click("filter:归档")
+            page.get_by_text("没有匹配的任务").first.wait_for()
             click("go:flows")
             page.get_by_text("<b>待处理</b>",exact=False).first.wait_for()
             click("go:home")
@@ -77,7 +81,7 @@ def check(port,smoke=False):
             ok()
             click('go:home')
         page.set_viewport_size({"width":390,"height":844})
-        for route in ("flows",'home','memory','skills','sync','devices','assets','updates','tokens'):
+        for route in ("tasks","flows",'home','memory','skills','sync','devices','assets','updates','tokens'):
             page.evaluate("x=>location.hash=x",route)
             page.wait_for_timeout(125)
             assert page.evaluate("document.body.scrollWidth<=innerWidth"),(route,page.evaluate('document.body.scrollWidth'))
@@ -94,6 +98,7 @@ if __name__=="__main__":
             dash.METER=dash.Meter(dash.CODEX)
             db=dash.wk.open_db()
             for i in range(26):dash.wk.save(db,"fixture","sample","待办","分页样本"+str(i))
+            dash.wk.handle(db,dict(cwd=td,session_id="test",hook_event_name="UserPromptSubmit",prompt="新建任务：演示任务"))
             dash.flows.setup(db)
             dash.flows.start(db,dict(name="测试流程",steps=["<b>待处理</b>"]))
             dash.z.setcfg(db,"vault","fixture")
