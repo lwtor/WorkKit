@@ -72,7 +72,7 @@ with tempfile.TemporaryDirectory() as tmp:
     with patch.object(install,"ROOT",root),patch.object(install,"RUN",root/"runtime"),patch.dict(os.environ,{"CODEX_HOME":str(codex)}):
         os.environ.pop("WORKKIT_HOME",None)
         report=install.local_plan()
-        assert not report["blockers"] and len(report["files"])==4
+        assert not report["blockers"] and len(report["files"])==len(install.LOCAL_FILES)
         assert not root.exists() and not codex.exists()
         codex.mkdir()
         other=dict(hooks=dict(Stop=[dict(hooks=[dict(command="custom workkit.py")])]))

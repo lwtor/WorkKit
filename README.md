@@ -377,3 +377,9 @@ python3 -I -B kit.py rollback-copy ./skills/review ./project --host codex --revi
 [维护手册](MAINTENANCE.md) 增加纯本机模式维护与恢复演练说明。测试覆盖 Windows 空格路径、重复升级、定制 Hook 和摘要匹配但数据库不可读的情况。
 
 本轮决定：在扩展更多能力前拆分命令模块，并增加单一入口的兼容测试。
+
+### 2.10.0 模块拆分
+
+kit.py 保留 CLI 和原有函数导入。skill_files.py 管理技能，workspace_data.py 负责项目与查询，snapshots.py 负责备份和演练。跨小版本请更新完整运行副本，不要单独复制 kit.py。Hook 仍可独立运行。
+
+本轮决定：下一版统一命令行帮助与版本查询，使纯本机模式无需导入第三方包也能确认版本。

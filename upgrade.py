@@ -4,10 +4,10 @@ from pathlib import Path
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 
-VERSION="2.9.0"
+VERSION="2.10.0"
 ORIGIN="lwtor/WorkKit"
 PUBLIC="AGGbGwXAu/j4mWataJ5BIC3Mp306Gbwd2VEJB9rqJvw="
-FILES=("dashboard.py","dashboard.html","meter.py","kit.py","flows.py","workkit.py","capabilities.py","upgrade.py","sync.py","setup_hooks.py","requirements.txt")
+FILES=("dashboard.py","dashboard.html","meter.py","kit.py","skill_files.py","workspace_data.py","snapshots.py","flows.py","workkit.py","capabilities.py","upgrade.py","sync.py","setup_hooks.py","requirements.txt")
 ROOT=Path(__file__).resolve().parent
 
 def canonical(obj):

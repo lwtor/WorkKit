@@ -4,7 +4,7 @@ import sqlite3
 from contextlib import closing
 import os,sys,subprocess,shutil,json,plistlib,datetime,argparse,tempfile
 
-RUNTIME_FILES=("dashboard.py","dashboard.html","meter.py","kit.py","flows.py","upgrade.py","capabilities.py","workkit.py","sync.py","setup_hooks.py","requirements.txt")
+RUNTIME_FILES=("dashboard.py","dashboard.html","meter.py","kit.py","skill_files.py","workspace_data.py","snapshots.py","flows.py","upgrade.py","capabilities.py","workkit.py","sync.py","setup_hooks.py","requirements.txt")
 BASE=Path(__file__).resolve().parent
 ROOT=Path.home()/".workkit"
 RUN=ROOT/"runtime"
@@ -48,7 +48,7 @@ def copy(src,dest):
         f.write(src.read_bytes())
     os.replace(f.name,dest)
 
-LOCAL_FILES=("kit.py","workkit.py","flows.py","setup_hooks.py")
+LOCAL_FILES=("kit.py","skill_files.py","workspace_data.py","snapshots.py","workkit.py","flows.py","setup_hooks.py")
 
 
 def local_guard(status=None):

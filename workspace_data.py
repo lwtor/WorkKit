@@ -1,0 +1,219 @@
+"""Project mapping, preference review and read-only host queries."""
+import sqlite3
+import html
+import os
+import sys
+from contextlib import closing
+import hashlib
+import json
+import re
+from pathlib import Path
+
+
+def duplicate_groups(db):
+    """Only whitespace variants within the same scope are candidates."""
+    db.create_function("compact", 1, lambda body: " ".join(body.split()))
+    sql = """select scope,compact(body)
+             from events where kind='pref' and id not in (select hidden from folds) and id not in (select kept from folds)
+             group by scope,compact(body) having count(*)>1 order by max(id) desc limit 50"""
+    groups = []
+    for scope, text in db.execute(sql):
+        records = [dict(id=i, body=b) for i,b in db.execute(
+            """select id,body from events where scope=? and kind='pref'
+            and compact(body)=? and id not in (select hidden from folds) and id not in (select kept from folds) order by id desc""",
+            (scope,text))]
+        if len(records)<2:
+            continue
+        token = hashlib.sha256(json.dumps([scope,records]).encode()).hexdigest()
+        groups.append(dict(scope=scope, keep=records[0]["id"], records=records, token=token))
+    return groups
+
+
+def review(db, action, token):
+    if action=="review":
+        return duplicate_groups(db)
+    if action=="folded":
+        return [dict(hidden=h, kept=k, token=t) for h,k,t in
+                db.execute("select hidden,kept,token from folds order by kept desc")]
+    with db:
+        db.execute("begin immediate")
+        if action=="undo":
+            changed = db.execute("delete from folds where token=?", (token,)).rowcount
+            if not changed:
+                raise ValueError("No matching fold")
+            return dict(restored=changed)
+        if action!="fold":
+            raise ValueError("Unknown operation")
+        for group in duplicate_groups(db):
+            if group["token"]==token:
+                keep = group["keep"]
+                db.executemany("insert into folds values(?,?,?)",
+                    [(entry["id"],keep,token) for entry in group["records"][1:]])
+                return dict(kept=keep,token=token)
+        raise ValueError("Group changed or missing, review again")
+
+
+def project_commands(commands):
+    project = commands.add_parser("project").add_subparsers(dest="operation",required=True)
+    project.add_parser("list")
+    for action in ("create","preview","link","unlink"):
+        cmd = project.add_parser(action)
+        cmd.add_argument("alias")
+        cmd.add_argument("directory",type=Path)
+        if action=="link":
+            cmd.add_argument("token")
+
+
+def project_action(db, args, wk):
+    if args.operation=="list":
+        return [dict(alias=a,scope=w,linked=n) for a,w,n in db.execute(
+            """select p.alias,p.scope,count(l.directory) from projects p
+            left join project_links l on p.scope=l.scope group by p.alias order by p.alias""")]
+    alias=args.alias
+    if not re.fullmatch(r"[a-z0-9一-龥_-]{1,40}",alias):
+        raise ValueError("Use a short lowercase project alias")
+    if not args.directory.is_dir():
+        raise ValueError("Directory missing")
+    path=wk.directory_id(args.directory)
+    with db:
+        db.execute("begin immediate")
+        row=db.execute("select scope from projects where alias=?",(alias,)).fetchone()
+        existing=db.execute("select scope from project_links where directory=?",(path,)).fetchone()
+        owner=db.execute("select alias from projects where scope=?",(path,)).fetchone()
+        if args.operation=="create":
+            if row or owner or existing:
+                raise ValueError("Alias or directory already in use")
+            db.execute("insert into projects values(?,?)",(alias,path))
+            return dict(alias=alias,scope=path)
+        if not row:
+            raise ValueError("Unknown project")
+        target=row[0]
+        if args.operation=="unlink":
+            if existing!=row:
+                raise ValueError("No matching link")
+            db.execute("delete from project_links where directory=?",(path,))
+            return dict(restored=path)
+        if owner or existing:
+            raise ValueError("Already a project root or linked directory")
+        def summary(w):
+            n,latest=db.execute("select count(*),max(id) from events where scope=?",(w,)).fetchone()
+            tasks=db.execute("select count(*) from tasks where scope=?",(w,)).fetchone()[0]
+            return dict(scope=w,records=n,latest=latest,tasks=tasks)
+        plan=dict(alias=alias,original=summary(path),effective=summary(target),
+                  network=False,mode="redirect without moving records")
+        token=wk.digest(json.dumps(plan,sort_keys=True))
+        if args.operation=="preview":
+            return dict(plan,token=token)
+        if args.operation!="link" or args.token!=token:
+            raise ValueError("Expected current preview token")
+        db.execute("insert into project_links values(?,?)",(path,target))
+        return dict(linked=path,scope=target)
+
+
+def read_context(db, scope, request):
+    """Host adapters only pass a query. Scope is pinned by the launcher."""
+    if not isinstance(request,dict) or set(request)-{"op","query","page"}:
+        raise ValueError("Invalid request fields")
+    op=request.get("op")
+    text=request.get("query","")
+    page=request.get("page",1)
+    if type(page) is not int or not 1<=page<=100000 or not isinstance(text,str) or len(text)>120:
+        raise ValueError("Invalid query or page")
+    offset=(page-1)*10
+    if op=="tasks":
+        rows=[dict(id=t[:12],name=n) for t,n in db.execute(
+            """select task,coalesce(title,'未命名') from task_index
+            where scope=? and archived=0 and instr(lower(coalesce(title,'未命名')),lower(?))
+            order by updated desc,task limit 11 offset ?""",(scope,text,offset))]
+    elif op=="preferences":
+        if not text.strip():
+            raise ValueError("Preference search needs a term")
+        rows=[dict(id=i,text=b[:600],truncated=len(b)>600) for i,b in db.execute(
+            """select id,body from events where scope=? and kind='pref'
+            and id not in (select hidden from folds) and instr(lower(body),lower(?))
+            order by id desc limit 11 offset ?""",(scope,text,offset))]
+    elif op=="checkpoint":
+        if not re.fullmatch("[0-9a-f]{12}",text):
+            raise ValueError("Expected a 12-character task id")
+        ids=db.execute("""select task from task_index where scope=? and archived=0
+            and task like ? limit 2""",(scope,text+"%")).fetchall()
+        if len(ids)!=1:
+            raise ValueError("Unknown or ambiguous task")
+        rows=[dict(id=i,kind=k,text=b[:600],truncated=len(b)>600) for i,k,b in db.execute(
+            """select id,kind,body from events where scope=? and sid=?
+            and kind in ('下一步','进度','约束','决策','待办') order by id desc limit 11 offset ?""",
+            (scope,ids[0][0],offset))]
+    else:
+        raise ValueError("Unknown operation")
+    return dict(protocol=1,page=page,more=len(rows)>10,items=rows[:10])
+
+
+def scoped_read(db, directory, scope, request, wk):
+    with db:
+        db.execute("begin")
+        if not directory.is_dir() or wk.project_scope(db,directory)!=scope:
+            raise ValueError("Project mapping changed. Restart WorkKit.")
+        return read_context(db,scope,request)
+
+
+def serve_reader(db, directory, scope, source, output, wk):
+    while True:
+        line=source.readline(4097)
+        if not line:
+            return
+        try:
+            if len(line)>4096:
+                while line and not line.endswith(b"\n"):
+                    line=source.readline(4097)
+                raise ValueError("Line too long")
+            result=scoped_read(db,directory,scope,json.loads(line.decode("utf8")),wk)
+        except (ValueError,RecursionError):
+            result=dict(protocol=1,error="invalid_request")
+        print(json.dumps(result),file=output,flush=True)
+
+
+def handoff(db,scope,key,wk,output=None,expected=None):
+    if not re.fullmatch("[a-f0-9]{12}",key):
+        raise ValueError("Expected 12-character task id")
+    with db:
+        db.execute("begin")
+        rows=db.execute("""select task from task_index where scope=? and archived=0
+                        and task like ? limit 2""",(scope,key+"%")).fetchall()
+        if len(rows)!=1:
+            raise ValueError("Unknown or ambiguous active task")
+        notes=list(wk.task_lines(db,scope,rows[0][0]))
+    if not notes:
+        raise ValueError("No notes for handoff")
+    if any(wk.PRIVATE.search(line) or wk.SECRET.search(line) for line in notes):
+        raise ValueError("Potentially private record. Review locally before handoff.")
+    body=f"# WorkKit · {key}\n\n"+ "\n\n".join(
+        "<pre>"+html.escape(line)+"</pre>" for line in notes)+"\n"
+    token=wk.digest(body)
+    if output is None:
+        return dict(preview=body,token=token,records=len(notes))
+    if token!=expected or output.suffix.lower()!=".md":
+        raise ValueError("Expected a new .md file and matching preview token")
+    with open(output,"x",encoding="utf8",newline="\n",opener=lambda name,flags:os.open(name,flags,0o600)) as stream:
+        stream.write(body)
+    return dict(exported=True,records=len(notes),token=token)
+
+
+def reader(args,wk):
+    if not args.directory.is_dir():
+        raise ValueError("Project directory missing")
+    path=wk.HOME/"state.sqlite"
+    with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True)) as db:
+        scope=wk.project_scope(db,args.directory)
+        if args.command=="handoff":
+            result=handoff(db,scope,args.id,wk,args.output,args.token)
+            print(json.dumps(result,ensure_ascii=False,indent=2))
+            return
+        if args.command=="explain":
+            report=wk.explain_preferences(db,scope,args.text,args.mode)
+            print(json.dumps(report,ensure_ascii=False,indent=2))
+            return
+        if args.command=="serve":
+            serve_reader(db,args.directory,scope,sys.stdin.buffer,sys.stdout,wk)
+        else:
+            request=dict(op=args.op,query=args.query,page=args.page)
+            print(json.dumps(scoped_read(db,args.directory,scope,request,wk),ensure_ascii=False,indent=2))

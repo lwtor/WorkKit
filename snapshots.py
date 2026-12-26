@@ -1,0 +1,106 @@
+"""Local backup and isolated recovery rehearsal."""
+import sqlite3
+import tempfile
+import shutil
+from contextlib import closing
+import hashlib
+import json
+from pathlib import Path
+from skill_files import linked
+
+
+DATABASES=("state.sqlite","deployments.sqlite")
+
+
+def checksum(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream,"sha256").hexdigest()
+
+
+def snapshot(source,dest):
+    if linked(source) or not source.is_file():
+        raise ValueError("Expected a local database")
+    with tempfile.TemporaryDirectory(dir=dest.parent) as scratch:
+        temp=Path(scratch)/"snapshot.sqlite"
+        with closing(sqlite3.connect(source.resolve().as_uri()+"?mode=ro",uri=True)) as src:
+            with closing(sqlite3.connect(temp)) as out:
+                src.backup(out)
+                if out.execute("pragma journal_mode=delete").fetchone()!=("delete",):
+                    raise ValueError("Cannot finalize backup journal")
+                if out.execute("pragma integrity_check(1)").fetchone()!=("ok",):
+                    raise ValueError("Database integrity check failed")
+        with temp.open("rb") as reader, dest.open("xb") as writer:
+            shutil.copyfileobj(reader,writer)
+    return dict(bytes=dest.stat().st_size,sha256=checksum(dest))
+
+
+def backup(home,folder):
+    if not (home/"state.sqlite").is_file():
+        raise ValueError("No WorkKit database")
+    if folder.resolve().is_relative_to(home.resolve()):
+        raise ValueError("Choose a private backup directory outside WorkKit")
+    folder.mkdir(mode=0o700)
+    files={}
+    for name in DATABASES:
+        source=home/name
+        if source.exists():
+            files[name]=snapshot(source,folder/name)
+    manifest=dict(format=1,files=files)
+    with (folder/"manifest.json").open("x",encoding="utf8") as stream:
+        json.dump(manifest,stream,indent=2)
+    return manifest
+
+
+def verify_backup(folder):
+    path=folder/"manifest.json"
+    if linked(folder) or linked(path) or not path.is_file() or path.stat().st_size>4096:
+        raise ValueError("Missing or invalid backup manifest")
+    doc=json.loads(path.read_bytes())
+    if not isinstance(doc,dict) or doc.get("format")!=1 or not isinstance(doc.get("files"),dict):
+        raise ValueError("Invalid backup format")
+    files=doc["files"]
+    if "state.sqlite" not in files or set(files)-set(DATABASES):
+        raise ValueError("Unexpected backup inventory")
+    if {p.name for p in folder.iterdir()}!=set(files)|{"manifest.json"}:
+        raise ValueError("Unexpected directory contents")
+    for name,meta in files.items():
+        source=folder/name
+        if (linked(source) or not source.is_file() or
+            meta!=dict(bytes=source.stat().st_size,sha256=checksum(source))):
+            raise ValueError("Backup mismatch: "+name)
+    return doc
+
+
+def rehearse(source,target,home):
+    manifest=verify_backup(source)
+    for protected in (source,home):
+        if target.resolve().is_relative_to(protected.resolve()):
+            raise ValueError("Use a separate new rehearsal directory")
+    summary={}
+    with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+        stage=Path(tmp)
+        for name,meta in manifest["files"].items():
+            path=stage/name
+            with (source/name).open("rb") as reader,path.open("xb") as writer:
+                shutil.copyfileobj(reader,writer)
+            if checksum(path)!=meta["sha256"]:
+                raise ValueError("Source changed during recovery")
+            uri=path.resolve().as_uri()+"?mode=ro"
+            with closing(sqlite3.connect(uri,uri=True)) as db:
+                db.execute("pragma trusted_schema=off")
+                if db.execute("pragma integrity_check(1)").fetchone()!=("ok",):
+                    raise ValueError("Integrity check failed")
+                if name=="state.sqlite":
+                    summary["events"]=db.execute("select count(*) from events").fetchone()[0]
+                    summary["tasks"]=db.execute("select count(*) from tasks").fetchone()[0]
+                    summary["task_notes"]=db.execute("""select count(*) from events e
+                        join tasks t on t.scope=e.scope and t.task=e.sid where e.kind!='pref'""").fetchone()[0]
+                else:
+                    summary["managed"]=db.execute("select count(*) from deployed").fetchone()[0]
+        target.mkdir(mode=0o700)
+        for name in manifest["files"]:
+            with (stage/name).open("rb") as reader,(target/name).open("xb") as writer:
+                shutil.copyfileobj(reader,writer)
+            if checksum(target/name)!=manifest["files"][name]["sha256"]:
+                raise ValueError("Restored copy differs")
+    return dict(verified=True,counts=summary)
