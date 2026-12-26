@@ -55,11 +55,6 @@ async function dispatch(a) {
   }
   if (k == "newmem" || k == "mem") {
     const m = (page() === "memory" ? memoryAt(n) : data.memories[n]) || {};
-    if (m.kind === "pref")
-      return editMemory({
-        ...m,
-        ...(await api("pref-details", { id: m.id, rev: m.rev })),
-      });
     return editMemory(m);
   }
   if (k == "share" || k == "newshare") {
@@ -247,7 +242,9 @@ async function dispatch(a) {
   if (["pause", "resume", "sync"].includes(k)) return run(k);
 }
 
-function editMemory(m) {
+async function editMemory(m) {
+  if (m.kind === "pref")
+    m = { ...m, ...(await api("pref-details", { id: m.id, rev: m.rev })) };
   const choices = (data.projects || [])
     .map((p) => '<option value="' + E(p.scope) + '">' + E(p.name) + "</option>")
     .join("");

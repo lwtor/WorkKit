@@ -1,4 +1,7 @@
 const typeName = { skill: "Skill", rule: "个人规则", workflow: "工作流程" };
+function skillSearchText(x) {
+  return [x.key, x.intro, x.category, ...(x.tags || [])].join(" ");
+}
 function filterBar(labels) {
   return (
     '<div class="between wrap"><div class="tabs">' +
@@ -32,7 +35,7 @@ function results() {
           (filter === "收藏" && x.favorite) ||
           (filter === "已记录使用" && x.uses > 0) ||
           (filter === "同名" && multiple)) &&
-        match([x.key, x.intro, x.category, ...(x.tags || [])].join(" "))
+        match(skillSearchText(x))
       )
         arr.push(
           listrow(

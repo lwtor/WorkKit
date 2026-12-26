@@ -19,7 +19,7 @@ function openPalette() {
   setDrawer(false);
   dialog(
     "搜索与快捷命令",
-    '<input type="search" id="findText" maxlength="120" placeholder="查找任务、记忆、技能或近期流程" aria-label="搜索工作台"><div id="matches" class="gap"></div>',
+    '<input type="search" id="findText" maxlength="120" placeholder="查找任务、记忆、技能或流程" aria-label="搜索工作台"><div id="matches" class="gap"></div>',
     "",
   );
   const input = $("findText"),
@@ -72,9 +72,10 @@ function openPalette() {
     ].filter((x) => hit(x[1]));
     if (!term) return show(items);
     try {
-      const [tasks, mem] = await Promise.all([
+      const [tasks, mem, archive] = await Promise.all([
         api("tasks", { query: term, mode: "全部" }),
         api("search", { query: term }),
+        term.length <= 100 ? api("flow-search", { query: term }) : { rows: [] },
       ]);
       if (version !== id || !box.isConnected) return;
       for (const row of tasks.rows.slice(0, 5))
@@ -85,13 +86,19 @@ function openPalette() {
         ]);
       for (const row of mem.rows.slice(0, 5))
         items.push(["记忆", row.body.slice(0, 100), () => editMemory(row)]);
-      for (const row of [...data.runs.open, ...data.runs.closed]
-        .filter((r) => hit(r.name) || hit(r.current || ""))
-        .slice(0, 5))
-        items.push(["流程", row.name, () => openRun(row.id)]);
+      const matches = new Map(archive.rows.map((r) => [r.id, r]));
+      for (const r of [...data.runs.open, ...data.runs.closed]) {
+        if (hit(r.current || "")) matches.set(r.id, r);
+      }
+      for (const row of [...matches.values()].slice(0, 5))
+        items.push([
+          "流程",
+          row.name + " · " + row.id.slice(0, 8),
+          () => openRun(row.id),
+        ]);
       data.skills
         .map((row, i) => [row, i])
-        .filter(([s]) => hit(s.key + " " + s.intro))
+        .filter(([s]) => hit(skillSearchText(s)))
         .slice(0, 5)
         .forEach(([s, i]) =>
           items.push(["技能", s.key, () => dispatch("skill:" + i)]),
