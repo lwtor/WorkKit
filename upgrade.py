@@ -4,7 +4,7 @@ from pathlib import Path
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 
-VERSION="1.4.1"
+VERSION="1.4.2"
 ORIGIN="lwtor/WorkKit"
 PUBLIC="AGGbGwXAu/j4mWataJ5BIC3Mp306Gbwd2VEJB9rqJvw="
 FILES=("dashboard.py","dashboard.html","meter.py","kit.py","flows.py","workkit.py","capabilities.py","upgrade.py","sync.py","setup_hooks.py","requirements.txt")

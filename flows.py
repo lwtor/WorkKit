@@ -119,3 +119,19 @@ def run(db, args):
     if args.action != "show":
         return advance(db, args.id, args.revision, args.action, args.note)
     return show(db, args.id)
+
+
+def overview(db):
+    setup(db)
+    groups = {}
+    for name, states in (("open", ("active","waiting")), ("closed", ("completed","cancelled"))):
+        items = []
+        for key, in db.execute("""select id from runs where state in (?,?)
+                order by updated desc,rowid desc limit 15""", states):
+            item = show(db, key, False)
+            last = db.execute("select substr(note,1,180) from run_log where run=? and revision=?",
+                              (key, item["revision"])).fetchone()
+            item["last"] = last[0] if last else ""
+            items.append(item)
+        groups[name] = items
+    return groups

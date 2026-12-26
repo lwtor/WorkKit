@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright
 def check(port,smoke=False):
     base=f"http://127.0.0.1:{port}"
     with sync_playwright() as p:
-        browser=p.chromium.launch(channel="msedge",headless=True)
+        browser=p.chromium.launch(channel=os.getenv("WORKKIT_BROWSER","msedge"),headless=True)
         page=browser.new_page(viewport={"width":1400,"height":930})
         page.set_default_timeout(8000)
         errors=[]
@@ -20,12 +20,15 @@ def check(port,smoke=False):
         if not smoke:
             page.wait_for_timeout(1500)
             page.screenshot(path='.pw/home.png')
-        for route in ('memory','assets','skills','devices','sync','updates','tokens','home'):
+        for route in ("flows",'memory','assets','skills','devices','sync','updates','tokens','home'):
             click("go:"+route)
             page.wait_for_function("r=>location.hash=='#'+r",arg=route)
             page.wait_for_timeout(130)
             assert page.evaluate("document.body.scrollWidth<=innerWidth"),route
         if smoke:
+            click("go:flows")
+            page.get_by_text("<b>待处理</b>",exact=False).first.wait_for()
+            click("go:home")
             click('newmem')
             page.locator('#body').fill('临时单元测试：月报优先展示成果')
             ok()
@@ -66,7 +69,7 @@ def check(port,smoke=False):
             ok()
             click('go:home')
         page.set_viewport_size({"width":390,"height":844})
-        for route in ('home','memory','skills','sync','devices','assets','updates','tokens'):
+        for route in ("flows",'home','memory','skills','sync','devices','assets','updates','tokens'):
             page.evaluate("x=>location.hash=x",route)
             page.wait_for_timeout(125)
             assert page.evaluate("document.body.scrollWidth<=innerWidth"),(route,page.evaluate('document.body.scrollWidth'))
@@ -82,6 +85,8 @@ if __name__=="__main__":
             dash.CODEX=Path(td)/'.codex'
             dash.METER=dash.Meter(dash.CODEX)
             db=dash.wk.open_db()
+            dash.flows.setup(db)
+            dash.flows.start(db,dict(name="测试流程",steps=["<b>待处理</b>"]))
             dash.z.setcfg(db,"vault","fixture")
             db.commit()
             db.close()

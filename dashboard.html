@@ -19,7 +19,7 @@ const paths={home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',brain:
 function ic(k,n=18){return '<svg width="'+n+'" height="'+n+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+'"/></svg>'}
 const ico=(k,c='')=>'<span class="ico '+c+'">'+ic(k)+'</span>',pill=(s,c='')=>'<span class="pill '+c+'">'+E(s)+'</span>',btn=(s,a,c='',k='')=>'<button data-a="'+E(a)+'" class="'+c+'">'+(k?ic(k,15):'')+E(s)+'</button>',kv=(n,v)=>'<div class="between kv"><span>'+E(n)+'</span><strong>'+E(v)+'</strong></div>',note=s=>'<div class="notice">'+E(s)+'</div>',blank=s=>'<div class="empty">'+E(s)+'</div>',panel=(title,body,side='')=>'<section class="panel"><div class="between"><h2>'+E(title)+'</h2>'+side+'</div>'+body+'</section>',listrow=(icon,name,sub,side='',col='')=>'<div class="row item">'+ico(icon,col)+'<div class="grow"><b>'+E(name)+'</b><p>'+E(sub)+'</p></div>'+side+'</div>'
 let data,days=7,q='',filter='',timer,jobTimer,dialogFn
-const pages={home:['概览','home'],memory:['记忆中心','brain'],assets:['能力库','cube'],skills:['本机 Skills','skill'],devices:['设备管理','pc'],sync:['数据同步','sync'],updates:['版本更新','up'],tokens:['Token 用量','chart']}
+const pages={home:['概览','home'],memory:['记忆中心','brain'],flows:['流程记录','chart'],assets:['能力库','cube'],skills:['本机 Skills','skill'],devices:['设备管理','pc'],sync:['数据同步','sync'],updates:['版本更新','up'],tokens:['Token 用量','chart']}
 const page=()=>Object.hasOwn(pages,location.hash.slice(1))?location.hash.slice(1):'home'
 async function api(op,args={}){const res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-WorkKit':'__TOKEN__'},body:JSON.stringify({...args,op})});const x=await res.json();if(x.error&&op!='state')throw Error(x.error);if(!res.ok)throw Error(x.error);return x}
 function toast(s){$('toast').hidden=false;$('toast').textContent=s;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,3500)}
@@ -67,9 +67,20 @@ function syncPage(){let d=data
 return title('仅同步主动共享的条目和能力副本',btn(d.paused?'恢复自动同步':'暂停自动同步','toggle'))+'<div class="col"><div class="split halves">'+syncPanel()+panel('同步范围',kv('自动同步策略',d.paused?'已暂停':'每 2 分钟尝试')+kv('上次错误类型',d.error||'无')+kv('共享记录',d.shares.length+' 项')+kv('共享能力',d.assets.length+' 项')+kv('已登记的其他设备',d.devices.length)+'<p class="gap">任务依赖本机登录及网络。仅本机记忆不会上传。暂停不影响手动同步和版本检查。</p>')+'</div>'+panel('待处理与冲突',d.assets.map((x,i)=>x.state!='已同步'?listrow('cube',x.key,x.state,btn('处理','asset:'+i)):'').join('')+d.shares.map((x,i)=>x.versions.length>1?listrow('sync',x.name,'多个版本',btn('解决','share:'+i)):'').join('')||blank('没有待处理的能力或共享冲突'))+'</div>'}
 function updates(){let d=data
 return title('只自动安装同一小版本内、签名验证通过的兼容补丁')+'<div class="col"><div class="split halves">'+panel('安装版本','<div class="big">WorkKit v'+E(d.ver)+'</div>'+kv('最近检查',date(d.checked))+kv('更新错误',d.updateError||'无')+btn('检查并安装兼容更新','update','primary gap','sync'))+panel('自动升级',kv('当前策略',d.updates?'每天检查':'未启用')+kv('可回滚备份',d.rollback?'有':'暂无')+'<div class="row wrap gap">'+btn(d.updates?'暂停自动升级':'恢复自动升级',d.updates?'pause':'resume')+(d.rollback?btn('回滚并暂停','rollback','danger'):'')+'</div>')+'</div>'+note('更新只针对安装副本。升级或回滚后需重启管理页面服务，才能加载新版本。大版本和依赖变化需手动执行 install.py refresh。')+'</div>'}
+function flowPage(){
+ const states={active:'进行中',waiting:'等待',completed:'已完成',cancelled:'已取消'}
+ const group=(label,rows)=>panel(label,rows.map(x=>
+  '<article class="gap" style="overflow-wrap:anywhere"><div class="between"><strong>'+E(x.name)+'</strong><small>'+states[x.state]+' · '+x.completed+'/'+x.total+'</small></div>'+
+  (x.current?'<p>当前步骤 · '+E(x.current)+'</p>':'')+
+  (x.last?'<p>最近记录 · '+E(x.last)+'</p>':'')+
+  '<small>'+E(new Date(x.updated*1000).toLocaleString())+' · 版本 '+x.revision+'</small><p><code>kit.py flow show '+E(x.id)+'</code></p></article>'
+ ).join('<hr>')||blank('暂无流程'))
+ return title('仅显示本机记录，每组最近 15 项。使用命令行查看完整历史或推进步骤。')+
+  group('待接续',data.runs.open)+group('最近结束',data.runs.closed)
+}
 function render(){
 nav()
-const bodies={home,memory:()=>title('查看和维护 WorkKit 的本机记录与跨设备交接',btn('新建共享记录','newshare')+btn('新增记忆','newmem','primary','plus'))+panel('记忆记录','<div class="gap">'+filterBar(['全部','偏好','任务','跨设备'])+'</div>'),
+const bodies={home,flows:flowPage,memory:()=>title('查看和维护 WorkKit 的本机记录与跨设备交接',btn('新建共享记录','newshare')+btn('新增记忆','newmem','primary','plus'))+panel('记忆记录','<div class="gap">'+filterBar(['全部','偏好','任务','跨设备'])+'</div>'),
 skills:()=>title('发现 本机技能及插件缓存。缓存不代表已启用，系统与插件文件只读。')+panel('已发现的技能','<div class="gap">'+filterBar(['全部','Codex','Agents','系统','插件缓存'])+'</div>'),
 assets:()=>title('已登记的 Markdown 能力随私库同步，不执行附带脚本。',btn('从 Skills 导入','go:skills')+btn('添加能力','newasset','primary','plus'))+panel('共享能力','<div class="gap">'+filterBar(['全部','Skill','个人规则','工作流程'])+'</div>'),tokens,devices,sync:syncPage,updates}
 $('content').innerHTML=(data.job.op&&!data.job.done?note('后台操作进行中，请稍候…'):'')+bodies[page()]();results()

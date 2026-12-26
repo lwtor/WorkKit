@@ -47,3 +47,12 @@ with TemporaryDirectory() as tmp:
     reject(1,"resume")
     db.close()
 print("PASS flows")
+db = sqlite3.connect(":memory:")
+flows.setup(db)
+for i in range(18):
+    flows.start(db,dict(name=str(i),steps=["test"]))
+key = flows.start(db,dict(name="last",steps=["test"]))["id"]
+flows.advance(db,key,0,"done","note")
+groups = flows.overview(db)
+assert len(groups["open"]) == 15 and groups["closed"][0]["last"] == "note"
+db.close()
