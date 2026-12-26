@@ -122,7 +122,7 @@ async function copyTask(){
 function home(){let {sum,ratio,total}=totals(),d=data,rec=d.memories.slice(0,3),installed=Object.values(d.hooks).filter(x=>x===1).length
 return title(d.localOnly?'仅本机工作台 · 数据保存在本机':'查看本机的工作数据、能力与运行状态',btn('新增记忆','newmem','','plus')+(d.localOnly?btn('新建流程','newrun','primary','plus'):btn('添加能力','newasset','primary','plus')))+
 '<div class="col">'+resumePanel()+'<div class="cards">'+card('brain','本地记忆',N(d.memoryTotal),d.localOnly?'偏好与任务历史':d.shares.length+' 条跨设备记录')+(d.localOnly?card('cube','本机 Skills',N(d.skills.length),'含系统和插件缓存','blue'):card('cube','共享能力',N(d.assets.length),d.skills.length+' 个本机 Skills','blue'))+card('chart','近 '+days+' 天 Token',d.stats.ready?short(total):'…',N(sum('calls'))+' 次模型调用','purple')+card('clock','输入缓存命中率',ratio,short(sum('cached'))+' 已缓存输入','sand')+'</div><div class="split">'+chart()+(d.localOnly?localSummary():syncPanel())+'</div><div class="split">'+panel('最近记忆',rec.map((x,i)=>memRow(x,i)).join('')||blank('还没有本地记忆'),btn('查看全部','go:memory','link','arrow'))+panel('本机环境',listrow('pc',d.alias,d.system+' · 本机',pill('当前设备'))+listrow('skill','Codex 接入',installed+' / 3 个钩子已配置',btn('详情','go:devices','link'),'blue')+(d.localOnly?'':listrow('up','WorkKit v'+d.ver,d.updates?'自动升级已开启':'自动升级未开启',btn('管理','go:updates','link'),'purple')))+'</div></div>'}
-function memRow(m,i){return listrow('brain',m.kind==='pref'?'偏好':m.kind,'#'+m.id+' · '+m.scope+'　'+m.body,btn('查看','mem:'+i,'thin'))}
+function memRow(m,i){return listrow('brain',m.kind==='pref'?(m.muted?'偏好 · 已暂停':'偏好'):m.kind,'#'+m.id+' · '+m.scope+'　'+m.body,btn('查看','mem:'+i,'thin'))}
 const typeName={skill:'Skill',rule:'个人规则',workflow:'工作流程'}
 function filterBar(labels){return '<div class="between wrap"><div class="tabs">'+labels.map((x,i)=>btn(x,'filter:'+x,(filter===x||!filter&&!i)?'on':'')).join('')+'</div><input type="search" id="q" class="search" placeholder="搜索名称或内容" value="'+E(q)+'"></div><div id="results" class="gap"></div>'}
 let memPage=1,memScope='',memRows=[],searchId=0,searchTimer
@@ -357,9 +357,18 @@ if(k=='tp'){taskPage=+n;results();return}
 if(k=='mp'){memPage=+n;results();return}
 if(k=='filter'){taskPage=memPage=1;if(n==='跨设备')memScope='';filter=n;render();return}
 if(k=='newmem'||k=='mem'){
-let m=(page()==='memory'?memRows:data.memories)[n]||{}
-return dialog(m.id?'编辑本地记忆':'新增本机全局偏好',note('保存到本机 WorkKit。不会同步到私库，也不会修改 Hindsight。')+
- (m.sources?.length?'<p class="gap">来源记录（最近 20 条） · #'+m.sources.join('、#')+'</p>':'')+field('内容','body',m.body,'area'),(m.id?btn('删除','del','danger'):'')+save(),b=>b=='del'?confirmAction('删除这条记忆？','本机记录与关联检索索引将被删除，无法在此页面撤销。',()=>run('forget',{id:m.id,rev:m.rev})):run('memory',{id:m.id,rev:m.rev,body:$('body').value}))}
+ const m=(page()==='memory'?memRows:data.memories)[n]||{}
+ const choices=(data.projects||[]).map(p=>'<option value="'+E(p.scope)+'">'+E(p.name)+'</option>').join('')
+ const scope=m.id?'<p class="gap">范围 · '+E(m.scope)+'</p>':'<label>适用范围<select id="prefScope"><option value="global">本机全局</option>'+choices+'</select></label>'
+ const origin=m.sources?.length?'<p class="gap">来源记录（最近 20 条） · #'+m.sources.join('、#')+'</p>':''
+ const mute=m.kind==='pref'?'<label><input type="checkbox" id="muted" '+(m.muted?'checked':'')+'> 暂停这条偏好的召回</label>':''
+ const details=note('保存到本机 WorkKit，不会同步到私库。')+scope+origin+field('内容','body',m.body,'area')+mute
+ const buttons=(m.id?btn('删除','del','danger'):'')+save()
+ return dialog(m.id?'编辑本地记忆':'新增本机偏好',details,buttons,b=>{
+  if(b==='del')return confirmAction('删除这条记忆？','本机记录与关联检索索引将被删除，无法在此页面撤销。',()=>run('forget',{id:m.id,rev:m.rev}))
+  return run('memory',{id:m.id,rev:m.rev,body:$('body').value,scope:$('prefScope')?.value,muted:$('muted')?.checked})
+ })
+}
 if(k=='share'||k=='newshare'){
 const s=data.shares[n],v=s?.versions||[],first=v.find(x=>x.body)
 return dialog('跨设备记录',note('确认后加入私库同步队列。请勿填写敏感信息。')+(v.length>1?v.map(x=>'<pre>'+E(x.kind+' '+x.body)+'</pre>').join(''):'')+field('名称','key',s?.name,'input',!!s)+'<label>类型<select id="kind"><option>共享偏好</option><option '+(first?.kind=='共享交接'?'selected':'')+'>共享交接</option></select></label>'+field('最终内容（最多 300 字）','body',first?.body,'area'),(s?btn('取消共享','del','danger'):'')+save('确认共享'),b=>{

@@ -14,7 +14,7 @@ def duplicate_groups(db,limit=50,offset=0):
     """Group once and fetch candidate ids by primary key instead of rescanning events."""
     db.create_function("compact", 1, lambda body: " ".join(body.split()))
     sql = """select scope,group_concat(id)
-             from events where kind='pref' and id not in (select hidden from folds)
+             from events where kind='pref' and id not in (select hidden from inactive_prefs)
              and id not in (select kept from folds)
              group by scope,compact(body) having count(*)>1
              order by max(id) desc limit ? offset ?"""
@@ -160,7 +160,7 @@ def read_context(db, scope, request):
             raise ValueError("Preference search needs a term")
         rows=[dict(id=i,text=b[:600],truncated=len(b)>600) for i,b in db.execute(
             """select id,body from events where scope=? and kind='pref'
-            and id not in (select hidden from folds) and instr(lower(body),lower(?))
+            and id not in (select hidden from inactive_prefs) and instr(lower(body),lower(?))
             order by id desc limit 11 offset ?""",(scope,text,offset))]
     elif op=="checkpoint":
         if not re.fullmatch("[0-9a-f]{12}",text):

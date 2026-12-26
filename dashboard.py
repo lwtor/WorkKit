@@ -196,6 +196,48 @@ def task_detail(db, d):
                 notes=notes[:10],more=len(notes)>10,page=page)
 
 
+def memory_rev(db,i):
+    row=db.execute("""select scope,sid,kind,body,exists(select 1 from muted_prefs where ref=events.id)
+                      from events where id=?""",(i,)).fetchone()
+    return wk.digest(json.dumps(row)) if row else None
+
+
+def change_memory(db,d):
+    op=d["op"]
+    body=d.get("body","").strip()
+    if op=="memory":
+        check(0<len(body)<=4000 and not wk.SECRET.search(body) and not wk.PRIVATE.search(body),
+              "内容为空、过长或可能含敏感信息")
+    db.execute("begin immediate")
+    i=d.get("id")
+    if i is None:
+        check(op=="memory","缺少记忆编号")
+        scope=d.get("scope","global")
+        check(scope=="global" or (isinstance(scope,str) and db.execute(
+            "select 1 from projects where scope=?",(scope,)).fetchone()),"请先登记项目别名")
+        check(not db.execute("select 1 from events where scope=? and sid='policy' and kind='pref' and body=?",
+                             (scope,body)).fetchone(),"该偏好已存在，请直接编辑已有记录")
+        wk.save(db,scope,"policy","pref",body)
+        return
+    check(type(i) is int and d.get("rev") and memory_rev(db,i)==d["rev"])
+    scope,kind,old=db.execute("select scope,kind,body from events where id=?",(i,)).fetchone()
+    if op=="forget":
+        db.execute("delete from terms where ref=?",(i,))
+        db.execute("delete from events where id=?",(i,))
+        return
+    if old!=body:
+        db.execute("update events set body=? where id=?",(body,i))
+        if kind=="pref":
+            db.execute("delete from terms where ref=?",(i,))
+            db.executemany("insert into terms values(?,?,?)",[(scope,k,i) for k in wk.keys(body)])
+    if "muted" in d:
+        check(kind=="pref" and type(d["muted"]) is bool,"仅偏好支持暂停")
+        if d["muted"]:
+            db.execute("insert or ignore into muted_prefs values(?)",(i,))
+        else:
+            db.execute("delete from muted_prefs where ref=?",(i,))
+
+
 def search_memories(db, options, limit=25):
     query = options.get("query", "")
     scope = options.get("scope", "")
@@ -218,10 +260,11 @@ def search_memories(db, options, limit=25):
     total = db.execute("select count(*) from events"+where,values).fetchone()[0]
     page = min(page,max(1,(total+limit-1)//limit))
     sql = "select id,kind,scope,body from events"+where+" order by id desc limit ? offset ?"
-    rows = [dict(id=i,kind=k,scope="全局" if w=="global" else w[:8],body=b,rev=wk.digest(b))
+    rows = [dict(id=i,kind=k,scope="全局" if w=="global" else w[:8],body=b,rev=memory_rev(db,i))
             for i,k,w,b in db.execute(sql,values+[limit,(page-1)*limit])]
     for row in rows:
         if row["kind"]=="pref":
+            row["muted"]=bool(db.execute("select 1 from muted_prefs where ref=?",(row["id"],)).fetchone())
             row["sources"]=[i for i, in db.execute(
                 "select source from pref_sources where pref=? order by source desc limit 20",(row["id"],))]
     return dict(rows=rows,total=total,page=page,more=page*limit<total)
@@ -246,7 +289,8 @@ def state(db):
     active=db.execute("select count(*) from task_index where archived=0").fetchone()[0]
     if LOCAL_ONLY:
         cfg={"mode":cfg.get("mode","balanced")}
-    return dict(localOnly=LOCAL_ONLY,activeCount=active,starters=starters,recentTasks=task_page(db,{})["rows"][:3],health=None if LOCAL_ONLY else z.latest_health(db),runs=flows.overview(db),assets=assets,memories=recent["rows"],memoryTotal=recent["total"],shares=shares,stats=METER.refresh(),job=JOB,hooks=hooks(),
+    projects=[dict(name=n,scope=w) for n,w in db.execute("select alias,scope from projects order by alias")]
+    return dict(projects=projects,localOnly=LOCAL_ONLY,activeCount=active,starters=starters,recentTasks=task_page(db,{})["rows"][:3],health=None if LOCAL_ONLY else z.latest_health(db),runs=flows.overview(db),assets=assets,memories=recent["rows"],memoryTotal=recent["total"],shares=shares,stats=METER.refresh(),job=JOB,hooks=hooks(),
        skills=[dict(key=k,intro=head(p)) for k,p in skills().items()],
        ver=wk.VERSION,installed=bool(meta),updates=bool(meta and not meta.get("paused")),checked=meta.get("checked"),
        rollback=bool(meta.get("backup")),repo=cfg.get("vault"),last=cfg.get("success"),error=cfg.get("error"),updateError=cfg.get("update_error"),
@@ -332,19 +376,7 @@ def action(db,d):
             return {"queued":True}
         with db:
             if op in ("memory","forget"):
-                if op=="memory":
-                    check(0<len(body)<=4000 and not wk.SECRET.search(body) and not wk.PRIVATE.search(body),"内容为空、过长或可能含敏感信息")
-                if d.get("id"):
-                    row=db.execute("select kind,body from events where id=?",(d["id"],)).fetchone()
-                    check(row and wk.digest(row[1])==d["rev"])
-                    db.execute("delete from terms where ref=?",(d["id"],))
-                    if op=="forget":
-                        db.execute("delete from events where id=?",(d["id"],))
-                    else:
-                        db.execute("update events set body=? where id=?",(body,d["id"]))
-                        if row[0]=="pref":
-                            db.executemany("insert into terms values(?,?,?)",[(db.execute("select scope from events where id=?",(d["id"],)).fetchone()[0],k,d["id"]) for k in wk.keys(body)])
-                elif op=="memory": wk.save(db,"global","policy","pref",body)
+                change_memory(db,d)
             elif op=="handoff":
                 check(d["kind"] in ("共享偏好","共享交接","取消共享"))
                 check(re.fullmatch(r"[\w.-]{1,40}",key))

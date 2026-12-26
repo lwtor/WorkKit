@@ -3,7 +3,7 @@ import uuid, tempfile, time
 import hashlib, json, os, re, sqlite3, sys
 from pathlib import Path
 
-VERSION="2.22.0"
+VERSION="2.23.0"
 HOME = Path(os.environ.get("WORKKIT_HOME", Path.home()/".workkit"))
 LIMITS = {"light":1000, "balanced":3000, "deep":8000}
 RECALL = re.compile(r"继续|恢复|接着|上次|之前|进度|交接|待办|记得|记忆|偏好|回顾|resume|recall",re.I)
@@ -38,6 +38,12 @@ def open_db():
         delete from pref_sources where pref=old.id or source=old.id;
     end;
     create table if not exists folds(hidden integer primary key, kept integer not null, token text not null);
+    create table if not exists muted_prefs(ref integer primary key);
+    create trigger if not exists forget_muted after delete on events begin
+        delete from muted_prefs where ref=old.id;
+    end;
+    create view if not exists inactive_prefs as
+        select hidden from folds union all select ref from muted_prefs;
     create index if not exists fold_parent on folds(kept);
     create trigger if not exists unfold_delete after delete on events begin
         delete from folds where hidden=old.id or kept=old.id;
@@ -297,7 +303,7 @@ def render(lines,budget,task,page):
 def preference_candidates(db,w,p):
     rows={}
     for k in sorted(keys(p)-{"以后","记住","今后","一下","帮我","请记","我们","一个","增加","使用","我的","所有","需要","要求","每次","希望","不要","现在","开始"})[:48]:
-        for ref, in db.execute("select ref from terms where scope in (?, 'global') and word=? and ref not in (select hidden from folds) order by ref desc limit 8",(w,k)):
+        for ref, in db.execute("select ref from terms where scope in (?, 'global') and word=? and ref not in (select hidden from inactive_prefs) order by ref desc limit 8",(w,k)):
             rows.setdefault(ref,[]).append(k)
     out=[]
     for i in sorted(rows,key=lambda i:(len(rows[i]),i),reverse=True)[:5]:
@@ -306,7 +312,7 @@ def preference_candidates(db,w,p):
             out.append(dict(id=i,scope=scope,matched=rows[i],line=f"偏好#{i} {body}"))
     if not out and re.search("偏好|记得|记忆",p):
         out.extend(dict(id=i,scope=w,matched=[],line=f"偏好#{i} {b}") for i,b in db.execute(
-            "select id,body from events where scope=? and kind='pref' and id not in (select hidden from folds) order by id desc limit 3",(w,)))
+            "select id,body from events where scope=? and kind='pref' and id not in (select hidden from inactive_prefs) order by id desc limit 3",(w,)))
     return out
 
 

@@ -27,7 +27,7 @@ def test(root):
     try: act("forget",id=m["id"],rev=m["rev"])
     except ValueError:pass
     else:raise AssertionError
-    act("forget",id=m["id"],rev=wk.digest("周报使用表格"))
+    act("forget",id=m["id"],rev=web.memory_rev(db,m["id"]))
     assert not wk.preferences(db,"xx","生成周报")
     key="Codex/example"
     doc=act("detail",key=key,local=True)
@@ -168,3 +168,27 @@ with tempfile.TemporaryDirectory() as temp:
     assert web.flows.show(db,launch(record))["name"]=="草稿"
     db.close()
 print("PASS template preview and one-use launch")
+with tempfile.TemporaryDirectory() as temp:
+    import workspace_data as wd
+    wk.HOME=Path(temp)
+    db=wk.open_db()
+    with db:
+        db.execute("insert into projects values('work','scope')")
+    web.action(db,dict(op="memory",scope="scope",body="周报明确列出数据"))
+    item=web.search_memories(db,{})["rows"][0]
+    assert wk.preferences(db,"scope","周报") and not wk.preferences(db,"other","周报")
+    def mute(m,value):
+        web.action(db,dict(op="memory",id=m["id"],body=m["body"],rev=m["rev"],muted=value))
+    mute(item,True)
+    assert not wk.preferences(db,"scope","周报") and not wk.preferences(db,"scope","记忆")
+    assert not wd.read_context(db,"scope",dict(op="preferences",query="周报"))["items"]
+    try:
+        mute(item,True)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("stale memory state")
+    mute(web.search_memories(db,{})["rows"][0],False)
+    assert wk.preferences(db,"scope","周报")
+    db.close()
+print("PASS project memory pause and restore")
