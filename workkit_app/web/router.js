@@ -35,7 +35,10 @@ function render() {
         btn("整理偏好", "reviews:candidates", "thin"),
       ),
     skills: () =>
-      title("按来源查找技能。同名提示仅比较名称，插件缓存不代表已启用。") +
+      title(
+        "按来源查找技能。同名提示仅比较名称，插件缓存不代表已启用。",
+        btn("技能包版本", "packages"),
+      ) +
       panel(
         "已发现的技能",
         '<div class="gap">' +

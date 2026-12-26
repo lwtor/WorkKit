@@ -83,6 +83,7 @@ async function dispatch(a) {
       },
     );
   }
+  if (k === "packages") return packageHistory();
   if (k == "skill") {
     const s = data.skills[n],
       x = await api("detail", { local: true, key: s.key }),

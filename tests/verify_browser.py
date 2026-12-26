@@ -71,6 +71,9 @@ def check(port, smoke=False):
             assert page.input_value("#promptText") == "月报默认先写业务成果"
             page.keyboard.press("Escape")
             click("go:skills")
+            click("packages")
+            page.get_by_text("暂未导入完整技能包").wait_for()
+            page.keyboard.press("Escape")
             click("filter:同名")
             assert page.locator("#results .item").count() == 2
             click("go:tasks")

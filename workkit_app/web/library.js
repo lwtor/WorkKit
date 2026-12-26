@@ -78,3 +78,22 @@ function results() {
               : "暂无共享能力，可从本机技能导入。",
           ));
 }
+
+async function packageHistory() {
+  const entries = await api("packages");
+  const content = entries
+    .map(
+      (v) =>
+        `<article class="noteEntry"><div class="between wrap"><b>${E(v.name)}</b>${pill(v.installs + " 个安装记录", v.installs ? "" : "neutral")}</div><small>${E(v.created)} UTC · ${v.files} 个文件</small><p><code>${E(v.revision)}</code></p></article>`,
+    )
+    .join("");
+  dialog(
+    "本机技能包版本",
+    note(
+      "最近 100 次新增版本，按导入时间排列。安装记录未检查磁盘上的后续改动。",
+    ) +
+      (content || blank("暂未导入完整技能包")) +
+      "<pre>python3 kit.py package import 技能目录</pre>",
+    "",
+  );
+}

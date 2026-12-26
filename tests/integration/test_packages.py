@@ -168,3 +168,15 @@ def test_failure_preserves_old_install(source, workspace, monkeypatch):
             install()
         assert (target / "assets/icon.bin").read_bytes() == b"\x00\xff"
         assert not (target / "notes.txt").exists()
+
+
+def test_metadata_only(workspace, source):
+    from workkit_app.application.packages import import_folder
+    from workkit_app.infrastructure.catalog import catalog, recent_packages
+
+    assert recent_packages(workspace) == []
+    assert not (workspace / "packages.sqlite").exists()
+    with catalog() as db:
+        import_folder(db, source)
+    (row,) = recent_packages(workspace)
+    assert row["files"] == 2 and "origin" not in row and row["installs"] == 0

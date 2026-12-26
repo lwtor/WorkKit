@@ -44,3 +44,23 @@ def save(db, name, revision, origin, files, executable):
             "insert into contents values(?,?,?,?,?)",
             ((name, revision, key, value, key in executable) for key, value in files.items()),
         )
+
+
+def recent_packages(home):
+    """Read metadata only, without opening a writer or exposing local source paths."""
+    path = home / "packages.sqlite"
+    if linked(home) or linked(path):
+        raise ValueError("Linked catalog")
+    if not path.exists():
+        return []
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        db.row_factory = sqlite3.Row
+        return [
+            dict(r)
+            for r in db.execute("""
+            select v.name,v.revision,v.created,
+            (select count(*) from contents c where c.name=v.name and c.revision=v.revision) as files,
+            (select count(*) from deployments d where d.name=v.name and d.current=v.revision) as installs
+            from versions v order by v.rowid desc limit 100
+        """)
+        ]

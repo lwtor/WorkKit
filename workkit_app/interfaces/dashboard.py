@@ -235,6 +235,7 @@ def job_worker(op):
 
 
 LOCAL_ACTIONS = {
+    "packages",
     "flow-insights",
     "lessons",
     "promote",
@@ -270,6 +271,10 @@ def action(db, d):
             "本机模式未启用此操作",
         )
     body = d.get("body", "").strip()
+    if op == "packages":
+        from workkit_app.infrastructure.catalog import recent_packages
+
+        return recent_packages(wk.HOME)
     if op == "flow-insights":
         with db:
             db.execute("begin")
