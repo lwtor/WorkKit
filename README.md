@@ -129,3 +129,9 @@ status 返回私库、最近成功时间（Unix 秒）、未上传数量、冲�
 在源码目录运行 `python3 -I -B kit.py flow start examples/review.json`。保存返回的 id，用 `flow show ID` 查看启动时的规则和步骤快照，`flow list` 查看最近 30 项。清单只接受 name、可选 rules 和 1 至 100 条纯文本 steps。每次 start 创建独立运行。记录留在本机 WorkKit 数据库，未加入同步。不要写入凭证。
 
 本轮决定：推进时要求提供看到的 revision，防止两个窗口重复完成同一步。
+
+### 1.4.1 流程交接
+
+每次查看最新 revision，再执行 `python3 -I -B kit.py flow done ID 0 "测试通过"`。done 推进一步，wait 记录阻塞原因，resume 从等待恢复原步骤，cancel 永久结束本次运行。四个命令都需要 ID、当前数字版本和非空说明。过期版本会被拒绝，show 返回完整历史记录。说明也可能出现在终端历史中。
+
+本轮决定：后台单独展示待接续和已结束两组，避免较早的等待项被已完成项淹没。

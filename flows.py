@@ -66,10 +66,43 @@ def recent(db):
         "select id from runs order by updated desc,rowid desc limit 30")]
 
 
+TRANSITIONS = {
+    "active": {"done": "active", "wait": "waiting", "cancel": "cancelled"},
+    "waiting": {"resume": "active", "cancel": "cancelled"},
+}
+
+
+def advance(db, key, revision, action, note):
+    check_text(note, 2000)
+    with db:
+        db.execute("begin immediate")
+        item = show(db, key, False)
+        if item["revision"] != revision:
+            raise ValueError("Stale revision, read flow show again")
+        state = TRANSITIONS.get(item["state"], {}).get(action)
+        if not state:
+            raise ValueError("Action unavailable in current state")
+        pos = item["completed"]
+        stamp = int(time.time())
+        db.execute("insert into run_log values(?,?,?,?,?,?)",
+                   (key, revision+1, pos, action, note, stamp))
+        pos += int(action == "done")
+        if pos == item["total"]:
+            state = "completed"
+        db.execute("update runs set state=?,position=?,revision=?,updated=? where id=?",
+                   (state, pos, revision+1, stamp, key))
+        return show(db, key)
+
+
 def register(commands):
     flow = commands.add_parser("flow").add_subparsers(dest="action", required=True)
     flow.add_parser("start").add_argument("file")
     flow.add_parser("show").add_argument("id")
+    for action in ("done", "wait", "resume", "cancel"):
+        cmd = flow.add_parser(action)
+        cmd.add_argument("id")
+        cmd.add_argument("revision", type=int)
+        cmd.add_argument("note")
     flow.add_parser("list")
 
 
@@ -83,4 +116,6 @@ def run(db, args):
         return start(db, json.loads(data.decode("utf-8-sig")))
     if args.action == "list":
         return recent(db)
+    if args.action != "show":
+        return advance(db, args.id, args.revision, args.action, args.note)
     return show(db, args.id)

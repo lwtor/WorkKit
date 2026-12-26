@@ -24,4 +24,26 @@ with TemporaryDirectory() as tmp:
     assert flows.show(db, key) == first
     assert flows.recent(db)[0]["current"] == "一"
     db.close()
+    db = sqlite3.connect(path)
+    def reject(rev, op):
+        try:
+            flows.advance(db, key, rev, op, "错误操作")
+        except ValueError:
+            return
+        raise AssertionError(op)
+    assert flows.advance(db,key,0,"wait","缺凭据")["state"] == "waiting"
+    reject(1, "done")
+    db.close()
+    db = sqlite3.connect(path)
+    assert flows.advance(db,key,1,"resume","已确认")["current"] == "一"
+    assert flows.advance(db,key,2,"done","通过")["current"] == "二"
+    reject(2, "done")
+    result = flows.advance(db,key,3,"done","已交接")
+    assert result["state"] == "completed" and result["current"] is None
+    assert [e["step"] for e in result["history"]] == [1,1,1,2]
+    reject(4, "cancel")
+    key = flows.start(db,first["spec"])["id"]
+    assert flows.advance(db,key,0,"cancel","撤销")["state"] == "cancelled"
+    reject(1,"resume")
+    db.close()
 print("PASS flows")
