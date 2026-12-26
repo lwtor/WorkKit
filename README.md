@@ -103,3 +103,11 @@ status 返回私库、最近成功时间（Unix 秒）、未上传数量、冲�
 ## 开发验证
 
 运行 python -m pip install -r requirements.txt 、python verify_sync.py 和 python verify_p11.py。测试使用临时目录和内存远端。不要对正式私库执行 --live，该选项写入虚构事件和撤销记录，保留密文历史。
+
+## 本地工具箱 · 1.3.0
+
+[路线与验收](ROADMAP.md) · 在源码目录或刷新后的 runtime 目录执行。Windows 可将 python3 替换为 python。
+
+运行 `python3 -I -B kit.py audit ./skills` 检查直接子目录，也可传单个技能目录。输出 JSON，0 表示通过，1 表示存在问题，2 表示参数或目录错误。只检查 WorkKit 单文件子集（64 KiB、UTF-8、单行 name 和 description、正文、目录命名），不解析完整 YAML，不执行脚本。请在本地查看结果，简介可能含私人资料。
+
+本轮决定：分发前需要额外识别附件和目标差异，检查通过不等于可独立分发。

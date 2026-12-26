@@ -25,3 +25,4 @@ jobs:
       - run: python -B sync.py selftest
       - run: python -c "import install,plistlib; assert plistlib.loads(plistlib.dumps(install.agent()))['StartInterval']==120"
       - run: python verify.py
+      - run: python verify_kit.py
