@@ -32,6 +32,10 @@ def open_db():
     create table if not exists bindings(sid text primary key, task text not null);
     create table if not exists tasks(scope text, task text, primary key(scope,task));
     create table if not exists task_info(scope text,task text,title text,primary key(scope,task));
+    create table if not exists task_state(scope text,task text,archived integer,updated integer,primary key(scope,task));
+    create view if not exists task_index as
+        select t.scope,t.task,m.title,coalesce(a.archived,0) archived,coalesce(a.updated,0) updated
+        from tasks t left join task_info m using(scope,task) left join task_state a using(scope,task);
     create index if not exists by_title on task_info(scope,title);
     create index if not exists task_events on events(scope,sid,kind,id);
     """)
@@ -133,17 +137,18 @@ def filter_prefs(db,s,t,parts,d):
         db.execute("insert or replace into reductions values(?,?,?)",(s,t,len(parts)-len(result)))
     return result
 
-def task_choices(db, w, title=None, page=1):
-    rows = db.execute("""select t.task,coalesce(m.title,'未命名')
-        from tasks t left join task_info m using(scope,task)
-        where t.scope=? and (? is null or m.title=?)
-        order by t.task limit 6 offset ?""", (w,title,title,(page-1)*5)).fetchall()
+def task_choices(db, w, title=None, page=1, archived=False):
+    rows = db.execute("""select task,coalesce(title,'未命名') from task_index
+        where scope=? and archived=? and (? is null or title=?)
+        order by updated desc,task limit 6 offset ?""", (w,archived,title,title,(page-1)*5)).fetchall()
+    command = "重开任务" if archived else "恢复任务"
+    label = "归档列表" if archived else "任务列表"
     if not rows:
         return "本页没有匹配的任务。"
     lines = [f"{task[:12]} {label}" for task,label in rows[:5]]
     if len(rows)>5:
-        lines.append(f"更多请查任务列表 {page+1}" if title is None else "另有同名任务，请查任务列表")
-    return "请用“恢复任务 编号”选择。\n" + "\n".join(lines)
+        lines.append(f"更多请查{label} {page+1}" if title is None else "另有同名任务，请查任务列表")
+    return f"请用“{command} 编号”选择。\n" + "\n".join(lines)
 
 
 def resolve(db,w,s,p,writing):
@@ -151,22 +156,34 @@ def resolve(db,w,s,p,writing):
     # Only import legacy tasks backed by user-authored constraints or todos.
     db.execute("""insert or ignore into tasks select distinct scope,sid from events
                 where scope=? and kind in ('约束','待办')""",(w,))
-    link=db.execute("select task from bindings where sid=?",(s,)).fetchone()
+    link=db.execute("select b.task from bindings b join task_index t on b.task=t.task where b.sid=? and t.scope=? and t.archived=0",(s,w)).fetchone()
     first = p.splitlines()[0]
-    listing = re.fullmatch(r"任务列表(?: +([1-9][0-9]{0,4}))?", first)
+    listing = re.fullmatch(r"(任务列表|归档列表)(?: +([1-9][0-9]{0,4}))?", first)
     if listing:
-        return None,task_choices(db,w,page=int(listing[1] or 1))
+        return None,task_choices(db,w,page=int(listing[2] or 1),archived=listing[1]=="归档列表")
+    change = re.fullmatch(r"(归档任务|重开任务) +([a-fA-F0-9]{8,24})",p)
+    if change:
+        archive = change[1]=="归档任务"
+        ids=db.execute("select task from tasks where scope=? and task like ? limit 2",
+                       (w,change[2]+"%")).fetchall()
+        if len(ids)!=1:
+            return None,"任务编号不存在或不唯一。"
+        task=ids[0][0]
+        db.execute("insert or replace into task_state values(?,?,?,?)",(w,task,archive,time.time_ns()))
+        if archive:
+            db.execute("delete from bindings where task=?",(task,))
+        return None,("已归档 " if archive else "已重开，请恢复任务 ")+task[:12]
     pick=PICK.search(first)
     named = re.fullmatch(r"(?:恢复|继续)任务[：:] *(.+)",first)
     title = None
     if named:
-        ids=db.execute("select task from task_info where scope=? and title=? limit 2",
+        ids=db.execute("select task from task_index where archived=0 and scope=? and title=? limit 2",
                        (w,named[1].strip())).fetchall()
         if len(ids)!=1:
             return None,task_choices(db,w,named[1].strip())
         task=ids[0][0]
     elif pick:
-        ids=db.execute("select task from tasks where scope=? and task like ? limit 2",(w,pick[1]+"%")).fetchall()
+        ids=db.execute("select task from task_index where archived=0 and scope=? and task like ? limit 2",(w,pick[1]+"%")).fetchall()
         if len(ids)!=1:
             return None,"任务编号不存在或不唯一。"
         task=ids[0][0]
@@ -177,12 +194,12 @@ def resolve(db,w,s,p,writing):
         task=uuid.uuid4().hex
     elif link:
         return link[0],None
-    elif db.execute("select 1 from tasks where scope=? and task=?",(w,s)).fetchone():
+    elif db.execute("select 1 from task_index where archived=0 and scope=? and task=?",(w,s)).fetchone():
         task=s
     elif writing and not re.match(r"^(恢复|继续|接着)",p):
         task=uuid.uuid4().hex
     else:
-        ids=db.execute("select task from tasks where scope=? order by task limit 10",(w,)).fetchall()
+        ids=db.execute("select task from task_index where archived=0 and scope=? limit 2",(w,)).fetchall()
         if len(ids)>1:
             return None,task_choices(db,w)
         if not ids and not writing:
@@ -360,7 +377,7 @@ def handle(db,d):
         db.execute("insert into sessions(sid,last_event) values(?,?) on conflict(sid) do update set last_event=excluded.last_event",(s,e))
         if e=="Stop":
             active=db.execute("select active from sessions where sid=?",(s,)).fetchone()[0]
-            link=db.execute("select task from bindings where sid=?",(s,)).fetchone()
+            link=db.execute("select b.task from bindings b join task_index t on b.task=t.task where b.sid=? and t.scope=? and t.archived=0",(s,w)).fetchone()
             msg=(d.get("last_assistant_message") or "").strip()
             progress=re.fullmatch(r"(?:进度[：:]\s*(.{3,300})|(步骤[^\n]{2,240}完成[。！]?))",msg)
             if active and link and progress and not SECRET.search(msg):
@@ -398,11 +415,12 @@ def handle(db,d):
         match=PAGE.search(p)
         task=None
         parts=[]
-        if records or match or RECALL.search(p) or p.startswith(("新建任务","任务列表")):
+        if records or match or RECALL.search(p) or p.startswith(("新建任务","任务列表","归档任务","重开任务","归档列表")):
             task,notice=resolve(db,w,s,p,bool(records))
             if notice:
                 parts=[notice]
             if task:
+                db.execute("insert or replace into task_state values(?,?,0,?)",(w,task,time.time_ns()))
                 for kind,body in records:
                     save(db,w,task,kind,body)
                 db.execute("update sessions set active=1 where sid=?",(s,))
