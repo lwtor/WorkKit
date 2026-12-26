@@ -51,7 +51,7 @@ def copy(src,dest):
 LOCAL_FILES=("kit.py","workkit.py","flows.py","setup_hooks.py")
 
 
-def local_guard():
+def local_guard(status=None):
     if os.getenv("WORKKIT_HOME"):
         raise SystemExit("Unset WORKKIT_HOME before installing")
     if (RUN/"updater.json").exists() or (RUN/"sync.py").exists():
@@ -66,14 +66,48 @@ def local_guard():
     config=json.loads(hooks.read_text(encoding="utf-8-sig")) if hooks.exists() else {}
     expected=subprocess.list2cmdline([os.path.abspath(sys.executable),"-I",str((RUN/"workkit.py").resolve())])
     for event in ("SessionStart","UserPromptSubmit","Stop"):
-        matches=[h.get("command","") for group in config.get("hooks",{}).get(event,[])
-                 for h in group.get("hooks",[]) if "workkit.py" in h.get("command","").lower()]
-        if matches and matches!=[expected]:
-            raise SystemExit("Custom WorkKit hook present. No changes made.")
+        groups=config.get("hooks",{}).get(event,[])
+        matches=[g for g in groups if any("workkit.py" in h.get("command","").lower()
+                                           for h in g.get("hooks",[]))]
+        standard={"hooks":[{"type":"command","command":expected,"timeout":5}]}
+        if matches and matches!=[standard]:
+            raise SystemExit("Custom WorkKit hook in "+event+". No changes made.")
+        if status is not None:
+            status[event]="unchanged" if matches else "add"
     return hooks
 
 
+def local_plan(prepare=False):
+    files={}
+    events={}
+    blockers=[]
+    if sys.version_info<(3,11):
+        blockers.append("Python 3.11+ required")
+    for name in LOCAL_FILES:
+        src=BASE/name
+        target=RUN/name
+        if not src.is_file():
+            blockers.append("Missing source "+name)
+        elif target.is_symlink() or (target.exists() and not target.is_file()):
+            blockers.append("Unexpected target "+name)
+        elif not target.exists():
+            files[name]="create"
+        else:
+            files[name]="unchanged" if src.read_bytes()==target.read_bytes() else "backup-and-replace"
+    try:
+        local_guard(events)
+    except SystemExit as error:
+        blockers.append(str(error))
+    except (ValueError,OSError,sqlite3.Error,TypeError,AttributeError):
+        blockers.append("Cannot verify existing local configuration")
+    return dict(files=files,hooks={} if prepare else events,blockers=blockers,
+                python="3.11+",packages=[],network=False,schedule=False)
+
+
 def install_local(prepare):
+    report=local_plan(prepare)
+    if report["blockers"]:
+        raise SystemExit(", ".join(report["blockers"]))
     hooks=local_guard()
     for name in LOCAL_FILES:
         copy(BASE/name,RUN/name)
@@ -87,10 +121,16 @@ def install_local(prepare):
 
 def run():
     parser=argparse.ArgumentParser()
-    parser.add_argument("action",choices=["local","join","create","refresh","enable","disable"])
+    parser.add_argument("action",choices=["plan-local","local","join","create","refresh","enable","disable"])
     parser.add_argument("repo",nargs="?")
     parser.add_argument("--prepare-only",action="store_true")
     args=parser.parse_args()
+    if args.action=="plan-local":
+        if args.repo:
+            parser.error("plan-local takes no repository")
+        report=local_plan(args.prepare_only)
+        print(json.dumps(report,indent=2))
+        raise SystemExit(int(bool(report["blockers"])))
     if args.action=="local":
         if args.repo or sys.version_info<(3,11):
             parser.error("local needs Python 3.11+ and no repository argument")

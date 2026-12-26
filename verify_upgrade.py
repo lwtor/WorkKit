@@ -65,3 +65,18 @@ with tempfile.TemporaryDirectory() as tmp:
         else:
             raise AssertionError("paired database")
 print("PASS local-only install")
+import json
+with tempfile.TemporaryDirectory() as tmp:
+    root=Path(tmp)/"elsewhere"
+    codex=Path(tmp)/"codex"
+    with patch.object(install,"ROOT",root),patch.object(install,"RUN",root/"runtime"),patch.dict(os.environ,{"CODEX_HOME":str(codex)}):
+        os.environ.pop("WORKKIT_HOME",None)
+        report=install.local_plan()
+        assert not report["blockers"] and len(report["files"])==4
+        assert not root.exists() and not codex.exists()
+        codex.mkdir()
+        other=dict(hooks=dict(Stop=[dict(hooks=[dict(command="custom workkit.py")])]))
+        (codex/"hooks.json").write_text(json.dumps(other))
+        assert install.local_plan()["blockers"]
+        assert not root.exists()
+print("PASS local preflight")

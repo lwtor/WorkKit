@@ -335,3 +335,9 @@ python3 -I -B kit.py rollback-copy ./skills/review ./project --host codex --revi
 全新设备可运行 `python3 install.py local --prepare-only` 只放置本机工具，或运行 `python3 install.py local` 同时接入 Codex Hook。请在 /hooks 核对信任。无需 GitHub CLI、pip 或远端仓库，不启用定时任务、网页后台、同步或自动更新。命令位于 ~/.workkit/runtime/kit.py。检测到完整安装或已配对数据库时停止。以后需要同步，可按 BOOTSTRAP.md 使用相同解释器升级为完整安装。
 
 本轮决定：在实际写入前增加本机安装预检，明确列出潜在钩子冲突。
+
+### 2.6.1 安装预检
+
+执行 `python3 install.py plan-local` 预览本机安装。添加 --prepare-only 可查看仅准备 CLI 时的文件清单。create、unchanged、backup-and-replace 分别表示新增、不变、备份后替换。blockers 非空时返回 1。预检不会创建运行目录或改写 Hook。真正安装会再次检查。
+
+本轮决定：停用本机 Hook 时复用相同的精确匹配，遇到自定义配置保持原样。
