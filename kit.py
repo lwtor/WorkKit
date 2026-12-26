@@ -2,6 +2,7 @@
 import argparse
 import sqlite3
 import os
+import tempfile
 import sys
 from contextlib import closing
 import hashlib
@@ -190,6 +191,64 @@ def apply(root, project, host):
     return rows
 
 
+def change_copy(source_dir, project, host, revision, rollback=False):
+    rows=plan(source_dir,project,host)
+    if len(rows)!=1 or not (source_dir/"SKILL.md").is_file():
+        raise ValueError("Specify exactly one skill directory")
+    row=rows[0]
+    if not row.get("managed") or row.get("revision")!=revision:
+        raise ValueError("Unmanaged copy or stale revision")
+    allowed=("unchanged","update-available") if rollback else ("update-available",)
+    if row["status"] not in allowed:
+        raise ValueError("No eligible change")
+    dest=Path(row["destination"])
+    source=Path(row["path"])
+    key=file_key(dest)
+    if not dest.resolve().is_relative_to(project.resolve()) or dest.stat().st_nlink!=1:
+        raise ValueError("Unexpected target")
+    with closing(ledger()) as db, db:
+        db.execute("begin immediate")
+        stored=db.execute("select sha,previous from deployed where target=? and revision=? and source=?",
+                          (key,revision,file_key(source))).fetchone()
+        if not stored:
+            raise ValueError("Refresh the plan")
+        digest,previous=stored
+        old=dest.read_bytes()
+        if hashlib.sha256(old).hexdigest()!=digest:
+            raise ValueError("Target edited")
+        new=previous if rollback else source.read_bytes()
+        if new is None:
+            raise ValueError("No backup available")
+        sha=hashlib.sha256(new).hexdigest()
+        if not rollback and sha!=row["sha256"]:
+            raise ValueError("Source changed")
+        if sha==digest:
+            raise ValueError("No content change")
+        # Commit the recovery copy before touching the project file.
+        db.execute("create table if not exists recovery(target text primary key,revision integer,content blob)")
+        db.execute("insert or replace into recovery values(?,?,?)",(key,revision,old))
+        db.commit()
+        db.execute("begin immediate")
+        if plan(source_dir,project,host)!=rows:
+            raise ValueError("Plan changed")
+        handle=tempfile.NamedTemporaryFile(dir=dest.parent,delete=False)
+        temp=Path(handle.name)
+        try:
+            with handle as output:
+                output.write(new)
+                output.flush()
+                os.fsync(output.fileno())
+            if linked(dest) or dest.read_bytes()!=old or file_key(dest)!=key:
+                raise ValueError("Destination changed")
+            os.replace(temp,dest)
+            db.execute("update deployed set sha=?,revision=?,previous=? where target=?",
+                       (sha,revision+1,old,key))
+            db.execute("delete from recovery where target=?",(key,))
+        finally:
+            temp.unlink(missing_ok=True)
+    return dict(status="rolled-back" if rollback else "updated",revision=revision+1,sha256=sha)
+
+
 def duplicate_groups(db):
     """Only whitespace variants within the same scope are candidates."""
     db.create_function("compact", 1, lambda body: " ".join(body.split()))
@@ -375,11 +434,13 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     lint = commands.add_parser("audit")
     lint.add_argument("source", type=Path)
-    for command in ("plan", "apply"):
+    for command in ("plan", "apply", "update-copy", "rollback-copy"):
         preview = commands.add_parser(command)
         preview.add_argument("source", type=Path)
         preview.add_argument("project", type=Path)
         preview.add_argument("--host", choices=TARGETS, required=True)
+        if command in ("update-copy","rollback-copy"):
+            preview.add_argument("--revision",type=int,required=True)
     for command in ("review", "folded", "fold", "undo"):
         sub = commands.add_parser(command)
         if command in ("fold", "undo"):
@@ -394,6 +455,10 @@ def main():
     flows.register(commands)
     args = parser.parse_args()
     try:
+        if args.command in ("update-copy","rollback-copy"):
+            result=change_copy(args.source,args.project,args.host,args.revision,args.command=="rollback-copy")
+            print(json.dumps(result))
+            return 0
         if args.command in ("serve","query"):
             reader(args,workkit)
             return 0

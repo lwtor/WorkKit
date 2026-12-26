@@ -58,3 +58,33 @@ with TemporaryDirectory() as tmp:
         assert kit.apply(skill, linked, "codex")[0]["status"] == "blocked"
         assert not (bad / "skills").exists()
 print("PASS kit")
+with TemporaryDirectory() as tmp:
+    root=Path(tmp)
+    wk.HOME=root/".state"
+    project=root/"project"
+    project.mkdir()
+    skill=root/"review"
+    skill.mkdir()
+    source=skill/"SKILL.md"
+    source.write_text(GOOD,encoding="utf8")
+    old=source.read_bytes()
+    dest=Path(kit.apply(skill,project,"codex")[0]["destination"])
+    source.write_text(GOOD+" v2",encoding="utf8")
+    def change(rev,back=False):
+        return kit.change_copy(skill,project,"codex",rev,back)
+    def reject(rev,back):
+        prior=dest.read_bytes()
+        try:
+            change(rev,back)
+        except ValueError:
+            assert dest.read_bytes()==prior
+            return
+        raise AssertionError("accepted invalid revision")
+    reject(1,True)
+    assert change(1)["revision"]==2 and dest.read_bytes()==source.read_bytes()
+    reject(1,True)
+    assert change(2,True)["revision"]==3 and dest.read_bytes()==old
+    dest.write_text("local")
+    reject(3,False)
+    reject(3,True)
+print("PASS managed revisions and rollback")

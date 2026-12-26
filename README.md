@@ -275,3 +275,16 @@ JSON Lines 和 MCP 在同一只读事务内检查范围并查询数据。项目�
 apply 创建文件后会将规范化路径的摘要、内容摘要和修订号写入本机 deployments.sqlite。plan 显示 managed、revision、source_changed 和 target_changed。既有同内容文件不会自动纳入管理。源更新显示 update-available，目标手改显示 target-edited，普通 apply 不覆盖。旧版本创建的文件没有清单，按未托管处理。
 
 本轮决定：更新和回退都要求指定单个技能、核对修订号并验证目标未被手工修改。
+
+### 2.3.1 托管技能更新与回退
+
+先 plan 核对当前修订号和源内容，只对单个技能目录操作。
+
+```sh
+python3 -I -B kit.py update-copy ./skills/review ./project --host codex --revision 1
+python3 -I -B kit.py rollback-copy ./skills/review ./project --host codex --revision 2
+```
+
+每次成功操作修订号加一。回退将当前文件与上一次备份互换。只保留上一份正文，存于本机 deployments.sqlite，未加密。回退时仍需原源目录可读取且通过检查。文件替换和数据库提交是两步，异常断电后请先 plan 核对，若显示手改冲突请保留文件和数据库人工核对。请勿同时编辑目标。
+
+本轮决定：把项目、活跃任务和归档任务加入工作台，保持后台查询只读。
