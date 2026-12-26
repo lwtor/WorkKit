@@ -22,6 +22,14 @@ def open_db():
     db.executescript("""
     pragma journal_mode=WAL;
     create table if not exists events(id integer primary key, scope text, sid text, kind text, body text, unique(scope,sid,kind,body));
+    create table if not exists folds(hidden integer primary key, kept integer not null, token text not null);
+    create index if not exists fold_parent on folds(kept);
+    create trigger if not exists unfold_delete after delete on events begin
+        delete from folds where hidden=old.id or kept=old.id;
+    end;
+    create trigger if not exists unfold_edit after update of body on events begin
+        delete from folds where hidden=old.id or kept=old.id;
+    end;
     create table if not exists terms(scope text, word text, ref integer, primary key(scope,word,ref));
     create table if not exists turns(sid text, tid text, used integer, primary key(sid,tid));
     create table if not exists sessions(sid text primary key, last_event text, active integer default 0);
@@ -259,7 +267,7 @@ def render(lines,budget,task,page):
 def preferences(db,w,p):
     rows={}
     for k in sorted(keys(p)-{"以后","记住","今后","一下","帮我","请记","我们","一个","增加","使用","我的","所有","需要","要求","每次","希望","不要","现在","开始"})[:48]:
-        for ref, in db.execute("select ref from terms where scope in (?, 'global') and word=? order by ref desc limit 8",(w,k)):
+        for ref, in db.execute("select ref from terms where scope in (?, 'global') and word=? and ref not in (select hidden from folds) order by ref desc limit 8",(w,k)):
             rows[ref]=rows.get(ref,0)+1
     out=[]
     for i in sorted(rows,key=lambda i:(rows[i],i),reverse=True)[:5]:
@@ -267,7 +275,7 @@ def preferences(db,w,p):
         if body!=p:
             out.append(f"偏好#{i} {body}")
     if not out and re.search("偏好|记得|记忆",p):
-        out.extend(f"偏好#{i} {b}" for i,b in db.execute("select id,body from events where scope=? and kind='pref' order by id desc limit 3",(w,)))
+        out.extend(f"偏好#{i} {b}" for i,b in db.execute("select id,body from events where scope=? and kind='pref' and id not in (select hidden from folds) order by id desc limit 3",(w,)))
     return out
 
 def wait_peer(db,d,w):

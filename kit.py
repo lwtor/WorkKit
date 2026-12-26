@@ -129,6 +129,49 @@ def apply(root, project, host):
     return rows
 
 
+def duplicate_groups(db):
+    """Only whitespace variants within the same scope are candidates."""
+    db.create_function("compact", 1, lambda body: " ".join(body.split()))
+    sql = """select scope,compact(body)
+             from events where kind='pref' and id not in (select hidden from folds) and id not in (select kept from folds)
+             group by scope,compact(body) having count(*)>1 order by max(id) desc limit 50"""
+    groups = []
+    for scope, text in db.execute(sql):
+        records = [dict(id=i, body=b) for i,b in db.execute(
+            """select id,body from events where scope=? and kind='pref'
+            and compact(body)=? and id not in (select hidden from folds) and id not in (select kept from folds) order by id desc""",
+            (scope,text))]
+        if len(records)<2:
+            continue
+        token = hashlib.sha256(json.dumps([scope,records]).encode()).hexdigest()
+        groups.append(dict(scope=scope, keep=records[0]["id"], records=records, token=token))
+    return groups
+
+
+def review(db, action, token):
+    if action=="review":
+        return duplicate_groups(db)
+    if action=="folded":
+        return [dict(hidden=h, kept=k, token=t) for h,k,t in
+                db.execute("select hidden,kept,token from folds order by kept desc")]
+    with db:
+        db.execute("begin immediate")
+        if action=="undo":
+            changed = db.execute("delete from folds where token=?", (token,)).rowcount
+            if not changed:
+                raise ValueError("No matching fold")
+            return dict(restored=changed)
+        if action!="fold":
+            raise ValueError("Unknown operation")
+        for group in duplicate_groups(db):
+            if group["token"]==token:
+                keep = group["keep"]
+                db.executemany("insert into folds values(?,?,?)",
+                    [(entry["id"],keep,token) for entry in group["records"][1:]])
+                return dict(kept=keep,token=token)
+        raise ValueError("Group changed or missing, review again")
+
+
 def main():
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import flows
@@ -142,9 +185,18 @@ def main():
         preview.add_argument("source", type=Path)
         preview.add_argument("project", type=Path)
         preview.add_argument("--host", choices=TARGETS, required=True)
+    for command in ("review", "folded", "fold", "undo"):
+        sub = commands.add_parser(command)
+        if command in ("fold", "undo"):
+            sub.add_argument("token")
     flows.register(commands)
     args = parser.parse_args()
     try:
+        if args.command in ("review", "folded", "fold", "undo"):
+            with closing(workkit.open_db()) as db:
+                result=review(db,args.command,getattr(args,"token",None))
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0
         if args.command == "flow":
             with closing(workkit.open_db()) as db:
                 print(json.dumps(flows.run(db, args), ensure_ascii=False, indent=2))
