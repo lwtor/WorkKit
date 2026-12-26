@@ -1,0 +1,82 @@
+"""Ordered, append-only SQLite schema versions. Version zero includes legacy installs."""
+
+from sqlite3 import Connection, complete_statement
+
+BASELINE = """
+
+    create table if not exists events(id integer primary key, scope text, sid text, kind text, body text, unique(scope,sid,kind,body));
+    create table if not exists task_activity(seq integer primary key autoincrement,ref integer unique not null);
+    create trigger if not exists drop_activity after delete on events begin
+        delete from task_activity where ref=old.id;
+    end;
+    create view if not exists ordered_notes as
+        select e.*,coalesce(a.seq,0) as activity from events e left join task_activity a on a.ref=e.id;
+    create table if not exists pref_sources(pref integer,source integer,primary key(pref,source));
+    create index if not exists by_source on pref_sources(source);
+    create trigger if not exists unlink_source_delete after delete on events begin
+        delete from pref_sources where pref=old.id or source=old.id;
+    end;
+    create trigger if not exists unlink_source_edit after update of body on events when old.body!=new.body begin
+        delete from pref_sources where pref=old.id or source=old.id;
+    end;
+    create table if not exists folds(hidden integer primary key, kept integer not null, token text not null);
+    create table if not exists muted_prefs(ref integer primary key);
+    create trigger if not exists forget_muted after delete on events begin
+        delete from muted_prefs where ref=old.id;
+    end;
+    create view if not exists inactive_prefs as
+        select hidden from folds union all select ref from muted_prefs;
+    create index if not exists fold_parent on folds(kept);
+    create trigger if not exists unfold_delete after delete on events begin
+        delete from folds where hidden=old.id or kept=old.id;
+    end;
+    create trigger if not exists unfold_edit after update of body on events begin
+        delete from folds where hidden=old.id or kept=old.id;
+    end;
+    create table if not exists terms(scope text, word text, ref integer, primary key(scope,word,ref));
+    create table if not exists turns(sid text, tid text, used integer, primary key(sid,tid));
+    create table if not exists sessions(sid text primary key, last_event text, active integer default 0);
+    create table if not exists reductions(sid text,tid text,amount integer,primary key(sid,tid));
+    create table if not exists sync_events(eid text primary key,name text,doc text,sent integer);
+    create index if not exists by_name on sync_events(name);
+    create table if not exists sync_config(key text primary key,value text);
+    create table if not exists bindings(sid text primary key, task text not null);
+    create table if not exists tasks(scope text, task text, primary key(scope,task));
+    create table if not exists projects(alias text primary key,scope text unique not null);
+    create table if not exists project_links(directory text primary key,scope text not null);
+    create table if not exists task_info(scope text,task text,title text,primary key(scope,task));
+    create table if not exists task_state(scope text,task text,archived integer,updated integer,primary key(scope,task));
+    create view if not exists task_index as
+        select t.scope,t.task,m.title,coalesce(a.archived,0) archived,coalesce(a.updated,0) updated
+        from tasks t left join task_info m using(scope,task) left join task_state a using(scope,task);
+    create index if not exists by_title on task_info(scope,title);
+    create index if not exists task_events on events(scope,sid,kind,id);
+    """
+MIGRATIONS = (BASELINE,)
+
+
+def version(db: Connection) -> int:
+    return int(db.execute("pragma user_version").fetchone()[0])
+
+
+def migrate(db: Connection, migrations: tuple[str, ...] = MIGRATIONS) -> None:
+    if db.in_transaction:
+        raise RuntimeError("Schema migration requires a fresh connection")
+    if version(db) == len(migrations):
+        return
+    with db:
+        db.execute("begin immediate")
+        current = version(db)
+        if not 0 <= current <= len(migrations):
+            raise RuntimeError("Unsupported workspace schema")
+        for number, script in enumerate(migrations[current:], current + 1):
+            # executescript would commit the caller's transaction before running DDL.
+            pending = ""
+            for char in script:
+                pending += char
+                if char == ";" and complete_statement(pending):
+                    db.execute(pending)
+                    pending = ""
+            if pending.strip():
+                raise ValueError("Incomplete migration")
+            db.execute(f"pragma user_version={number}")
