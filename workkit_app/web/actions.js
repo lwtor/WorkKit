@@ -14,6 +14,8 @@ async function dispatch(a) {
     else location.hash = n;
     return;
   }
+  if (k === "findruns") return findRuns();
+  if (k === "runpage") return dialogFn(k, +n);
   if (k == "insights") return flowInsights(+n);
   if (k === "compose") return composeSkills();
   if (k === "addstep" || k === "removestep") return dialogFn(k, n);

@@ -1,5 +1,6 @@
 const {
   flowPage,
+  findRuns,
   flowInsights,
   openRun,
   startDialog,
@@ -182,6 +183,60 @@ const {
     );
     $("modal").scrollTop = 0;
   }
+  async function findRuns(query = "", state = "", page = 1) {
+    const r = await api("flow-search", { query, state, page });
+    const states = { "": "全部状态", ...flowStates, failed: "失败待重试" };
+    const options = Object.entries(states)
+      .map(
+        ([k, v]) =>
+          '<option value="' +
+          k +
+          '" ' +
+          (k === state ? "selected" : "") +
+          ">" +
+          v +
+          "</option>",
+      )
+      .join("");
+    const rows = r.rows
+      .map(
+        (x) =>
+          '<article class="resumeEntry"><div class="resumeBody"><b>' +
+          E(x.name) +
+          "</b> " +
+          pill(x.failed ? "失败待重试" : flowStates[x.state]) +
+          "<p>" +
+          E(x.id.slice(0, 12)) +
+          " · " +
+          x.completed +
+          "/" +
+          x.total +
+          " 步 · " +
+          E(timeLabel(x.updated * 1000)) +
+          "</p></div>" +
+          btn("打开", "flow:" + x.id, "thin") +
+          "</article>",
+      )
+      .join("");
+    dialog(
+      "查找全部运行",
+      field("流程名称或编号前缀", "runSearch", query) +
+        '<label>状态<select id="runState">' +
+        options +
+        "</select></label>" +
+        btn("查询", "ok", "primary") +
+        "<p>第 " +
+        page +
+        " 页</p>" +
+        (rows || blank("没有匹配的运行")),
+      (page > 1 ? btn("上一页", "runpage:" + (page - 1)) : "") +
+        (r.more ? btn("下一页", "runpage:" + (page + 1)) : ""),
+      (k, n) =>
+        k === "runpage"
+          ? findRuns(query, state, n)
+          : findRuns($("runSearch").value, $("runState").value),
+    );
+  }
   function flowPage() {
     const group = (label, rows) =>
       panel(
@@ -198,7 +253,8 @@ const {
     return (
       title(
         "等待中的流程优先显示。未结束和已结束各取最近 15 项。",
-        btn("流程复盘", "insights:1") +
+        btn("查找全部运行", "findruns") +
+          btn("流程复盘", "insights:1") +
           btn("新建流程", "newrun", "primary", "plus"),
       ) +
       '<div class="col"><div class="tabs">' +
@@ -354,6 +410,7 @@ const {
 
   return {
     flowPage,
+    findRuns,
     flowInsights,
     openRun,
     startDialog,

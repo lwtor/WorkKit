@@ -8,6 +8,7 @@ from workkit_app.application.flows import (
     load_spec,
     recent,
     repeat,
+    search_runs,
     setup,
     show,
     start,
@@ -32,6 +33,12 @@ def register(commands):
         cmd.add_argument("note")
     flow.add_parser("insights").add_argument("--page", type=int, default=1)
     flow.add_parser("list")
+    search = flow.add_parser("search")
+    search.add_argument("query", nargs="?", default="")
+    search.add_argument(
+        "--state", choices=["active", "waiting", "failed", "completed", "cancelled"], default=""
+    )
+    search.add_argument("--page", type=int, default=1)
 
 
 def run(db, args):
@@ -46,6 +53,8 @@ def run(db, args):
         return start(db, load_spec(args.file))
     if args.action == "context":
         return context(db, args.id)
+    if args.action == "search":
+        return search_runs(db, args.query, args.state, args.page)
     if args.action == "list":
         return recent(db)
     if args.action != "show":

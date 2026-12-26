@@ -273,3 +273,37 @@ def insights(db: Connection, page: int = 1) -> dict[str, Any]:
             )
         )
     return dict(page=page, more=len(groups) > 10, groups=report)
+
+
+def search_runs(db: Connection, query: str = "", state: str = "", page: int = 1) -> dict[str, Any]:
+    """Search the full run archive without exposing notes, steps or rules."""
+    if (
+        not isinstance(query, str)
+        or len(query) > 100
+        or type(page) is not int
+        or not 1 <= page <= 100000
+    ):
+        raise ValueError("Invalid flow query or page")
+    if state not in ("", "active", "waiting", "failed", "completed", "cancelled"):
+        raise ValueError("Invalid flow status")
+    setup(db)
+    db.create_function(
+        "flow_name", 1, lambda raw: json.loads(raw)["name"].casefold(), deterministic=True
+    )
+    rows = runs.search(db, query.strip().casefold(), state, (page - 1) * 15).fetchall()
+    items = []
+    for key, raw, status, pos, rev, stamp, action in rows[:15]:
+        spec = json.loads(raw)
+        items.append(
+            dict(
+                id=key,
+                name=spec["name"],
+                state=status,
+                failed=status == "waiting" and action == "fail",
+                completed=pos,
+                total=len(spec["steps"]),
+                revision=rev,
+                updated=stamp,
+            )
+        )
+    return dict(page=page, more=len(rows) > 15, rows=items)

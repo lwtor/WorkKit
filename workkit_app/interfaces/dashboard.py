@@ -240,6 +240,7 @@ LOCAL_ACTIONS = {
     "packages",
     "package-diff",
     "flow-insights",
+    "flow-search",
     "lessons",
     "promote",
     "task-detail",
@@ -291,6 +292,8 @@ def action(db, d):
         from workkit_app.infrastructure.catalog import recent_packages
 
         return recent_packages(wk.HOME)
+    if op == "flow-search":
+        return flows.search_runs(db, d.get("query", ""), d.get("state", ""), d.get("page", 1))
     if op == "flow-insights":
         with db:
             db.execute("begin")

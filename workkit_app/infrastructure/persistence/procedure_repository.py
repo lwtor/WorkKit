@@ -112,3 +112,15 @@ def setup(db: sqlite3.Connection) -> None:
         run text, revision integer, position integer, action text, note text,
         stamp integer, primary key(run,revision))""")
     db.execute("create index if not exists by_updated on runs(updated desc)")
+
+
+def search(db: sqlite3.Connection, query: str, state: str, offset: int) -> sqlite3.Cursor:
+    return db.execute(
+        """select r.id,r.spec,r.state,r.position,r.revision,r.updated,
+        coalesce(l.action,'') from runs r
+        left join run_log l on l.run=r.id and l.revision=r.revision
+        where (?='' or r.state=? or (?='failed' and r.state='waiting' and l.action='fail'))
+        and (?='' or instr(r.id,?)=1 or instr(flow_name(r.spec),?)>0)
+        order by r.updated desc,r.rowid desc limit 16 offset ?""",
+        (state, state, state, query, query, query, offset),
+    )

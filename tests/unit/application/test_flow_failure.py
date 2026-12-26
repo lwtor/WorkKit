@@ -23,3 +23,20 @@ def test_retry_preserves_previous_step(db, workspace):
     report = workspace / "result.md"
     flows.export_run(db, key, str(report))
     assert "步骤失败" in report.read_text(encoding="utf8")
+
+
+def test_full_archive_search(db):
+    flows.setup(db)
+    keys = [
+        flows.start(db, dict(name=f"年度 Plan{i}", steps=["private body"]))["id"] for i in range(33)
+    ]
+    for i in (0, 1):
+        flows.advance(db, keys[i], 0, "fail" if not i else "wait", "private note")
+    matches = flows.search_runs(db, "PLAN", "active")
+    assert len(matches["rows"]) == 15 and matches["more"] and "private" not in str(matches)
+    assert flows.search_runs(db, "年度", "active", 3)["rows"][0]["id"] == keys[2]
+    assert flows.search_runs(db, keys[0][:16].upper(), "failed")["rows"][0]["failed"]
+    assert len(flows.search_runs(db, state="waiting")["rows"]) == 2
+    assert not flows.search_runs(db, "%")["rows"]
+    with pytest.raises(ValueError):
+        flows.search_runs(db, page=True)
