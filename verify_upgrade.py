@@ -104,3 +104,41 @@ with tempfile.TemporaryDirectory() as tmp:
         install.disable_local()
         assert set(files)==set(codex.iterdir())
 print("PASS disable preserves third-party hooks")
+
+from setup_hooks import merge
+windows=Path(r"C:\Users\Demo User\WorkKit\runtime\workkit.py")
+with patch.object(sys,"executable",r"C:\Program Files\Python312\python.exe"):
+    sample=merge({},windows)
+    expected=r'"C:\Program Files\Python312\python.exe" -I "C:\Users\Demo User\WorkKit\runtime\workkit.py"'
+    assert sample["hooks"]["Stop"][0]["hooks"][0]["command"]==expected
+    assert len(merge(sample,windows)["hooks"]["Stop"])==1
+    assert not merge(sample,windows,True)["hooks"]["Stop"]
+with tempfile.TemporaryDirectory() as tmp:
+    root=Path(tmp)/"Local"
+    codex=Path(tmp)/"Code"
+    with patch.object(install,"ROOT",root),patch.object(install,"RUN",root/"runtime"),patch.dict(os.environ,{"CODEX_HOME":str(codex)}):
+        os.environ.pop("WORKKIT_HOME",None)
+        install.install_local(False)
+        assert all(v=="unchanged" for v in install.local_plan()["hooks"].values())
+        old=install.RUN/"flows.py"
+        old.write_text("# previous version")
+        assert install.local_plan()["files"]["flows.py"]=="backup-and-replace"
+        install.install_local(False)
+        assert old.read_bytes()==Path("flows.py").read_bytes()
+        saved=list(install.RUN.glob("flows.bak-*"))
+        assert len(saved)==1 and saved[0].read_text()=="# previous version"
+        install.install_local(False)
+        assert list(install.RUN.glob("flows.bak-*"))==saved
+        config=codex/"hooks.json"
+        existing=json.loads(config.read_bytes())
+        existing["hooks"]["Stop"][0]["hooks"][0]["timeout"]=17
+        config.write_text(json.dumps(existing))
+        assert install.local_plan()["blockers"]
+        try:
+            install.disable_local()
+        except SystemExit:
+            pass
+        else:
+            raise AssertionError("custom hook removed")
+        assert json.loads(config.read_bytes())==existing
+print("PASS quoted paths, upgrades and customized hook preservation")

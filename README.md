@@ -371,3 +371,9 @@ python3 -I -B kit.py rollback-copy ./skills/review ./project --host codex --revi
 使用 `python3 -I -B kit.py flow repeat ID` 从旧运行的清单快照创建一个独立运行。新运行从第一步、版本 0 开始，不继承等待状态、历史说明或输出，也不改变原运行。清单文本本身会保留，复用前请检查规则是否仍适用。
 
 本轮决定：复查安装路径与重复升级，核实 Windows 和 macOS 远端回归。
+
+### 2.9.0 安装和数据回归
+
+[维护手册](MAINTENANCE.md) 增加纯本机模式维护与恢复演练说明。测试覆盖 Windows 空格路径、重复升级、定制 Hook 和摘要匹配但数据库不可读的情况。
+
+本轮决定：在扩展更多能力前拆分命令模块，并增加单一入口的兼容测试。

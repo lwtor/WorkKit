@@ -49,3 +49,25 @@ with TemporaryDirectory() as temp:
     assert db.execute("select count(*) from events").fetchone()[0]==2
     db.close()
 print("PASS SQLite snapshot + verification")
+with TemporaryDirectory() as temp:
+    wk.HOME=Path(temp)/"original"
+    db=wk.open_db()
+    db.close()
+    folder=Path(temp)/"copy"
+    kit.backup(wk.HOME,folder)
+    (folder/"state.sqlite").write_bytes(b"invalid database")
+    import json
+    import hashlib
+    manifest=folder/"manifest.json"
+    data=json.loads(manifest.read_bytes())
+    data["files"]["state.sqlite"]=dict(bytes=16,sha256=hashlib.sha256(b"invalid database").hexdigest())
+    manifest.write_text(json.dumps(data))
+    assert kit.verify_backup(folder)==data
+    target=Path(temp)/"invalid"
+    try:
+        kit.rehearse(folder,target,wk.HOME)
+    except sqlite3.DatabaseError:
+        assert not target.exists()
+    else:
+        raise AssertionError("invalid database accepted")
+print("PASS damaged rehearsal input")

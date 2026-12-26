@@ -31,3 +31,10 @@ python verify_all.py --mcp --browser chrome
 ## 数据边界
 
 任务、流程、偏好和分发备份默认是本机明文。共享事件和共享能力使用独立加密包。演练命令不会减少线上历史。MCP、CLI 的输出和导出的 Markdown 均可能含私人信息，限定项目范围后再使用。
+
+## 纯本机安装维护
+
+- plan-local 只检查。local --prepare-only 放置 CLI 文件，local 增加用户级 Hook。后续在原解释器中重复 local 更新。相同内容不重复备份，变更文件先留备份。
+- 本机模式不安装网页程序、同步程序或第三方包。若只想停止记忆接入，使用 disable-local。修改过的 Hook 会阻止自动停用。
+- 本机备份先用 kit.py backup，再用 verify-backup。最后以 rehearse 验证文件可读和历史任务关联。仅凭文件摘要相符不能保证 SQLite 数据有效。三条命令都不迁移密钥和调度。
+- verify_upgrade.py 覆盖旧表、工作目录含空格、Windows 引号、重复升级和自定义 Hook。verify_backup.py 覆盖 WAL 快照、清单损坏、数据库损坏和既有目标保护。
