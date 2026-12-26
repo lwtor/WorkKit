@@ -1,0 +1,109 @@
+function render() {
+  nav();
+  const bodies = {
+    home,
+    tasks: taskView,
+    flows: flowPage,
+    memory: () =>
+      title(
+        data.localOnly
+          ? "本机偏好和任务历史"
+          : "查看和维护 WorkKit 的本机记录与跨设备交接",
+        (data.localOnly ? "" : btn("新建共享记录", "newshare")) +
+          btn("新增记忆", "newmem", "primary", "plus"),
+      ) +
+      panel(
+        "记忆记录",
+        '<div class="gap">' +
+          (filter === "跨设备"
+            ? ""
+            : '<input class="search" id="scope" placeholder="范围编号前缀或全局" maxlength="64" value="' +
+              E(memScope) +
+              '">') +
+          filterBar(
+            data.localOnly
+              ? ["全部", "偏好", "任务"]
+              : ["全部", "偏好", "任务", "跨设备"],
+          ) +
+          "</div>",
+        btn("整理偏好", "reviews:candidates", "thin"),
+      ),
+    skills: () =>
+      title("发现 本机技能及插件缓存。缓存不代表已启用，系统与插件文件只读。") +
+      panel(
+        "已发现的技能",
+        '<div class="gap">' +
+          filterBar(["全部", "Codex", "Agents", "系统", "插件缓存"]) +
+          "</div>",
+      ),
+    assets: () =>
+      title(
+        "已登记的 Markdown 能力随私库同步，不执行附带脚本。",
+        btn("从 Skills 导入", "go:skills") +
+          btn("添加能力", "newasset", "primary", "plus"),
+      ) +
+      panel(
+        "共享能力",
+        '<div class="gap">' +
+          filterBar(["全部", "Skill", "个人规则", "工作流程"]) +
+          "</div>",
+      ),
+    tokens,
+    devices,
+    sync: syncPage,
+    updates,
+  };
+  $("content").innerHTML =
+    (data.job.op && !data.job.done ? note("后台操作进行中，请稍候…") : "") +
+    bodies[page()]();
+  results();
+  if ($("q"))
+    $("q").oninput = (e) => {
+      taskPage = memPage = 1;
+      q = e.target.value;
+      results();
+    };
+  if ($("scope"))
+    $("scope").oninput = (e) => {
+      memScope = e.target.value.trim();
+      memPage = 1;
+      results();
+    };
+  if ($("range"))
+    $("range").onchange = (e) => {
+      days = +e.target.value;
+      render();
+    };
+}
+
+const field = (name, id, value = "", type = "input", lock = false) =>
+  "<label>" +
+  E(name) +
+  (type == "area"
+    ? '<textarea rows="7" id="' + id + '">' + E(value) + "</textarea>"
+    : '<input autocomplete="off" id="' +
+      id +
+      '" ' +
+      (lock ? "readonly" : "") +
+      ' value="' +
+      E(value) +
+      '">') +
+  "</label>";
+function dialog(title, body, buttons, fn) {
+  dialogFn = fn;
+  $("modal").innerHTML =
+    '<div class="between"><h2>' +
+    E(title) +
+    "</h2>" +
+    btn("关闭", "close", "link", "close") +
+    '</div><div class="gap">' +
+    body +
+    '</div><div id="error" role="alert"></div><div class="row right wrap gap">' +
+    buttons +
+    "</div>";
+  if (!$("modal").open) $("modal").showModal();
+}
+const save = (s = "保存") => btn(s, "ok", "primary");
+function confirmAction(s, info, fn) {
+  dialog(s, note(info), btn("取消", "close") + save("确认"), fn);
+}

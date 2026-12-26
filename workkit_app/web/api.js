@@ -1,0 +1,51 @@
+async function api(op, args = {}) {
+  const res = await fetch("/api", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-WorkKit": "__TOKEN__" },
+    body: JSON.stringify({ ...args, op }),
+  });
+  const x = await res.json();
+  if (x.error && op != "state") throw Error(x.error);
+  if (!res.ok) throw Error(x.error);
+  return x;
+}
+function toast(s) {
+  $("toast").hidden = false;
+  $("toast").textContent = s;
+  clearTimeout(timer);
+  timer = setTimeout(() => ($("toast").hidden = true), 3500);
+}
+function err(e) {
+  if ($("modal").open) $("error").textContent = e.message;
+  else toast(e.message);
+}
+async function refresh() {
+  data = await api("state");
+  render();
+  if (data.job.op && !data.job.done) watch();
+}
+async function run(op, args = {}) {
+  const r = await api(op, args);
+  $("modal").close();
+  toast(r.queued ? "操作已提交，正在执行…" : "已保存");
+  await refresh();
+}
+function watch() {
+  clearTimeout(jobTimer);
+  jobTimer = setTimeout(async () => {
+    try {
+      await refresh();
+      let j = data.job;
+      if (j.done)
+        toast(
+          j.ok
+            ? j.result === "up-to-date"
+              ? "已是最新版本"
+              : "操作完成"
+            : "未完成，请检查网络、权限或运行状态",
+        );
+    } catch (e) {
+      err(e);
+    }
+  }, 1800);
+}

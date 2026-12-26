@@ -32,6 +32,7 @@ from workkit_app.application.records import memory_rev as memory_rev
 from workkit_app.diagnostics import report
 from workkit_app.infrastructure.meter import Meter
 from workkit_app.interfaces.http_routes import make_handler
+from workkit_app.manifest import WEB_SCRIPTS
 from workkit_app.paths import ROOT, WEB, codex_home, dashboard_port
 
 LOCAL_ONLY = not (ROOT / "sync.py").is_file() or "--local" in sys.argv
@@ -417,7 +418,9 @@ def render_page() -> bytes:
     page = (WEB / "index.html").read_bytes()
     return (
         page.replace(b"/*WORKKIT_CSS*/", (WEB / "styles.css").read_bytes())
-        .replace(b"/*WORKKIT_JS*/", (WEB / "dashboard.js").read_bytes())
+        .replace(
+            b"/*WORKKIT_JS*/", b"\n;\n".join((WEB / name).read_bytes() for name in WEB_SCRIPTS)
+        )
         .replace(b"__TOKEN__", TOKEN.encode())
     )
 

@@ -3,6 +3,20 @@
 Paths are relative to the checkout or runtime root. Keep forward slashes on Windows.
 """
 
+WEB_SCRIPTS = (
+    "core.js",
+    "api.js",
+    "overview.js",
+    "tasks.js",
+    "memory.js",
+    "library.js",
+    "settings.js",
+    "flows.js",
+    "router.js",
+    "actions.js",
+    "dashboard.js",
+)
+
 LOCAL_FILES = (
     "workkit_app/interfaces/http_routes.py",
     "workkit_app/diagnostics.py",
@@ -42,7 +56,7 @@ LOCAL_FILES = (
     "workkit_app/data/starter_flows.json",
     "workkit_app/web/index.html",
     "workkit_app/web/styles.css",
-    "workkit_app/web/dashboard.js",
+    *(f"workkit_app/web/{script}" for script in WEB_SCRIPTS),
 )
 RUNTIME_FILES = LOCAL_FILES + (
     "workkit_app/infrastructure/github.py",

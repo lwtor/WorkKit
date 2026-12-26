@@ -1,0 +1,190 @@
+const {
+  taskView,
+  resumePanel,
+  taskDialog,
+  copyTask,
+  taskResults,
+  openTask,
+  taskNotes,
+} = (() => {
+  let taskRows = [],
+    currentTask;
+  function taskEntry(r, index, home = false) {
+    const body =
+      '<div class="resumeBody"><div class="row wrap"><b>' +
+      E(r.title) +
+      "</b>" +
+      pill(r.project, "neutral") +
+      "</div>" +
+      '<p class="taskNext">' +
+      E(r.next || "还没有下一步记录") +
+      "</p><small>" +
+      E(timeLabel(r.updated)) +
+      (r.archived ? " · 已归档" : "") +
+      "</small></div>";
+    return (
+      '<article class="resumeEntry">' +
+      ico("flow", r.archived ? "purple" : "") +
+      body +
+      btn("详情", (home ? "recent:" : "task:") + index, "thin", "arrow") +
+      "</article>"
+    );
+  }
+  function resumePanel() {
+    const work = data.recentTasks.map((r, i) => taskEntry(r, i, true)).join("");
+    const waiting = data.runs.open.filter((x) => x.state === "waiting");
+    const runs = [
+      ...waiting,
+      ...data.runs.open.filter((x) => x.state !== "waiting"),
+    ].slice(0, 3);
+    const workEmpty =
+      '<div class="starter"><b>从一条任务开始</b><p>在项目会话中输入「新建任务：周报」并另起一行记录「下一步：核对数据」。</p></div>';
+    const runEmpty =
+      '<div class="starter"><b>没有未结束的流程</b><p>使用本机流程清单保存每个步骤的结果。</p></div>';
+    return (
+      '<div class="split resumeGrid">' +
+      panel(
+        "继续工作",
+        work || workEmpty,
+        btn("任务列表", "go:tasks", "link", "arrow"),
+      ) +
+      panel(
+        "待接续流程",
+        runs
+          .map(
+            (x) =>
+              '<article class="resumeEntry"><div class="resumeBody"><div class="between wrap">' +
+              btn(x.name, "flow:" + x.id, "runLink") +
+              pill(
+                x.state === "waiting" ? "等待" : "进行中",
+                x.state === "waiting" ? "warn" : "",
+              ) +
+              '</div><p class="taskNext">' +
+              E(x.state === "waiting" ? x.last : x.current) +
+              '</p><div class="routeMeter"><progress value="' +
+              x.completed +
+              '" max="' +
+              x.total +
+              '"></progress><small>' +
+              x.completed +
+              " / " +
+              x.total +
+              "</small></div></div></article>",
+          )
+          .join("") || runEmpty,
+        btn("流程记录", "go:flows", "link", "arrow"),
+      ) +
+      "</div>"
+    );
+  }
+  async function taskDialog(row, page = 1) {
+    const x = await api("task-detail", {
+      scope: row.scope,
+      task: row.task,
+      page,
+    });
+    currentTask = row;
+    const command = (x.archived ? "重开任务 " : "恢复任务 ") + x.id;
+    const notes = x.notes
+      .map(
+        (y) =>
+          '<div class="noteEntry">' +
+          pill(y.kind, "neutral") +
+          " <small>#" +
+          y.id +
+          "</small><p>" +
+          E(y.body) +
+          (y.clipped ? "…（已截断）" : "") +
+          "</p></div>",
+      )
+      .join("");
+    const paging =
+      (page > 1 ? btn("上一页", "notes:" + (page - 1)) : "") +
+      (x.more ? btn("下一页", "notes:" + (page + 1)) : "");
+    dialog(
+      x.title,
+      '<div class="between">' +
+        pill(x.project) +
+        "<small>" +
+        (x.archived ? "已归档" : "活跃") +
+        " · 第 " +
+        page +
+        " 页</small></div>" +
+        '<div class="commandBox"><code id="taskCommand">' +
+        E(command) +
+        "</code>" +
+        btn("复制指令", "copytask", "primary") +
+        "</div>" +
+        "<p>复制后在对应项目的 Codex 会话里发送。" +
+        (x.archived ? "重开后再按编号恢复。" : "") +
+        "</p>" +
+        (notes || blank("暂无任务记录")),
+      paging,
+      () => {},
+    );
+  }
+  async function copyTask() {
+    const node = $("taskCommand");
+    try {
+      await navigator.clipboard.writeText(node.textContent);
+      toast("已复制任务指令");
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const selection = getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      $("error").textContent = "已选中指令，请手动复制";
+    }
+  }
+  let taskTimer,
+    taskRequest = 0;
+  function taskResults() {
+    const id = ++taskRequest,
+      box = $("results");
+    clearTimeout(taskTimer);
+    box.textContent = "正在查找…";
+    taskTimer = setTimeout(async () => {
+      try {
+        const x = await api("tasks", {
+          query: q,
+          mode: filter || "活跃",
+          page: taskPage,
+        });
+        if (id !== taskRequest || box !== $("results")) return;
+        taskRows = x.rows;
+        const rows = x.rows.map((r, i) => taskEntry(r, i));
+        box.innerHTML =
+          '<div class="between"><small>第 ' +
+          x.page +
+          " 页</small><div>" +
+          (taskPage > 1 ? btn("上一页", "tp:" + (taskPage - 1)) : "") +
+          (x.more ? btn("下一页", "tp:" + (taskPage + 1)) : "") +
+          "</div></div>" +
+          (rows.join("") || blank("没有匹配的任务"));
+      } catch (e) {
+        if (id === taskRequest) box.textContent = e.message;
+      }
+    }, 120);
+  }
+  function taskView() {
+    return (
+      title(
+        "按项目别名、范围前缀、任务名或编号查找。请在对应项目的会话中使用恢复命令。",
+      ) + panel("我的任务", filterBar(["活跃", "归档", "全部"]))
+    );
+  }
+
+  const openTask = (index) => taskDialog(taskRows[index]);
+  const taskNotes = (page) => taskDialog(currentTask, page);
+
+  return {
+    taskView,
+    resumePanel,
+    taskDialog,
+    copyTask,
+    taskResults,
+    openTask,
+    taskNotes,
+  };
+})();
