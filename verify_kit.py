@@ -34,4 +34,17 @@ with TemporaryDirectory() as tmp:
         (skill / "asset").touch()
         assert preview()["status"] == "blocked"
         (skill / "asset").unlink()
+        assert kit.apply(skill, project, host)[0]["status"] == "conflict"
+        assert dest.read_text() == "local"
+        dest.unlink()
+        assert kit.apply(skill, project, host)[0]["status"] == "created"
+        assert kit.apply(skill, project, host)[0]["status"] == "unchanged"
+        assert dest.read_bytes() == source.read_bytes()
+    import os
+    if os.name != "nt":
+        linked = root / "linked"
+        linked.mkdir()
+        (linked / ".agents").symlink_to(bad, target_is_directory=True)
+        assert kit.apply(skill, linked, "codex")[0]["status"] == "blocked"
+        assert not (bad / "skills").exists()
 print("PASS kit")

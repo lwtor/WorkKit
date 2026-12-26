@@ -117,3 +117,9 @@ status 返回私库、最近成功时间（Unix 秒）、未上传数量、冲�
 `python3 -I -B kit.py plan ./skills ./my-project --host codex` 只读检查已有项目。codex 对应 .agents/skills，claude 对应 .claude/skills。逐项显示 create、unchanged、conflict、invalid 或 blocked。包含隐藏文件在内的额外内容均阻止单文件分发。请自行核对正文引用的外部资源。
 
 本轮决定：写入时重新计算预览，整批存在已知冲突就不开始创建。
+
+### 1.3.2 创建项目技能
+
+审核可信来源后，将 plan 换为 apply。只在用户指定的可信本地项目内创建缺失的文件，拒绝目标内的符号链接或重解析点，保留已有内容。遇到预检冲突整批跳过。执行中断可能留下部分已创建的技能，重新 plan 核对。请勿与其他写入进程同时运行。未配置自动安装或自动执行。
+
+本轮决定：流程引擎使用独立本地数据，不从分发目录加载可执行代码。

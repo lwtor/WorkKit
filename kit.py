@@ -1,15 +1,27 @@
 """Offline WorkKit commands. No imports from skill directories."""
 import argparse
+import hashlib
+import stat
 import json
 import re
 from pathlib import Path
 
 
+def linked(path):
+    try:
+        mode = path.lstat()
+    except FileNotFoundError:
+        return False
+    return stat.S_ISLNK(mode.st_mode) or bool(
+        getattr(mode, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
 def inspect_skill(path):
     issues = []
     fields = {}
-    if path.is_symlink() or path.parent.is_symlink():
-        issues.append("link")
+    raw = b""
+    if linked(path) or linked(path.parent) or not path.is_file():
+        issues.append("unreadable")
     else:
         try:
             with path.open("rb") as stream:
@@ -40,17 +52,17 @@ def inspect_skill(path):
         issues.append("directory-mismatch")
     if not desc or len(desc) > 1024 or desc.startswith(("#", "|", ">")):
         issues.append("description")
-    return dict(path=str(path), name=name, description=desc, issues=issues)
+    return dict(sha256=hashlib.sha256(raw).hexdigest(), path=str(path), name=name, description=desc, issues=issues)
 
 
 def audit(root):
-    if root.is_symlink() or not root.is_dir():
+    if linked(root) or not root.is_dir():
         raise ValueError("Expected a local skill directory")
     if (root / "SKILL.md").exists():
         paths = [root / "SKILL.md"]
     else:
         paths = [p / "SKILL.md" for p in sorted(root.iterdir())
-                 if not p.name.startswith(".") and (p.is_symlink() or p.is_dir())]
+                 if not p.name.startswith(".") and (linked(p) or p.is_dir())]
     if not paths:
         raise ValueError("No skills found")
     return [inspect_skill(p) for p in paths]
@@ -60,7 +72,7 @@ TARGETS = {"codex": ".agents", "claude": ".claude"}
 
 
 def plan(root, project, host):
-    if not project.is_dir() or project.is_symlink():
+    if not project.is_dir() or linked(project):
         raise ValueError("Expected an existing project directory")
     rows = audit(root)
     for row in rows:
@@ -74,12 +86,12 @@ def plan(root, project, host):
         dest = base / "skills" / row["name"] / "SKILL.md"
         row["destination"] = str(dest)
         for folder in (base, dest.parent.parent, dest.parent):
-            if folder.is_symlink() or getattr(folder, "is_junction", lambda: False)() or (folder.exists() and not folder.is_dir()):
+            if linked(folder) or (folder.exists() and not folder.is_dir()):
                 row["issues"].append("unsafe-directory")
                 break
         if row["issues"]:
             row["status"] = "blocked"
-        elif dest.is_symlink() or (dest.exists() and not dest.is_file()):
+        elif linked(dest) or (dest.exists() and not dest.is_file()):
             row["status"] = "blocked"
             row["issues"].append("unsafe-target")
         elif not dest.exists():
@@ -92,19 +104,43 @@ def plan(root, project, host):
     return rows
 
 
+def apply(root, project, host):
+    rows = plan(root, project, host)
+    if any(row["issues"] for row in rows):
+        return rows
+    for row in rows:
+        if row["status"] != "create":
+            continue
+        source = Path(row["path"])
+        dest = Path(row["destination"])
+        content = source.read_bytes()
+        if hashlib.sha256(content).hexdigest() != row["sha256"]:
+            raise ValueError("Source changed, preview again")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if plan(source.parent, project, host) != [row]:
+            raise ValueError("Plan changed, preview again")
+        if not dest.resolve().is_relative_to(project.resolve()):
+            raise ValueError("Destination outside project")
+        with dest.open("xb") as output:
+            output.write(content)
+        row["status"] = "created"
+    return rows
+
+
 def main():
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
     lint = commands.add_parser("audit")
     lint.add_argument("source", type=Path)
-    preview = commands.add_parser("plan")
-    preview.add_argument("source", type=Path)
-    preview.add_argument("project", type=Path)
-    preview.add_argument("--host", choices=TARGETS, required=True)
+    for command in ("plan", "apply"):
+        preview = commands.add_parser(command)
+        preview.add_argument("source", type=Path)
+        preview.add_argument("project", type=Path)
+        preview.add_argument("--host", choices=TARGETS, required=True)
     args = parser.parse_args()
     try:
         rows = (audit(args.source) if args.command == "audit" else
-                plan(args.source, args.project, args.host))
+                (apply if args.command == "apply" else plan)(args.source, args.project, args.host))
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     print(json.dumps(rows, ensure_ascii=False, indent=2))
