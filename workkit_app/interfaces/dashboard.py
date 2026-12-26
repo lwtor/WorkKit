@@ -238,6 +238,7 @@ def job_worker(op):
 
 LOCAL_ACTIONS = {
     "packages",
+    "package-diff",
     "flow-insights",
     "lessons",
     "promote",
@@ -277,6 +278,10 @@ def action(db, d):
             "本机模式未启用此操作",
         )
     body = d.get("body", "").strip()
+    if op == "package-diff":
+        from workkit_app.application.packages import preview_changes
+
+        return preview_changes(wk.HOME, key, d.get("old"), d.get("new"))
     if op == "packages":
         from workkit_app.infrastructure.catalog import recent_packages
 

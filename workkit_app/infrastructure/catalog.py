@@ -73,3 +73,14 @@ def recent_packages(home: Path) -> list[dict[str, Any]]:
             from versions v order by v.rowid desc limit 100
         """)
         ]
+
+
+@contextmanager
+def read_catalog(home: Path) -> Iterator[sqlite3.Connection]:
+    path = home / "packages.sqlite"
+    if linked(home) or linked(path) or not path.is_file():
+        raise ValueError("Unavailable package catalog")
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        db.row_factory = sqlite3.Row
+        db.execute("begin")
+        yield db

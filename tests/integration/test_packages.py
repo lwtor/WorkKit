@@ -236,3 +236,19 @@ def test_link_and_bad_name(source, workspace):
         pytest.skip("Link creation unavailable")
     with pytest.raises(ValueError, match="Linked"):
         read_package(source)
+
+
+def test_preview_changes(workspace, source):
+    from workkit_app.application.packages import import_folder, preview_changes
+    from workkit_app.infrastructure.catalog import catalog
+
+    with catalog() as db:
+        before = import_folder(db, source)["revision"]
+        (source / "notes.txt").write_text("<b>example</b>")
+        (source / "assets/icon.bin").write_bytes(b"\0new")
+        after = import_folder(db, source)["revision"]
+    image, text = preview_changes(workspace, "demo", before, after)
+    assert "diff" not in image and "binary" in image["preview"]
+    assert "+<b>example</b>" in text["diff"] and text["old"] == ""
+    with pytest.raises(ValueError):
+        preview_changes(workspace, "other", before, after)

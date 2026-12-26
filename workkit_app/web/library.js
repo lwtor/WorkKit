@@ -88,10 +88,13 @@ function results() {
 
 async function packageHistory() {
   const entries = await api("packages");
+  const previous = entries.map((v, i) =>
+    entries.slice(i + 1).find((p) => p.name === v.name),
+  );
   const content = entries
     .map(
-      (v) =>
-        `<article class="noteEntry"><div class="between wrap"><b>${E(v.name)}</b>${pill(v.installs + " 个安装记录", v.installs ? "" : "neutral")}</div><small>${E(v.created)} UTC · ${v.files} 个文件</small><p><code>${E(v.revision)}</code></p></article>`,
+      (v, i) =>
+        `<article class="noteEntry"><div class="between wrap"><b>${E(v.name)}</b>${pill(v.installs + " 个安装记录", v.installs ? "" : "neutral")}</div><small>${E(v.created)} UTC · ${v.files} 个文件</small><p><code>${E(v.revision)}</code></p>${previous[i] ? btn("与上一版比较", "pkgdiff:" + i, "thin") : ""}</article>`,
     )
     .join("");
   dialog(
@@ -102,6 +105,50 @@ async function packageHistory() {
       (content || blank("暂未导入完整技能包")) +
       "<pre>python3 kit.py package import 技能目录</pre>",
     "",
+    async (_, i) => {
+      const v = entries[i],
+        old = previous[i];
+      const rows = await api("package-diff", {
+        key: v.name,
+        old: old.revision,
+        new: v.revision,
+      });
+      dialog(
+        "版本差异 · " + v.name,
+        note(
+          old.revision.slice(0, 12) +
+            " → " +
+            v.revision.slice(0, 12) +
+            " · " +
+            rows.length +
+            " 个文件",
+        ) +
+          rows
+            .map(
+              (c) =>
+                '<article class="noteEntry">' +
+                pill(!c.old ? "新增" : !c.new ? "删除" : "修改") +
+                " <b>" +
+                E(c.path) +
+                "</b>" +
+                (c.old && c.new && c.old[0] !== c.new[0]
+                  ? note(c.new[0] === "x" ? "增加执行权限" : "移除执行权限")
+                  : "") +
+                (c.diff
+                  ? "<pre>" + E(c.diff) + "</pre>"
+                  : c.preview
+                    ? note(
+                        c.preview === "limit"
+                          ? "超出预览总长度"
+                          : "二进制或大文件，省略正文",
+                      )
+                    : "") +
+                "</article>",
+            )
+            .join(""),
+        btn("返回版本列表", "packages"),
+      );
+    },
   );
 }
 

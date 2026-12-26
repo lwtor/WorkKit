@@ -179,3 +179,23 @@ def compare(before: Package, after: Package) -> list[dict[str, str]]:
         except UnicodeError:
             change["preview"] = "binary"
     return changes
+
+
+def preview_changes(home: Path, name: str, old: str, new: str) -> list[dict[str, str]]:
+    from workkit_app.infrastructure.catalog import read_catalog
+
+    if not all(
+        isinstance(v, str) and re.fullmatch("[a-f0-9]{64}", v) for v in (old, new)
+    ) or not isinstance(name, str):
+        raise ValueError("Invalid package comparison")
+    with read_catalog(home) as db:
+        changes = compare(load(db, name, old), load(db, name, new))
+    remaining = 65536
+    for item in changes:
+        text = item.get("diff", "")
+        if len(text) > remaining:
+            item.pop("diff", None)
+            item["preview"] = "limit"
+        else:
+            remaining -= len(text)
+    return changes

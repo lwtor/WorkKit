@@ -235,6 +235,18 @@ def check(port, smoke=False):
 
 
 def check_local(dash):
+    from unittest.mock import patch
+
+    from workkit_app.application.packages import import_folder
+    from workkit_app.infrastructure.catalog import catalog
+
+    folder = dash.wk.HOME / "demo"
+    folder.mkdir(parents=True)
+    (folder / "SKILL.md").write_text("---\nname: demo\ndescription: test\n---\nTest")
+    with patch.dict(os.environ, WORKKIT_HOME=str(dash.wk.HOME)), catalog() as db:
+        import_folder(db, folder)
+        (folder / "notes.txt").write_text("<b>change</b>")
+        import_folder(db, folder)
     dash.LOCAL_ONLY = True
     dash.roots = lambda: {}
     dash.METER.started = True
@@ -270,6 +282,12 @@ def check_local(dash):
                 page.wait_for_timeout(200)
                 assert page.evaluate("document.body.scrollWidth<=innerWidth"), route
                 assert not page.locator('[data-a="newshare"],[data-a="register"]').count()
+            page.evaluate("location.hash='skills'")
+            page.click('[data-a="packages"]')
+            page.click('[data-a="pkgdiff:0"]')
+            page.locator("#modal pre").wait_for()
+            assert "+<b>change</b>" in page.locator("#modal pre").inner_text()
+            assert not page.locator("#modal pre b").count()
             assert not errors, errors
             browser.close()
     finally:
