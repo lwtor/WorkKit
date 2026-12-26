@@ -229,3 +229,19 @@ serve 通过标准输入输出收发逐行 UTF-8 JSON，每行最多 4096 字节
 进程启动时固定目录映射，变更项目关联后需重启。宿主若本身具备启动任意命令或直接读取文件的权限，仍可访问相应本机文件。本协议是 WorkKit JSON Lines，不能直接填入 MCP 配置。
 
 本轮决定：先为标准宿主提供可独立验证的协议适配器，再扩展能力管理。
+
+### 2.1.0 可选 MCP 适配器
+
+此适配器从源码目录运行，独立于默认安装和自动补丁。使用 Python 3.12 创建专用环境，安装 [官方 Python SDK](https://github.com/modelcontextprotocol/python-sdk) 的测试版本。例如 macOS：
+
+```sh
+python3.12 -m venv .venv-mcp
+.venv-mcp/bin/python -m pip install -r requirements-mcp.txt
+.venv-mcp/bin/python verify_mcp.py
+```
+
+Windows 使用 .venv-mcp/Scripts/python.exe。先初始化 WorkKit 数据库，再在可信宿主的 stdio MCP 配置中指定该解释器绝对路径，参数依次为 -I、-B、源码目录下 mcp_bridge.py 的绝对路径和项目绝对路径。不要将目录交由会话文本决定。
+
+仅提供 workkit_tasks、workkit_checkpoint、workkit_preferences。读取结果会交给宿主，宿主可能将内容传给模型服务，请仅向可信客户端开放。适配器不向 WorkKit 同步队列写入任何记录。
+
+本轮决定：把 MCP 已有的映射变化检查扩展到 JSON Lines，确保旧进程响应目录解绑。
