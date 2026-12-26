@@ -2,6 +2,7 @@
 from pathlib import Path
 import os,sys,subprocess,shutil,json,plistlib,datetime,argparse,tempfile
 
+RUNTIME_FILES=("dashboard.py","dashboard.html","meter.py","kit.py","flows.py","upgrade.py","capabilities.py","workkit.py","sync.py","setup_hooks.py","requirements.txt")
 BASE=Path(__file__).resolve().parent
 ROOT=Path.home()/".workkit"
 RUN=ROOT/"runtime"
@@ -63,7 +64,7 @@ def run():
             subprocess.run([sys.executable,"-m","pip","install","--disable-pip-version-check","--only-binary=:all:","--target",str(stage),"-r",str(BASE/"requirements.txt")],check=True)
             if deps.exists(): deps.rename(RUN/(".deps-old-"+os.urandom(4).hex()))
             stage.rename(deps)
-    for name in ("dashboard.py","dashboard.html","meter.py","kit.py","flows.py","upgrade.py","capabilities.py","workkit.py","sync.py","setup_hooks.py","requirements.txt"):
+    for name in RUNTIME_FILES:
         copy(BASE/name,RUN/name)
     (RUN/"gh-path.txt").write_text(shutil.which("gh"),encoding="utf8")
     cmd=[sys.executable,"-I","-B",str(RUN/"sync.py")]

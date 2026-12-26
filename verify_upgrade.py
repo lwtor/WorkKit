@@ -1,0 +1,39 @@
+"""Exercise an existing database without touching the installed runtime."""
+import plistlib
+import sqlite3
+import tempfile
+import subprocess
+import sys
+import shutil
+from pathlib import Path
+import install
+import workkit as wk
+import upgrade
+
+assert set(install.RUNTIME_FILES)==set(upgrade.FILES)
+assert plistlib.loads(plistlib.dumps(install.agent()))["StartInterval"]==120
+with tempfile.TemporaryDirectory() as tmp:
+    wk.HOME=Path(tmp)
+    db=sqlite3.connect(wk.HOME/"state.sqlite")
+    db.executescript("""
+        create table events(id integer primary key,scope text,sid text,kind text,body text,unique(scope,sid,kind,body));
+        create table tasks(scope text,task text,primary key(scope,task));
+        create table bindings(sid text primary key,task text not null);
+        insert into events values(1,'old','abcd1234abcd','约束','历史约束');
+        insert into tasks values('old','abcd1234abcd');
+        insert into bindings values('original','abcd1234abcd');
+    """)
+    db.close()
+    for _ in range(2):
+        db=wk.open_db()
+        assert list(wk.task_lines(db,"old","abcd1234abcd"))==["约束#1 历史约束"]
+        assert db.execute("select archived from task_index").fetchone()==(0,)
+        assert db.execute("select * from bindings").fetchone()==("original","abcd1234abcd")
+        db.close()
+    stage=wk.HOME/"runtime"
+    stage.mkdir()
+    for name in install.RUNTIME_FILES:
+        shutil.copy2(name,stage/name)
+    for file,args in (("kit.py",["--help"]),("sync.py",["selftest"])):
+        subprocess.run([sys.executable,"-I","-B",str(stage/file),*args],check=True,stdout=subprocess.DEVNULL)
+print("PASS staged runtime and legacy task schema")

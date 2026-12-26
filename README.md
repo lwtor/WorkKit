@@ -1,6 +1,29 @@
 # WorkKit
 
-让 Codex 在同一台电脑的多个会话之间共享偏好、恢复任务，并通过自己的 GitHub 私库把指定内容带到另一台电脑。支持 Windows 与 macOS。无需自建服务器。
+在本机管理 AI 助手的技能、项目记忆和工作流程。Codex 通过 Hook 接入，其他可信宿主可用只读 CLI、JSON Lines 或可选 MCP 适配器。跨设备同步只传主动登记的内容。
+
+[路线图](ROADMAP.md) · [安装与配对](BOOTSTRAP.md) · [维护和测试](MAINTENANCE.md) · [技能、流程与项目命令](#本地工具箱)
+
+## 先试一次
+
+在源码仓库根目录运行。macOS 使用 python3，Windows 可用 python。以下命令无需登录、安装依赖、修改宿主配置或初始化数据库。
+
+```sh
+python3 -I -B kit.py --help
+python3 -I -B kit.py flow preview examples/release.json
+```
+
+想保存工作进度时，把 preview 改成 start。记下返回的 id 和 revision，再运行 `python3 -I -B kit.py flow context ID` 查看当前任务。数据默认留在 ~/.workkit。
+
+|想完成的事|入口|写入范围|
+|---|---|---|
+|检查和分发技能|kit.py audit、plan、apply|显式 apply 后创建项目文件和本机清单|
+|切换工作目录|kit.py project preview、link|本机路径映射|
+|恢复工作|Codex「任务列表」「继续任务：名称」|本机任务与会话绑定|
+|控制流程|kit.py flow start、done、wait、resume|本机运行和操作日志|
+|解释记忆|kit.py explain、review|只读，明确 fold 才改变召回|
+|连接第三方宿主|kit.py query、serve 或 mcp_bridge.py|只读，结果交给调用方|
+|监测容量|sync.py doctor、archive-check|只读，不写私库|
 
 ## 一句话安装
 
@@ -8,9 +31,9 @@
 
 [完整安装步骤](BOOTSTRAP.md) · Python 3.11 至 3.13、Git、GitHub CLI、Codex。首次 GitHub 登录、钩子信任及新设备配对由用户本人完成。
 
-## P3 · 本机管理后台
+## 本机管理后台
 
-已有 1.1 版本先运行一次 git pull --ff-only 和 python install.py refresh。安装之后在终端启动网页服务：
+已安装的旧版本请先阅读 [升级说明](MAINTENANCE.md)。安装之后在终端启动网页服务：
 
 ~~~powershell
 # Windows PowerShell
@@ -104,7 +127,7 @@ status 返回私库、最近成功时间（Unix 秒）、未上传数量、冲�
 
 运行 python -m pip install -r requirements.txt 、python verify_sync.py 和 python verify_p11.py。测试使用临时目录和内存远端。不要对正式私库执行 --live，该选项写入虚构事件和撤销记录，保留密文历史。
 
-## 本地工具箱 · 1.3.0
+## 本地工具箱
 
 [路线与验收](ROADMAP.md) · 在源码目录或刷新后的 runtime 目录执行。Windows 可将 python3 替换为 python。
 
@@ -300,3 +323,7 @@ python3 -I -B kit.py rollback-copy ./skills/review ./project --host codex --revi
 `python3 -I -B kit.py explain ./main "整理周报成果" --mode light` 只读查看本机项目与全局偏好的匹配词、事件编号、候选字节数和预算内是否可放入。recent 表示近期偏好回退。不会写会话或打印偏好正文。仅模拟偏好排序与预算，真实 Hook 还会过滤敏感请求、处理任务优先级、共享能力和其他插件去重。查询词可能进入终端历史，请用无敏感信息的短语。
 
 本轮决定：收拢入口和维护文档，检查多轮升级后的兼容性，并统一回归命令。
+
+### 2.5.0 维护入口
+
+新增 [维护手册](MAINTENANCE.md) 和统一回归入口。下一轮优先分离纯本机安装与私库配对，避免仅使用本机工作流时必须配置远端。
