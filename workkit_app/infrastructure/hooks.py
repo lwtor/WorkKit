@@ -1,10 +1,10 @@
 import datetime
 import json
-import os
 import shutil
 import subprocess
 import sys
-from pathlib import Path
+
+from workkit_app.paths import codex_home
 
 
 def merge(cfg, script, remove=False):
@@ -23,7 +23,7 @@ def merge(cfg, script, remove=False):
 
 def main():
     assert sys.argv[1:] in (["install"], ["remove"])
-    root = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex"))
+    root = codex_home()
     from workkit_app.paths import ROOT
 
     script = ROOT / "workkit.py"

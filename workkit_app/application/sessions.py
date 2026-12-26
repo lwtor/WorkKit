@@ -14,8 +14,9 @@ from workkit_app import VERSION as VERSION
 from workkit_app.application.tasks import resolve, task_lines
 from workkit_app.domain.context import HEADER, render, size
 from workkit_app.infrastructure.database import connect
+from workkit_app.paths import codex_home, workspace_home
 
-HOME = Path(os.environ.get("WORKKIT_HOME", Path.home() / ".workkit"))
+HOME = workspace_home()
 LIMITS = {"light": 1000, "balanced": 3000, "deep": 8000}
 RECALL = re.compile(
     r"继续|恢复|接着|上次|之前|进度|交接|待办|记得|记忆|偏好|回顾|resume|recall", re.I
@@ -104,7 +105,7 @@ def peer(d):
     texts = []
     try:
         path = Path(d["transcript_path"]).resolve()
-        root = Path(os.getenv("CODEX_HOME", Path.home() / ".codex")).resolve() / "sessions"
+        root = codex_home().resolve() / "sessions"
         if path.is_relative_to(root) and path.name.endswith(sid + ".jsonl"):
             with path.open("rb") as f:
                 f.seek(max(0, path.stat().st_size - 180000))
@@ -253,7 +254,7 @@ def wait_peer(db, d, w):
     p = (d.get("prompt") or "").strip()
     if not p or SECRET.search(p) or PRIVATE.search(p) or TRANSFORM.search(p):
         return
-    config = Path(os.getenv("CODEX_HOME", Path.home() / ".codex")) / "hooks.json"
+    config = codex_home() / "hooks.json"
     try:
         if "codex-hook.js" not in config.read_text(encoding="utf-8-sig"):
             return

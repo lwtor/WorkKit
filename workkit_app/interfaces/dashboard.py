@@ -1,7 +1,6 @@
 """WorkKit dashboard. Loopback only. Local actions are allowlisted."""
 
 import json
-import os
 import platform
 import re
 import secrets
@@ -32,7 +31,7 @@ from workkit_app.application.records import (
 from workkit_app.application.records import Drafts as Drafts
 from workkit_app.application.records import memory_rev as memory_rev
 from workkit_app.infrastructure.meter import Meter
-from workkit_app.paths import ROOT, WEB
+from workkit_app.paths import ROOT, WEB, codex_home, dashboard_port
 
 LOCAL_ONLY = not (ROOT / "sync.py").is_file() or "--local" in sys.argv
 
@@ -43,7 +42,7 @@ if not LOCAL_ONLY:
     from workkit_app.infrastructure import upgrade as up
 
 
-CODEX = Path(os.getenv("CODEX_HOME", Path.home() / ".codex"))
+CODEX = codex_home()
 METER = Meter(CODEX)
 if LOCAL_ONLY:
     METER.started = True  # Do not initialize an optional encoder that may fetch a vocabulary.
@@ -487,7 +486,7 @@ def server(port):
 
 
 def main():
-    port = int(os.getenv("WORKKIT_PORT", "18321"))
+    port = dashboard_port()
     try:
         app = server(port)
     except OSError:

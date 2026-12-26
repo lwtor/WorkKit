@@ -17,6 +17,7 @@ from pathlib import Path
 from workkit_app.infrastructure.files import linked_path
 from workkit_app.manifest import LOCAL_FILES, RUNTIME_FILES
 from workkit_app.paths import ROOT as BASE
+from workkit_app.paths import codex_home
 
 ROOT = Path.home() / ".workkit"
 RUN = ROOT / "runtime"
@@ -100,7 +101,7 @@ def local_guard(status=None):
             ).fetchone():
                 if db.execute("select 1 from sync_config where key in ('vault','rid')").fetchone():
                     raise SystemExit("Paired database present")
-    hooks = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex")) / "hooks.json"
+    hooks = codex_home() / "hooks.json"
     config = json.loads(hooks.read_text(encoding="utf-8-sig")) if hooks.exists() else {}
     expected = subprocess.list2cmdline(
         [os.path.abspath(sys.executable), "-I", str((RUN / "workkit.py").resolve())]
@@ -193,7 +194,7 @@ def install_local(prepare):
 
 
 def inspect_hooks():
-    hooks = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex")) / "hooks.json"
+    hooks = codex_home() / "hooks.json"
     config = json.loads(hooks.read_text(encoding="utf-8-sig")) if hooks.exists() else {}
     allowed = [(RUN / "workkit.py").resolve()]
     if os.name == "nt":
