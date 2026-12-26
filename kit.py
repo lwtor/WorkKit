@@ -1,5 +1,6 @@
 """Offline WorkKit commands. No imports from skill directories."""
 import argparse
+import sqlite3
 import sys
 from contextlib import closing
 import hashlib
@@ -229,7 +230,76 @@ def project_action(db, args, wk):
         return dict(linked=path,scope=target)
 
 
+def read_context(db, scope, request):
+    """Host adapters only pass a query. Scope is pinned by the launcher."""
+    if not isinstance(request,dict) or set(request)-{"op","query","page"}:
+        raise ValueError("Invalid request fields")
+    op=request.get("op")
+    text=request.get("query","")
+    page=request.get("page",1)
+    if type(page) is not int or not 1<=page<=100000 or not isinstance(text,str) or len(text)>120:
+        raise ValueError("Invalid query or page")
+    offset=(page-1)*10
+    if op=="tasks":
+        rows=[dict(id=t[:12],name=n) for t,n in db.execute(
+            """select task,coalesce(title,'未命名') from task_index
+            where scope=? and archived=0 and instr(lower(coalesce(title,'未命名')),lower(?))
+            order by updated desc,task limit 11 offset ?""",(scope,text,offset))]
+    elif op=="preferences":
+        if not text.strip():
+            raise ValueError("Preference search needs a term")
+        rows=[dict(id=i,text=b[:600],truncated=len(b)>600) for i,b in db.execute(
+            """select id,body from events where scope=? and kind='pref'
+            and id not in (select hidden from folds) and instr(lower(body),lower(?))
+            order by id desc limit 11 offset ?""",(scope,text,offset))]
+    elif op=="checkpoint":
+        if not re.fullmatch("[0-9a-f]{12}",text):
+            raise ValueError("Expected a 12-character task id")
+        ids=db.execute("""select task from task_index where scope=? and archived=0
+            and task like ? limit 2""",(scope,text+"%")).fetchall()
+        if len(ids)!=1:
+            raise ValueError("Unknown or ambiguous task")
+        rows=[dict(id=i,kind=k,text=b[:600],truncated=len(b)>600) for i,k,b in db.execute(
+            """select id,kind,body from events where scope=? and sid=?
+            and kind in ('下一步','进度','约束','决策','待办') order by id desc limit 11 offset ?""",
+            (scope,ids[0][0],offset))]
+    else:
+        raise ValueError("Unknown operation")
+    return dict(protocol=1,page=page,more=len(rows)>10,items=rows[:10])
+
+
+def serve_reader(db, scope, source, output):
+    while True:
+        line=source.readline(4097)
+        if not line:
+            return
+        try:
+            if len(line)>4096:
+                while line and not line.endswith(b"\n"):
+                    line=source.readline(4097)
+                raise ValueError("Line too long")
+            result=read_context(db,scope,json.loads(line.decode("utf8")))
+        except (ValueError,RecursionError):
+            result=dict(protocol=1,error="invalid_request")
+        print(json.dumps(result),file=output,flush=True)
+
+
+def reader(args,wk):
+    if not args.directory.is_dir():
+        raise ValueError("Project directory missing")
+    path=wk.HOME/"state.sqlite"
+    with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True)) as db:
+        scope=wk.project_scope(db,args.directory)
+        if args.command=="serve":
+            serve_reader(db,scope,sys.stdin.buffer,sys.stdout)
+        else:
+            request=dict(op=args.op,query=args.query,page=args.page)
+            print(json.dumps(read_context(db,scope,request),ensure_ascii=False,indent=2))
+
+
 def main():
+    if hasattr(sys.stdout,"reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import flows
     import workkit
@@ -246,10 +316,19 @@ def main():
         sub = commands.add_parser(command)
         if command in ("fold", "undo"):
             sub.add_argument("token")
+    commands.add_parser("serve").add_argument("directory",type=Path)
+    query=commands.add_parser("query")
+    query.add_argument("directory",type=Path)
+    query.add_argument("op",choices=("tasks","checkpoint","preferences"))
+    query.add_argument("query",nargs="?",default="")
+    query.add_argument("--page",type=int,default=1)
     project_commands(commands)
     flows.register(commands)
     args = parser.parse_args()
     try:
+        if args.command in ("serve","query"):
+            reader(args,workkit)
+            return 0
         if args.command=="project":
             with closing(workkit.open_db()) as db:
                 print(json.dumps(project_action(db,args,workkit),ensure_ascii=False,indent=2))
@@ -265,7 +344,7 @@ def main():
             return 0
         rows = (audit(args.source) if args.command == "audit" else
                 (apply if args.command == "apply" else plan)(args.source, args.project, args.host))
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, sqlite3.Error) as exc:
         parser.error(str(exc))
     print(json.dumps(rows, ensure_ascii=False, indent=2))
     return int(any(row["issues"] for row in rows))

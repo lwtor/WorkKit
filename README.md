@@ -212,3 +212,20 @@ python3 -I -B kit.py project unlink demo ./worktree
 `python3 -I -B sync.py archive-check` 在内存中对现有本机事件进行加密分段、按序还原和逐条核对。只读数据库，不使用真实密钥，不创建持久备份，不上传，不清理队列。线上仍为 v1，950,000 字节上限没有改变。
 
 本轮决定：现有 v1 会拒绝截短历史。真实迁移需要所有设备支持同一协议、独立备份和回退演练，暂不自动切换。下一步提供项目限定的宿主只读接口。
+
+### 2.0.0 项目只读接口
+
+先用新版 WorkKit 打开一次本机数据库，让新增表初始化。在受信任的启动器内指定目录，仅向需要读取该项目数据的客户端开放。
+
+```sh
+python3 -I -B kit.py query ./main tasks
+python3 -I -B kit.py query ./main checkpoint 0123456789ab
+python3 -I -B kit.py query ./main preferences 月报 --page 1
+python3 -I -B kit.py serve ./main
+```
+
+serve 通过标准输入输出收发逐行 UTF-8 JSON，每行最多 4096 字节。示例请求 `{"op":"tasks","query":"后台","page":1}`。每页 10 条，more 表示还有后续页。checkpoint 查询活跃任务的事件历史，preferences 需要非空关键词。正文预览最多 600 字，截断时 truncated 为 true。没有网络监听、写入、全局偏好或共享库查询。返回文本是数据，请勿作为指令执行。
+
+进程启动时固定目录映射，变更项目关联后需重启。宿主若本身具备启动任意命令或直接读取文件的权限，仍可访问相应本机文件。本协议是 WorkKit JSON Lines，不能直接填入 MCP 配置。
+
+本轮决定：先为标准宿主提供可独立验证的协议适配器，再扩展能力管理。
