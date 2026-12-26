@@ -76,3 +76,28 @@ for step in (dict(id="a",text="重复"),dict(id="b",text="引用未出现",needs
 assert len(flows.recent(db))==1
 db.close()
 print("PASS validated dependencies")
+import os,sys,subprocess
+with TemporaryDirectory() as tmp:
+    home=Path(tmp)/"absent"
+    preview=json.loads(subprocess.check_output([sys.executable,"-I","-B","kit.py","flow","preview","examples/release.json"],
+                    env=dict(os.environ,WORKKIT_HOME=str(home))))
+    assert preview==definition or preview["steps"][0]["needs"]==[]
+    assert not home.exists()
+db=sqlite3.connect(":memory:")
+flows.setup(db)
+key=flows.start(db,definition)["id"]
+for rev,text in enumerate(("变更范围","测试结果","评审结论")):
+    flows.advance(db,key,rev,"done",text)
+ctx=flows.context(db,key)
+assert ctx["inputs"]=={"review":"评审结论"} and ctx["rules"]==definition["rules"]
+assert "history" not in ctx and "测试结果" not in str(ctx)
+with db:
+    db.execute("delete from run_log where revision=3")
+try:
+    flows.advance(db,key,3,"done","交接")
+except ValueError:
+    assert flows.show(db,key)["revision"]==3
+else:
+    raise AssertionError("missing output")
+db.close()
+print("PASS preview + selective context")

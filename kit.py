@@ -346,6 +346,9 @@ def main():
                 result=review(db,args.command,getattr(args,"token",None))
                 print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0
+        if args.command=="flow" and args.action=="preview":
+            print(json.dumps(flows.preview(args.file), ensure_ascii=False, indent=2))
+            return 0
         if args.command == "flow":
             with closing(workkit.open_db()) as db:
                 print(json.dumps(flows.run(db, args), ensure_ascii=False, indent=2))

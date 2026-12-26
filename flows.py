@@ -102,6 +102,8 @@ def advance(db, key, revision, action, note):
         state = TRANSITIONS.get(item["state"], {}).get(action)
         if not state:
             raise ValueError("Action unavailable in current state")
+        if action=="done":
+            context(db,key)
         pos = item["completed"]
         stamp = int(time.time())
         db.execute("insert into run_log values(?,?,?,?,?,?)",
@@ -114,8 +116,47 @@ def advance(db, key, revision, action, note):
         return show(db, key)
 
 
+def load_spec(path):
+    def unique(pairs):
+        value=dict(pairs)
+        if len(value)!=len(pairs):
+            raise ValueError("Duplicate JSON key")
+        return value
+    with open(path,"rb") as stream:
+        raw=stream.read(262145)
+    if len(raw)>262144:
+        raise ValueError("Flow file exceeds 256 KiB")
+    spec=json.loads(raw.decode("utf-8-sig"),object_pairs_hook=unique)
+    validate(spec)
+    return spec
+
+
+def preview(path):
+    spec=load_spec(path)
+    return dict(name=spec["name"],rules=spec.get("rules",""),steps=validate(spec))
+
+
+def context(db,key):
+    item=show(db,key,False)
+    if not item["current"]:
+        raise ValueError("Run has ended")
+    spec=json.loads(db.execute("select spec from runs where id=?",(key,)).fetchone()[0])
+    positions={step["id"]:i for i,step in enumerate(validate(spec))}
+    inputs={}
+    for name in item["needs"]:
+        rows=db.execute("""select note from run_log where run=? and position=?
+            and action='done' and revision<=? limit 2""",
+            (key,positions[name],item["revision"])).fetchall()
+        if len(rows)!=1:
+            raise ValueError("Missing or ambiguous output: "+name)
+        inputs[name]=check_text(rows[0][0],2000)
+    return dict(item,rules=spec.get("rules",""),inputs=inputs)
+
+
 def register(commands):
     flow = commands.add_parser("flow").add_subparsers(dest="action", required=True)
+    flow.add_parser("preview").add_argument("file")
+    flow.add_parser("context").add_argument("id")
     flow.add_parser("start").add_argument("file")
     flow.add_parser("show").add_argument("id")
     for action in ("done", "wait", "resume", "cancel"):
@@ -129,11 +170,9 @@ def register(commands):
 def run(db, args):
     setup(db)
     if args.action == "start":
-        with open(args.file, "rb") as f:
-            data = f.read(262145)
-        if len(data) > 262144:
-            raise ValueError("Flow file exceeds 256 KiB")
-        return start(db, json.loads(data.decode("utf-8-sig")))
+        return start(db,load_spec(args.file))
+    if args.action=="context":
+        return context(db,args.id)
     if args.action == "list":
         return recent(db)
     if args.action != "show":
