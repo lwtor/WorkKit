@@ -417,6 +417,10 @@ def reader(args,wk):
     path=wk.HOME/"state.sqlite"
     with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True)) as db:
         scope=wk.project_scope(db,args.directory)
+        if args.command=="explain":
+            report=wk.explain_preferences(db,scope,args.text,args.mode)
+            print(json.dumps(report,ensure_ascii=False,indent=2))
+            return
         if args.command=="serve":
             serve_reader(db,args.directory,scope,sys.stdin.buffer,sys.stdout,wk)
         else:
@@ -445,6 +449,10 @@ def main():
         sub = commands.add_parser(command)
         if command in ("fold", "undo"):
             sub.add_argument("token")
+    explain=commands.add_parser("explain")
+    explain.add_argument("directory",type=Path)
+    explain.add_argument("text")
+    explain.add_argument("--mode",choices=workkit.LIMITS,default="balanced")
     commands.add_parser("serve").add_argument("directory",type=Path)
     query=commands.add_parser("query")
     query.add_argument("directory",type=Path)
@@ -459,7 +467,7 @@ def main():
             result=change_copy(args.source,args.project,args.host,args.revision,args.command=="rollback-copy")
             print(json.dumps(result))
             return 0
-        if args.command in ("serve","query"):
+        if args.command in ("serve","query","explain"):
             reader(args,workkit)
             return 0
         if args.command=="project":

@@ -266,19 +266,40 @@ def render(lines,budget,task,page):
     note+=f"下一页：任务详情 {page+1}" if page<len(pages) else "末页。缺前文请读“任务详情 1”。"
     return title+note+pages[page-1]
 
-def preferences(db,w,p):
+def preference_candidates(db,w,p):
     rows={}
     for k in sorted(keys(p)-{"以后","记住","今后","一下","帮我","请记","我们","一个","增加","使用","我的","所有","需要","要求","每次","希望","不要","现在","开始"})[:48]:
         for ref, in db.execute("select ref from terms where scope in (?, 'global') and word=? and ref not in (select hidden from folds) order by ref desc limit 8",(w,k)):
-            rows[ref]=rows.get(ref,0)+1
+            rows.setdefault(ref,[]).append(k)
     out=[]
-    for i in sorted(rows,key=lambda i:(rows[i],i),reverse=True)[:5]:
-        body=db.execute("select body from events where id=?",(i,)).fetchone()[0]
+    for i in sorted(rows,key=lambda i:(len(rows[i]),i),reverse=True)[:5]:
+        body,scope=db.execute("select body,scope from events where id=?",(i,)).fetchone()
         if body!=p:
-            out.append(f"偏好#{i} {body}")
+            out.append(dict(id=i,scope=scope,matched=rows[i],line=f"偏好#{i} {body}"))
     if not out and re.search("偏好|记得|记忆",p):
-        out.extend(f"偏好#{i} {b}" for i,b in db.execute("select id,body from events where scope=? and kind='pref' and id not in (select hidden from folds) order by id desc limit 3",(w,)))
+        out.extend(dict(id=i,scope=w,matched=[],line=f"偏好#{i} {b}") for i,b in db.execute(
+            "select id,body from events where scope=? and kind='pref' and id not in (select hidden from folds) order by id desc limit 3",(w,)))
     return out
+
+
+def preferences(db,w,p):
+    return [row["line"] for row in preference_candidates(db,w,p)]
+
+
+def explain_preferences(db,w,p,mode):
+    if not p.strip() or len(p)>2000 or PRIVATE.search(p) or SECRET.search(p):
+        raise ValueError("Use a short non-sensitive search phrase")
+    budget=LIMITS[mode]
+    rows=preference_candidates(db,w,p)
+    context=render([r["line"] for r in rows],budget,None,1)
+    lines=set(context.splitlines()[1:])
+    for row in rows:
+        encoded=json.dumps(row.pop("line"),ensure_ascii=False)
+        row.update(included=encoded in lines,bytes=size("\n"+encoded),
+                   reason="keywords" if row["matched"] else "recent")
+    return dict(mode=mode,budget_bytes=budget,used_bytes=size(context),
+                candidates=rows,preview="preferences only")
+
 
 def wait_peer(db,d,w):
     # Sibling Codex hooks run concurrently. Never hold a write lock while waiting.

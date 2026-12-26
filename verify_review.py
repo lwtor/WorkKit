@@ -35,3 +35,22 @@ with TemporaryDirectory() as tmp:
         raise AssertionError("stale fold")
     db.close()
 print("PASS reversible preference review")
+
+with TemporaryDirectory() as tmp:
+    wk.HOME=Path(tmp)
+    db=wk.open_db()
+    with db:
+        for n in range(6):
+            wk.save(db,"local","policy","pref","周报成果"+"长"*140+str(n))
+        wk.save(db,"other","policy","pref","周报成果不可见")
+    before=db.total_changes
+    result=wk.explain_preferences(db,"local","生成周报成果","light")
+    assert len(result["candidates"])==5 and result["used_bytes"]<=1000
+    assert any(not r["included"] for r in result["candidates"])
+    assert all("周报" in r["matched"] and r["scope"]=="local" for r in result["candidates"])
+    assert "长" not in str(result)
+    recent=wk.explain_preferences(db,"local","记忆","balanced")
+    assert recent["candidates"][0]["reason"]=="recent"
+    assert db.total_changes==before
+    db.close()
+print("PASS explain")
