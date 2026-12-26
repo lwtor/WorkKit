@@ -51,3 +51,17 @@ def test_pre_refactor_workspace(workspace):
     with closing(connect(workspace)) as reopened:
         assert flows.show(reopened, item["id"])["revision"] == 2
         assert reopened.execute("pragma integrity_check").fetchone() == ("ok",)
+
+
+def test_upgrade_v1_usage():
+    with closing(sqlite3.connect(":memory:")) as db:
+        migrate(db, MIGRATIONS[:1])
+        with db:
+            db.execute("insert into events values(1,'global','policy','pref','标题左对齐')")
+        migrate(db)
+        since, hits, last = db.execute(
+            "select since,hits,last_used from preference_usage where ref=1"
+        ).fetchone()
+        assert since > 0 and hits == 0 and last is None
+        assert db.execute("select body from events").fetchone() == ("标题左对齐",)
+        assert not db.execute("select * from preference_history").fetchall()

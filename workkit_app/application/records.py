@@ -10,6 +10,7 @@ from typing import Any
 from workkit_app.application import flows
 from workkit_app.application import sessions as wk
 from workkit_app.diagnostics import RevisionConflict, ValidationError
+from workkit_app.domain.recall import opposites
 from workkit_app.infrastructure.persistence import memory_repository as mem_store
 from workkit_app.infrastructure.persistence import procedure_repository as runs
 from workkit_app.infrastructure.persistence import task_repository as task_store
@@ -186,6 +187,20 @@ def memory_rev(db: Connection, i: int) -> str | None:
     return wk.digest(json.dumps(row)) if row else None
 
 
+def preference_details(db: Connection, d: dict[str, Any]) -> dict[str, Any]:
+    ref = d.get("id")
+    if type(ref) is not int:
+        raise ValidationError("缺少偏好编号")
+    check(d.get("rev") and memory_rev(db, ref) == d["rev"])
+    scope, kind, body = mem_store.event(db, ref).fetchone()
+    check(kind == "pref")
+    conflicts = [
+        i for other in opposites(body) for (i,) in mem_store.opposite_ids(db, scope, other)
+    ]
+    history = [dict(saved=saved, body=text) for saved, text in mem_store.history(db, ref)]
+    return dict(conflicts=conflicts, history=history)
+
+
 def change_memory(db: Connection, d: dict[str, Any]) -> None:
     op = d["op"]
     body = d.get("body", "").strip()
@@ -216,6 +231,12 @@ def change_memory(db: Connection, d: dict[str, Any]) -> None:
         mem_store.clear_terms(db, i)
         mem_store.remove(db, i)
         return
+    if kind == "pref":
+        if d.get("clearHistory") is True:
+            mem_store.clear_history(db, i)
+        elif old != body and d.get("snapshot") is True:
+            check(not wk.SECRET.search(old) and not wk.PRIVATE.search(old), "无法保存敏感历史")
+            mem_store.snapshot(db, i, old, int(time.time()))
     if old != body:
         mem_store.edit(db, body, i)
         if kind == "pref":

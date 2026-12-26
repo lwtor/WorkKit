@@ -23,6 +23,7 @@ from workkit_app.application.records import (
     check,
     flow_action,
     flow_detail,
+    preference_details,
     search_memories,
     task_detail,
     task_page,
@@ -242,6 +243,7 @@ LOCAL_ACTIONS = {
     "task-detail",
     "tasks",
     "explain",
+    "pref-details",
     "search",
     "state",
     "meter",
@@ -294,6 +296,10 @@ def action(db, d):
         return task_detail(db, d)
     if op == "tasks":
         return task_page(db, d)
+    if op == "pref-details":
+        with db:
+            db.execute("begin")
+            return preference_details(db, d)
     if op == "explain":
         scope, mode, query = d.get("scope", "global"), d.get("mode", "balanced"), d.get("query")
         check(

@@ -81,3 +81,53 @@ def test_inactive_suggestions(db):
     assert search_memories(db, query)["total"] == 1
     memory_repository.mute(db, 1)
     assert not search_memories(db, query)["total"]
+
+
+def test_history_and_conflicts(db):
+    from workkit_app.application.records import change_memory, memory_rev, preference_details
+
+    for scope, body in [("here", "标题左对齐"), ("global", "标题右对齐"), ("other", "标题右对齐")]:
+        sessions.save(db, scope, "policy", "pref", body)
+    db.commit()
+
+    def request():
+        return dict(op="memory", id=1, rev=memory_rev(db, 1))
+
+    assert preference_details(db, request()) == dict(history=[], conflicts=[2])
+    memory_repository.mute(db, 2)
+    db.commit()
+    assert not preference_details(db, request())["conflicts"]
+    with db:
+        change_memory(db, dict(request(), body="标题居中"))
+    assert not preference_details(db, request())["history"]
+    for i in range(7):
+        with db:
+            change_memory(db, dict(request(), body=f"标题格式{i}", snapshot=True))
+    versions = preference_details(db, request())["history"]
+    assert [v["body"] for v in versions] == [f"标题格式{i}" for i in range(5, 0, -1)]
+    with db:
+        change_memory(db, dict(request(), body=versions[0]["body"], clearHistory=True))
+    assert not preference_details(db, request())["history"]
+    assert sessions.preferences(db, "here", "格式")[0].endswith("标题格式5")
+    with db:
+        change_memory(db, dict(request(), body="标题居中", snapshot=True))
+    with db:
+        change_memory(db, dict(request(), op="forget"))
+    assert not memory_repository.history(db, 1).fetchall()
+
+
+def test_independent_unrelated_queries(db):
+    sessions.save(db, "global", "policy", "pref", "标题左对齐")
+    sessions.save(db, "here", "policy", "pref", "周报先列风险")
+    sessions.save(db, "other", "policy", "pref", "预算按部门汇总")
+    for query in (
+        "下周天气",
+        "生成会议纪要",
+        "采购预算",
+        "Java 代码",
+        "季度工作总结",
+        "准备演示文稿",
+        "客户名单",
+        "核对合同",
+    ):
+        assert sessions.preferences(db, "here", query) == [], query

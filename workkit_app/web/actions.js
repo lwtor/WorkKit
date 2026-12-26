@@ -4,6 +4,7 @@ async function dispatch(a) {
   if (k === "prompts") return promptGuide();
   if (k === "clear") return syncRoute();
   if (k == "close") return $("modal").close();
+  if (k === "restorepref") return dialogFn(k, n);
   if (k == "ok" || k == "del" || k == "detach" || k == "local" || k == "remote")
     return dialogFn(k);
   if (k == "go") {
@@ -49,6 +50,11 @@ async function dispatch(a) {
   }
   if (k == "newmem" || k == "mem") {
     const m = (page() === "memory" ? memoryAt(n) : data.memories[n]) || {};
+    if (m.kind === "pref")
+      return editMemory({
+        ...m,
+        ...(await api("pref-details", { id: m.id, rev: m.rev })),
+      });
     return editMemory(m);
   }
   if (k == "share" || k == "newshare") {
@@ -270,13 +276,41 @@ function editMemory(m) {
         )
       : "") +
     field("内容", "body", m.body, "area") +
-    mute;
+    mute +
+    (m.conflicts?.length
+      ? note(
+          "原内容可能与偏好 #" +
+            m.conflicts.join("、#") +
+            " 冲突，请核对适用范围。",
+        )
+      : "") +
+    (m.history
+      ? '<label><input type="checkbox" id="snapshot"> 本次修改前保留旧正文（本机最近 5 份）</label>'
+      : "") +
+    (m.history?.length
+      ? m.history
+          .map(
+            (v, i) =>
+              "<p>" +
+              E(new Date(v.saved * 1000).toLocaleString()) +
+              " · " +
+              E(v.body) +
+              "</p>" +
+              btn("填入旧正文", "restorepref:" + i, "thin"),
+          )
+          .join("") +
+        '<label><input type="checkbox" id="clearHistory"> 保存时清空历史（优先于保留）</label>'
+      : "");
   const buttons = (m.id ? btn("删除", "del", "danger") : "") + save();
   return dialog(
     m.id ? "编辑本地记忆" : "新增本机偏好",
     details,
     buttons,
-    (b) => {
+    (b, n) => {
+      if (b === "restorepref") {
+        $("body").value = m.history[n].body;
+        return;
+      }
       if (b === "del")
         return confirmAction(
           "删除这条记忆？",
@@ -289,6 +323,8 @@ function editMemory(m) {
         body: $("body").value,
         scope: $("prefScope")?.value,
         muted: $("muted")?.checked,
+        snapshot: $("snapshot")?.checked,
+        clearHistory: $("clearHistory")?.checked,
       });
     },
   );

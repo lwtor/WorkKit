@@ -60,3 +60,18 @@ def ranking(query: str, body: str, project: bool, ref: int) -> tuple[int, int, i
     b = normalize(body)
     common = terms(q).intersection(terms(b)) - STOP
     return (len(common), int(bool(q) and q in b), int(project), ref)
+
+
+def opposites(body: str) -> set[str]:
+    """Only suggest review when a single explicit choice is reversed."""
+    pairs = (
+        ("左对齐", "右对齐"),
+        ("升序", "降序"),
+        ("按时间正序", "按时间倒序"),
+        ("用中文", "用英文"),
+        ("必须包含", "禁止包含"),
+    )
+    for a, b in pairs:
+        if body.count(a) + body.count(b) == 1:
+            return {body.replace(a, b) if a in body else body.replace(b, a)}
+    return set()

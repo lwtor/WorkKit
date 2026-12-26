@@ -66,7 +66,15 @@ USAGE = """
         delete from preference_usage where ref=old.id;
     end;
     """
-MIGRATIONS = (BASELINE, USAGE)
+HISTORY = """
+    create table preference_history(seq integer primary key, ref integer not null,
+        body text not null,saved integer not null);
+    create index history_by_pref on preference_history(ref,seq);
+    create trigger forget_history after delete on events begin
+        delete from preference_history where ref=old.id;
+    end;
+    """
+MIGRATIONS = (BASELINE, USAGE, HISTORY)
 
 
 def version(db: Connection) -> int:

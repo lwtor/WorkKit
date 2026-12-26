@@ -134,3 +134,30 @@ def search(
     page = min(page, max(1, (total + limit - 1) // limit))
     sql = "select id,kind,scope,body from events" + where + " order by id desc limit ? offset ?"
     return db.execute(sql, [*values, limit, (page - 1) * limit]), total, page
+
+
+def history(db: sqlite3.Connection, ref: int) -> sqlite3.Cursor:
+    return db.execute(
+        "select saved,body from preference_history where ref=? order by seq desc limit 5", (ref,)
+    )
+
+
+def snapshot(db: sqlite3.Connection, ref: int, body: str, now: int) -> None:
+    db.execute("insert into preference_history(ref,body,saved) values(?,?,?)", (ref, body, now))
+    db.execute(
+        """delete from preference_history where ref=? and seq not in
+        (select seq from preference_history where ref=? order by seq desc limit 5)""",
+        (ref, ref),
+    )
+
+
+def clear_history(db: sqlite3.Connection, ref: int) -> None:
+    db.execute("delete from preference_history where ref=?", (ref,))
+
+
+def opposite_ids(db: sqlite3.Connection, scope: str, body: str) -> sqlite3.Cursor:
+    return db.execute(
+        """select id from events where scope in (?, 'global') and kind='pref'
+        and body=? and id not in (select hidden from inactive_prefs) order by id desc limit 5""",
+        (scope, body),
+    )
