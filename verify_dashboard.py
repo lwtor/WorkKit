@@ -76,3 +76,17 @@ def test(root):
 
 if __name__=="__main__":
     with tempfile.TemporaryDirectory() as t:test(Path(t))
+
+with tempfile.TemporaryDirectory() as temp:
+    wk.HOME=Path(temp)
+    db=wk.open_db()
+    for n in range(55):
+        wk.save(db,"abcdef","one","待办","中文%_第"+str(n))
+    wk.save(db,"global","policy","pref","English")
+    args=dict(scope="abc",category="任务",query="中文%_",page=2)
+    found=web.search_memories(db,args)
+    assert found["total"]==55 and len(found["rows"])==25 and found["more"]
+    assert found["rows"][0]["body"]=="中文%_第29"
+    assert web.search_memories(db,dict(query="ENGLISH",scope="全局"))["total"]==1
+    assert not web.search_memories(db,dict(query="%' OR 1=1"))["rows"]
+    db.close()

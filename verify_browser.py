@@ -33,6 +33,14 @@ def check(port,smoke=False):
             page.locator('#body').fill('临时单元测试：月报优先展示成果')
             ok()
             click("go:memory")
+            page.locator("#q").fill("分页样本")
+            click("mp:2")
+            click("mem:0")
+            assert page.locator("#body").input_value()=="分页样本0"
+            page.locator("#modal [data-a=close]").click()
+            page.locator("#q").fill("月报")
+            page.get_by_text("月报优先展示成果",exact=False).first.wait_for()
+            page.locator("#q").fill("")
             click("mem:0")
             page.locator('#body').fill('临时单元测试：周报按主题分类')
             ok()
@@ -85,6 +93,7 @@ if __name__=="__main__":
             dash.CODEX=Path(td)/'.codex'
             dash.METER=dash.Meter(dash.CODEX)
             db=dash.wk.open_db()
+            for i in range(26):dash.wk.save(db,"fixture","sample","待办","分页样本"+str(i))
             dash.flows.setup(db)
             dash.flows.start(db,dict(name="测试流程",steps=["<b>待处理</b>"]))
             dash.z.setcfg(db,"vault","fixture")

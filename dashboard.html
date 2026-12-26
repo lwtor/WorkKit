@@ -27,7 +27,7 @@ function err(e){if($('modal').open)$('error').textContent=e.message;else toast(e
 async function refresh(){data=await api('state');render();if(data.job.op&&!data.job.done)watch()}
 async function run(op,args={}){const r=await api(op,args);$('modal').close();toast(r.queued?'操作已提交，正在执行…':'已保存');await refresh()}
 function watch(){clearTimeout(jobTimer);jobTimer=setTimeout(async()=>{try{await refresh();let j=data.job;if(j.done)toast(j.ok?(j.result==='up-to-date'?'已是最新版本':'操作完成'):'未完成，请检查网络、权限或运行状态')}catch(e){err(e)}},1800)}
-function nav(){let counts={memory:data.memories.length,assets:data.assets.length,skills:data.skills.length}
+function nav(){let counts={memory:data.memoryTotal,assets:data.assets.length,skills:data.skills.length}
 $('nav').innerHTML=Object.entries(pages).map(([key,[label,icon]])=>(key=='memory'?'<div class="label">工作空间</div>':key=='devices'?'<div class="label">系统管理</div>':'')+'<button data-a="go:'+key+'" class="'+(key==page()?'on':'')+'">'+ic(icon)+label+(key in counts?'<em>'+counts[key]+'</em>':'')+'</button>').join('')
 $('foot').innerHTML='<button data-a="go:devices">'+ic('pc')+'<div class="grow line" style="text-align:left">'+E(data.alias)+'<br><small>本机 · v'+E(data.ver)+'</small></div></button>'
 $('crumb').textContent=pages[page()][0];$('refresh').innerHTML=ic('sync',14)+'刷新'}
@@ -47,15 +47,35 @@ let status=syncState(),conflicts=data.assets.filter(x=>x.state=='冲突').length
 return panel('同步状态','<div class="gap row">'+ico('sync')+'<div class="grow line"><h3>'+E(data.repo||'尚未绑定')+'</h3><small>GitHub 私库 · 加密传输</small></div></div>'+kv('上次成功',date(data.last))+kv('待上传记录',data.pending+' 条')+kv('能力副本待处理',data.assets.filter(x=>x.state!='已同步').length+' 项')+kv('冲突',conflicts+' 项')+btn('立即同步','sync','full gap','sync'),pill(status,status=='同步正常'?'':'warn'))}
 function home(){let {sum,ratio,total}=totals(),d=data,rec=d.memories.slice(0,3),installed=Object.values(d.hooks).filter(x=>x===1).length
 return title('查看本机的工作数据、能力与运行状态',btn('新增记忆','newmem','','plus')+btn('添加能力','newasset','primary','plus'))+
-'<div class="col"><div class="cards">'+card('brain','本地记忆',N(d.memories.length),d.shares.length+' 条跨设备记录')+card('cube','共享能力',N(d.assets.length),d.skills.length+' 个本机 Skills','blue')+card('chart','近 '+days+' 天 Token',d.stats.ready?short(total):'…',N(sum('calls'))+' 次模型调用','purple')+card('clock','输入缓存命中率',ratio,short(sum('cached'))+' 已缓存输入','sand')+'</div><div class="split">'+chart()+syncPanel()+'</div><div class="split">'+panel('最近记忆',rec.map((x,i)=>memRow(x,i)).join('')||blank('还没有本地记忆'),btn('查看全部','go:memory','link','arrow'))+panel('本机环境',listrow('pc',d.alias,d.system+' · 本机',pill('当前设备'))+listrow('skill','Codex 接入',installed+' / 3 个钩子已配置',btn('详情','go:devices','link'),'blue')+listrow('up','WorkKit v'+d.ver,d.updates?'自动升级已开启':'自动升级未开启',btn('管理','go:updates','link'),'purple'))+'</div></div>'}
+'<div class="col"><div class="cards">'+card('brain','本地记忆',N(d.memoryTotal),d.shares.length+' 条跨设备记录')+card('cube','共享能力',N(d.assets.length),d.skills.length+' 个本机 Skills','blue')+card('chart','近 '+days+' 天 Token',d.stats.ready?short(total):'…',N(sum('calls'))+' 次模型调用','purple')+card('clock','输入缓存命中率',ratio,short(sum('cached'))+' 已缓存输入','sand')+'</div><div class="split">'+chart()+syncPanel()+'</div><div class="split">'+panel('最近记忆',rec.map((x,i)=>memRow(x,i)).join('')||blank('还没有本地记忆'),btn('查看全部','go:memory','link','arrow'))+panel('本机环境',listrow('pc',d.alias,d.system+' · 本机',pill('当前设备'))+listrow('skill','Codex 接入',installed+' / 3 个钩子已配置',btn('详情','go:devices','link'),'blue')+listrow('up','WorkKit v'+d.ver,d.updates?'自动升级已开启':'自动升级未开启',btn('管理','go:updates','link'),'purple'))+'</div></div>'}
 function memRow(m,i){return listrow('brain',m.kind==='pref'?'偏好':m.kind,'#'+m.id+' · '+m.scope+'　'+m.body,btn('查看','mem:'+i,'thin'))}
 const typeName={skill:'Skill',rule:'个人规则',workflow:'工作流程'}
 function filterBar(labels){return '<div class="between wrap"><div class="tabs">'+labels.map((x,i)=>btn(x,'filter:'+x,(filter===x||!filter&&!i)?'on':'')).join('')+'</div><input type="search" id="q" class="search" placeholder="搜索名称或内容" value="'+E(q)+'"></div><div id="results" class="gap"></div>'}
+let memPage=1,memScope='',memRows=[],searchId=0,searchTimer
+function memoryResults(){
+ const id=++searchId, box=$('results')
+ clearTimeout(searchTimer)
+ box.textContent='正在查找…'
+ searchTimer=setTimeout(async()=>{
+  try{
+   const result=filter==='跨设备'?{rows:[],total:0,page:1}:await api('search',{query:q,category:filter,page:memPage,scope:memScope})
+   if(id!==searchId||box!==$('results'))return
+   memRows=result.rows;memPage=result.page
+   const rows=memRows.map(memRow)
+   if(!memScope&&(!filter||filter==='全部'||filter==='跨设备')&&memPage===1){
+    data.shares.forEach((x,i)=>{
+     if((x.name+JSON.stringify(x.versions)).toLowerCase().includes(q.toLowerCase()))
+      rows.push(listrow('sync',x.name,x.versions.map(v=>v.body||'撤销').join(' / '),pill(x.versions.length>1?'冲突':'跨设备',x.versions.length>1?'warn':'')+btn('查看','share:'+i,'thin'),'blue'))
+    })
+   }
+   const nav=(memPage>1?btn('上一页','mp:'+(memPage-1)):'')+(result.more?btn('下一页','mp:'+(memPage+1)):'')
+   box.innerHTML='<div class="between wrap"><small>本机 '+result.total+' 条 · 第 '+memPage+' 页 · 本页共享 '+(rows.length-memRows.length)+' 条</small><div>'+nav+'</div></div>'+rows.join('')+(rows.length?'':blank('没有匹配的记录'))
+  }catch(e){if(id===searchId)box.textContent=e.message}
+ },120)
+}
 function results(){if(!$('results'))return
 let arr=[],match=x=>x.toLowerCase().includes(q.toLowerCase()),keep=f=>!filter||filter=='全部'||filter===f
-if(page()=='memory'){
-data.shares.forEach((x,i)=>{if(keep('跨设备')&&match(x.name+JSON.stringify(x.versions)))arr.push(listrow('sync',x.name,x.versions.map(v=>v.body||'撤销').join(' / '),pill(x.versions.length>1?'冲突':'跨设备',x.versions.length>1?'warn':'')+btn('查看','share:'+i,'thin'),'blue'))})
-data.memories.forEach((x,i)=>{if(keep(x.kind=='pref'?'偏好':'任务')&&match(x.body+x.kind+x.scope))arr.push(memRow(x,i))})}
+if(page()=='memory')return memoryResults()
 if(page()=='skills')data.skills.forEach((x,i)=>{if(keep(x.key.split('/')[0])&&match(x.key+x.intro))arr.push(listrow('skill',x.key,x.intro,pill('本机','neutral')+btn('详情','skill:'+i,'thin'),'purple'))})
 if(page()=='assets')data.assets.forEach((x,i)=>{let kind=x.key.split('/')[0];if(keep(typeName[kind])&&match(x.key+x.intro))arr.push(listrow(kind==='workflow'?'flow':kind==='rule'?'rule':'skill',x.key,(x.follow?'跟踪来源 · ':'')+x.intro,pill(x.state,x.state==='已同步'?'':'warn')+btn('管理','asset:'+i,'thin'),'blue'))})
 $('results').innerHTML='<small>共 '+arr.length+' 项</small>'+arr.join('')+(arr.length?'':blank(q||filter?'没有匹配的记录':'暂无内容，可从右上角添加'))}
@@ -80,11 +100,12 @@ function flowPage(){
 }
 function render(){
 nav()
-const bodies={home,flows:flowPage,memory:()=>title('查看和维护 WorkKit 的本机记录与跨设备交接',btn('新建共享记录','newshare')+btn('新增记忆','newmem','primary','plus'))+panel('记忆记录','<div class="gap">'+filterBar(['全部','偏好','任务','跨设备'])+'</div>'),
+const bodies={home,flows:flowPage,memory:()=>title('查看和维护 WorkKit 的本机记录与跨设备交接',btn('新建共享记录','newshare')+btn('新增记忆','newmem','primary','plus'))+panel('记忆记录','<div class="gap">'+(filter==='跨设备'?'':'<input class="search" id="scope" placeholder="范围编号前缀或全局" maxlength="64" value="'+E(memScope)+'">')+filterBar(['全部','偏好','任务','跨设备'])+'</div>'),
 skills:()=>title('发现 本机技能及插件缓存。缓存不代表已启用，系统与插件文件只读。')+panel('已发现的技能','<div class="gap">'+filterBar(['全部','Codex','Agents','系统','插件缓存'])+'</div>'),
 assets:()=>title('已登记的 Markdown 能力随私库同步，不执行附带脚本。',btn('从 Skills 导入','go:skills')+btn('添加能力','newasset','primary','plus'))+panel('共享能力','<div class="gap">'+filterBar(['全部','Skill','个人规则','工作流程'])+'</div>'),tokens,devices,sync:syncPage,updates}
 $('content').innerHTML=(data.job.op&&!data.job.done?note('后台操作进行中，请稍候…'):'')+bodies[page()]();results()
-if($('q'))$('q').oninput=e=>{q=e.target.value;results()}
+if($('q'))$('q').oninput=e=>{memPage=1;q=e.target.value;results()}
+if($('scope'))$('scope').oninput=e=>{memScope=e.target.value.trim();memPage=1;results()}
 if($('range'))$('range').onchange=e=>{days=+e.target.value;render()}}
 
 const field=(name,id,value='',type='input',lock=false)=>'<label>'+E(name)+(type=='area'?'<textarea rows="7" id="'+id+'">'+E(value)+'</textarea>':'<input autocomplete="off" id="'+id+'" '+(lock?'readonly':'')+' value="'+E(value)+'">')+'</label>'
@@ -97,9 +118,10 @@ let [k,n]=a.split(':')
 if(k=='close')return $('modal').close()
 if(k=='ok'||k=='del'||k=='detach'||k=='local'||k=='remote')return dialogFn(k)
 if(k=='go'){$('rail').classList.remove('open');location.hash=n;return}
-if(k=='filter'){filter=n;render();return}
+if(k=='mp'){memPage=+n;results();return}
+if(k=='filter'){memPage=1;if(n==='跨设备')memScope='';filter=n;render();return}
 if(k=='newmem'||k=='mem'){
-let m=data.memories[n]||{}
+let m=(page()==='memory'?memRows:data.memories)[n]||{}
 return dialog(m.id?'编辑本地记忆':'新增本机全局偏好',note('保存到本机 WorkKit。不会同步到私库，也不会修改 Hindsight。')+field('内容','body',m.body,'area'),(m.id?btn('删除','del','danger'):'')+save(),b=>b=='del'?confirmAction('删除这条记忆？','本机记录与关联检索索引将被删除，无法在此页面撤销。',()=>run('forget',{id:m.id,rev:m.rev})):run('memory',{id:m.id,rev:m.rev,body:$('body').value}))}
 if(k=='share'||k=='newshare'){
 const s=data.shares[n],v=s?.versions||[],first=v.find(x=>x.body)
@@ -133,7 +155,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]')
 b.disabled=true;try{await dispatch(b.dataset.a)}catch(ex){err(ex)}finally{b.disabled=false}})
 $('menu').onclick=()=>$('rail').classList.toggle('open')
 $('refresh').onclick=()=>refresh().catch(err)
-window.onhashchange=()=>{filter=q='';scrollTo(0,0);render()}
+window.onhashchange=()=>{memPage=1;memScope=filter=q='';scrollTo(0,0);render()}
 refresh().catch(err)
 setInterval(async()=>{if(!$('modal').open&&!document.hidden&&data&&(!data.stats.ready||['home','tokens'].includes(page()))){try{let x=await api('meter');if(x.updated!=data.stats.updated||x.error!=data.stats.error){data.stats=x;render()}}catch{}}},3500)
 setInterval(()=>{if(document.visibilityState=='visible'&&!$('modal').open&&!$('q')&&(!data?.job?.op||data.job.done))refresh().catch(err)},60000)

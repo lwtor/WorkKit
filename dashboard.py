@@ -59,13 +59,40 @@ def asset(db,key):
                 follow=bool(db.execute("select 1 from sources where name=?",(key,)).fetchone()),
                 remote=json.loads(conflict)["body"] if conflict else None)
 
+def search_memories(db, options, limit=25):
+    query = options.get("query", "")
+    scope = options.get("scope", "")
+    category = options.get("category", "")
+    page = options.get("page", 1)
+    check(isinstance(query,str) and len(query)<=250, "搜索最多 250 字")
+    check(isinstance(scope,str) and len(scope)<=64, "范围过长")
+    check(type(page) is int and 1<=page<=1000000, "页码错误")
+    check(category in ("","全部","偏好","任务"),"分类错误")
+    conditions, values = [], []
+    if category in ("偏好","任务"):
+        conditions.append("kind='pref'" if category=="偏好" else "kind!='pref'")
+    if scope:
+        conditions.append("instr(scope,?)=1")
+        values.append("global" if scope=="全局" else scope.lower())
+    if query:
+        conditions.append("(instr(lower(body),lower(?)) or instr(kind,?))")
+        values.extend([query,query])
+    where = " where "+" and ".join(conditions) if conditions else ""
+    total = db.execute("select count(*) from events"+where,values).fetchone()[0]
+    page = min(page,max(1,(total+limit-1)//limit))
+    sql = "select id,kind,scope,body from events"+where+" order by id desc limit ? offset ?"
+    rows = [dict(id=i,kind=k,scope="全局" if w=="global" else w[:8],body=b,rev=wk.digest(b))
+            for i,k,w,b in db.execute(sql,values+[limit,(page-1)*limit])]
+    return dict(rows=rows,total=total,page=page,more=page*limit<total)
+
+
 def state(db):
     cfg=dict(db.execute("select key,value from sync_config"))
     assets=[a for k, in db.execute("select name from library order by name") if (a:=asset(db,k))]
     for item in assets:
         item["intro"]=item.pop("body")[:130]
         item.pop("remote")
-    memories=[dict(id=i,kind=k,scope="全局" if w=="global" else w[:8],body=b,rev=wk.digest(b)) for i,k,w,b in db.execute("select id,kind,scope,body from events order by id desc")]
+    recent=search_memories(db,{},3)
     shares=[]
     for name, in db.execute("select distinct name from sync_events order by name"):
         vs=wk.heads(db,name)
@@ -74,7 +101,7 @@ def state(db):
     path=ROOT/"updater.json"
     meta=json.loads(path.read_bytes()) if path.exists() else {}
     count,used=db.execute("select count(*),coalesce(sum(used),0) from turns").fetchone()
-    return dict(runs=flows.overview(db),assets=assets,memories=memories,shares=shares,stats=METER.refresh(),job=JOB,hooks=hooks(),
+    return dict(runs=flows.overview(db),assets=assets,memories=recent["rows"],memoryTotal=recent["total"],shares=shares,stats=METER.refresh(),job=JOB,hooks=hooks(),
        skills=[dict(key=k,intro=head(p)) for k,p in skills().items()],
        ver=up.VERSION,installed=bool(meta),updates=bool(meta and not meta.get("paused")),checked=meta.get("checked"),
        rollback=bool(meta.get("backup")),repo=cfg.get("vault"),last=cfg.get("success"),error=cfg.get("error"),updateError=cfg.get("update_error"),
@@ -101,6 +128,7 @@ def action(db,d):
     op=d["op"]
     key=d.get("key","")
     body=d.get("body","").strip()
+    if op=="search":return search_memories(db,d)
     if op=="state":return state(db)
     if op=="detail":
         if d.get("local"):
