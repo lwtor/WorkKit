@@ -245,3 +245,9 @@ Windows 使用 .venv-mcp/Scripts/python.exe。先初始化 WorkKit 数据库，�
 仅提供 workkit_tasks、workkit_checkpoint、workkit_preferences。读取结果会交给宿主，宿主可能将内容传给模型服务，请仅向可信客户端开放。适配器不向 WorkKit 同步队列写入任何记录。
 
 本轮决定：把 MCP 已有的映射变化检查扩展到 JSON Lines，确保旧进程响应目录解绑。
+
+### 2.1.1 关联变化保护
+
+JSON Lines 和 MCP 在同一只读事务内检查范围并查询数据。项目目录消失或映射变化后旧进程拒绝该次请求。重新启动以采用新映射。
+
+本轮决定：跨宿主只读访问已打通，下一步为串行流程增加显式输入依赖和启动前校验。

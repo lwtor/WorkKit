@@ -22,9 +22,7 @@ def build(directory):
 
     def query(op, text, page):
         with closing(sqlite3.connect(uri,uri=True)) as db:
-            if wk.project_scope(db,directory)!=scope:
-                raise ValueError("Project mapping changed. Restart WorkKit.")
-            return kit.read_context(db,scope,dict(op=op,query=text,page=page))
+            return kit.scoped_read(db,directory,scope,dict(op=op,query=text,page=page),wk)
 
     @server.tool()
     def workkit_tasks(query_text: str="", page: int=1) -> dict:

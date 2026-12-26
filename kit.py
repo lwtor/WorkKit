@@ -268,7 +268,15 @@ def read_context(db, scope, request):
     return dict(protocol=1,page=page,more=len(rows)>10,items=rows[:10])
 
 
-def serve_reader(db, scope, source, output):
+def scoped_read(db, directory, scope, request, wk):
+    with db:
+        db.execute("begin")
+        if not directory.is_dir() or wk.project_scope(db,directory)!=scope:
+            raise ValueError("Project mapping changed. Restart WorkKit.")
+        return read_context(db,scope,request)
+
+
+def serve_reader(db, directory, scope, source, output, wk):
     while True:
         line=source.readline(4097)
         if not line:
@@ -278,7 +286,7 @@ def serve_reader(db, scope, source, output):
                 while line and not line.endswith(b"\n"):
                     line=source.readline(4097)
                 raise ValueError("Line too long")
-            result=read_context(db,scope,json.loads(line.decode("utf8")))
+            result=scoped_read(db,directory,scope,json.loads(line.decode("utf8")),wk)
         except (ValueError,RecursionError):
             result=dict(protocol=1,error="invalid_request")
         print(json.dumps(result),file=output,flush=True)
@@ -291,10 +299,10 @@ def reader(args,wk):
     with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True)) as db:
         scope=wk.project_scope(db,args.directory)
         if args.command=="serve":
-            serve_reader(db,scope,sys.stdin.buffer,sys.stdout)
+            serve_reader(db,args.directory,scope,sys.stdin.buffer,sys.stdout,wk)
         else:
             request=dict(op=args.op,query=args.query,page=args.page)
-            print(json.dumps(read_context(db,scope,request),ensure_ascii=False,indent=2))
+            print(json.dumps(scoped_read(db,args.directory,scope,request,wk),ensure_ascii=False,indent=2))
 
 
 def main():

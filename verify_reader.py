@@ -30,4 +30,20 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "结论" in rows[3]["items"][0]["text"]
     assert before==db.execute("pragma data_version").fetchone()
     db.close()
-print("PASS read-only stdio + CLI")
+    db=wk.open_db()
+    with db:
+        db.execute("insert into project_links values(?,?)",(wk.directory_id(b),wk.directory_id(a)))
+    with subprocess.Popen(cmd+["serve",str(b)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,
+                          env=dict(os.environ,WORKKIT_HOME=tmp)) as server:
+        def tasks():
+            server.stdin.write(b'{"op":"tasks"}\n')
+            server.stdin.flush()
+            return json.loads(server.stdout.readline())
+        assert "本机" in str(tasks())
+        with db:
+            db.execute("delete from project_links")
+        assert tasks().get("error")=="invalid_request"
+        server.stdin.close()
+        server.wait(timeout=5)
+    db.close()
+print("PASS CLI + live unlink")
