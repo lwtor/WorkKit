@@ -491,6 +491,41 @@ def verify_backup(folder):
     return doc
 
 
+def rehearse(source,target,home):
+    manifest=verify_backup(source)
+    for protected in (source,home):
+        if target.resolve().is_relative_to(protected.resolve()):
+            raise ValueError("Use a separate new rehearsal directory")
+    summary={}
+    with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+        stage=Path(tmp)
+        for name,meta in manifest["files"].items():
+            path=stage/name
+            with (source/name).open("rb") as reader,path.open("xb") as writer:
+                shutil.copyfileobj(reader,writer)
+            if checksum(path)!=meta["sha256"]:
+                raise ValueError("Source changed during recovery")
+            uri=path.resolve().as_uri()+"?mode=ro"
+            with closing(sqlite3.connect(uri,uri=True)) as db:
+                db.execute("pragma trusted_schema=off")
+                if db.execute("pragma integrity_check(1)").fetchone()!=("ok",):
+                    raise ValueError("Integrity check failed")
+                if name=="state.sqlite":
+                    summary["events"]=db.execute("select count(*) from events").fetchone()[0]
+                    summary["tasks"]=db.execute("select count(*) from tasks").fetchone()[0]
+                    summary["task_notes"]=db.execute("""select count(*) from events e
+                        join tasks t on t.scope=e.scope and t.task=e.sid where e.kind!='pref'""").fetchone()[0]
+                else:
+                    summary["managed"]=db.execute("select count(*) from deployed").fetchone()[0]
+        target.mkdir(mode=0o700)
+        for name in manifest["files"]:
+            with (stage/name).open("rb") as reader,(target/name).open("xb") as writer:
+                shutil.copyfileobj(reader,writer)
+            if checksum(target/name)!=manifest["files"][name]["sha256"]:
+                raise ValueError("Restored copy differs")
+    return dict(verified=True,counts=summary)
+
+
 def main():
     if hasattr(sys.stdout,"reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -522,12 +557,18 @@ def main():
     query.add_argument("op",choices=("tasks","checkpoint","preferences"))
     query.add_argument("query",nargs="?",default="")
     query.add_argument("--page",type=int,default=1)
+    restore=commands.add_parser("rehearse")
+    restore.add_argument("source",type=Path)
+    restore.add_argument("target",type=Path)
     for command in ("backup","verify-backup"):
         commands.add_parser(command).add_argument("folder",type=Path)
     project_commands(commands)
     flows.register(commands)
     args = parser.parse_args()
     try:
+        if args.command=="rehearse":
+            print(json.dumps(rehearse(args.source,args.target,workkit.HOME),indent=2))
+            return 0
         if args.command in ("backup","verify-backup"):
             result=backup(workkit.HOME,args.folder) if args.command=="backup" else verify_backup(args.folder)
             print(json.dumps(result,indent=2))

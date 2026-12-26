@@ -18,6 +18,7 @@ with TemporaryDirectory() as temp:
     db=wk.open_db()
     with db:
         wk.save(db,"project","task","约束","只读样例")
+        db.execute("insert into tasks values(?,?)",("project","task"))
     with kit.ledger() as ledger:
         ledger.execute("insert into deployed values('one','two','three',1,null)")
     ledger.close()
@@ -33,8 +34,18 @@ with TemporaryDirectory() as temp:
     assert copy.execute("select body from events").fetchall()==[("只读样例",)]
     copy.close()
     assert kit.verify_backup(folder)==doc
+    restored=Path(temp)/"test-restore"
+    report=kit.rehearse(folder,restored,wk.HOME)
+    assert report["counts"]==dict(events=1,tasks=1,task_notes=1,managed=1)
+    rejected(kit.rehearse,folder,restored,wk.HOME)
+    rejected(kit.rehearse,folder,wk.HOME/"new",wk.HOME)
+    copy=sqlite3.connect(restored/"state.sqlite")
+    assert copy.execute("select body from events").fetchone()==("只读样例",)
+    copy.close()
     (folder/"deployments.sqlite").write_bytes(b"changed")
     rejected(kit.verify_backup,folder)
+    rejected(kit.rehearse,folder,Path(temp)/"bad",wk.HOME)
+    assert not (Path(temp)/"bad").exists()
     assert db.execute("select count(*) from events").fetchone()[0]==2
     db.close()
 print("PASS SQLite snapshot + verification")

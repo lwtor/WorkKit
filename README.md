@@ -353,3 +353,9 @@ python3 -I -B kit.py rollback-copy ./skills/review ./project --host codex --revi
 运行 `python3 -I -B kit.py backup /private/path/new-folder`，指定已存在的私人父目录下的全新目录。再用 `kit.py verify-backup /private/path/new-folder` 核对文件清单和摘要。仅备份 state.sqlite 和存在时的 deployments.sqlite，各库分别使用 SQLite 一致性副本。跨库操作请先停止写入。备份未加密，可能包含任务、同步记录、设备配置和旧版技能正文，请勿放进代码仓库或公共目录。不会备份钥匙串、Hook、共享目录中的未同步编辑或运行程序。摘要只用来发现意外损坏，不能证明来源可信。
 
 本轮决定：演练仅输出到新的隔离目录，不提供覆盖正在使用的数据目录的命令。
+
+### 2.7.1 隔离恢复演练
+
+`python3 -I -B kit.py rehearse /private/path/backup /private/path/new-test` 仅接受自己保管的可信备份。先核对清单、SQLite 完整性、任务和事件关联，再写入新的隔离目录并核对文件摘要。目标不能位于原备份或当前 WorkKit 目录。演练副本含原机设置，请勿用它启动同步程序或替换现用数据库。本命令不切换生产目录。输出为明文数据库，请妥善保存或自行清理。
+
+本轮决定：备份面向全库恢复，单个任务的交接应由独立的内容预览完成。
