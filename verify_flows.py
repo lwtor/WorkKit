@@ -119,3 +119,16 @@ with TemporaryDirectory() as tmp:
         raise AssertionError("overwrite")
     db.close()
 print("PASS handoff")
+
+db=sqlite3.connect(":memory:")
+flows.setup(db)
+key=flows.start(db,definition)["id"]
+flows.advance(db,key,0,"done","不要复制的历史")
+original=flows.advance(db,key,1,"wait","旧阻塞")
+fresh=flows.repeat(db,key)
+assert fresh["id"]!=key and fresh["state"]=="active" and fresh["revision"]==0
+assert fresh["spec"]==original["spec"] and fresh["history"]==[]
+assert "旧阻塞" not in str(fresh) and "不要复制的历史" not in str(fresh)
+assert flows.show(db,key)==original
+db.close()
+print("PASS repeat fresh run")

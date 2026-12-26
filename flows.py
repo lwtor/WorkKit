@@ -83,6 +83,13 @@ def show(db, key, history=True):
     return result
 
 
+def repeat(db,key):
+    row=db.execute("select spec from runs where id=?",(key,)).fetchone()
+    if row is None:
+        raise ValueError("Unknown source run")
+    return start(db,json.loads(row[0]))
+
+
 def recent(db):
     return [show(db, key, False) for key, in db.execute(
         "select id from runs order by updated desc,rowid desc limit 30")]
@@ -193,6 +200,7 @@ def register(commands):
     flow.add_parser("preview").add_argument("file")
     flow.add_parser("context").add_argument("id")
     flow.add_parser("start").add_argument("file")
+    flow.add_parser("repeat").add_argument("id")
     flow.add_parser("show").add_argument("id")
     for action in ("done", "wait", "resume", "cancel"):
         cmd = flow.add_parser(action)
@@ -204,6 +212,8 @@ def register(commands):
 
 def run(db, args):
     setup(db)
+    if args.action=="repeat":
+        return repeat(db,args.id)
     if args.action=="export":
         return export_run(db,args.id,args.file)
     if args.action == "start":

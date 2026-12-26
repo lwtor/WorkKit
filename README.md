@@ -365,3 +365,9 @@ python3 -I -B kit.py rollback-copy ./skills/review ./project --host codex --revi
 先用 `python3 -I -B kit.py query ./main tasks` 找到活跃任务短编号，运行 `python3 -I -B kit.py handoff ./main 0123456789ab` 检查预览。确认后在原命令末尾添加 `--output ./new-handoff.md --token TOKEN`。仅导出该任务的名称、最近进度、最近下一步、约束、决策与待办。预览变化、命中已有敏感词或文件存在时拒绝写入。规则无法发现所有隐私，请人工核对。命令不会写入共享队列，导出文件请避开同步目录。
 
 本轮决定：任务交接保留当前工作，重复流程则只需要复制定义，不应复制结果。
+
+### 2.8.1 复用流程
+
+使用 `python3 -I -B kit.py flow repeat ID` 从旧运行的清单快照创建一个独立运行。新运行从第一步、版本 0 开始，不继承等待状态、历史说明或输出，也不改变原运行。清单文本本身会保留，复用前请检查规则是否仍适用。
+
+本轮决定：复查安装路径与重复升级，核实 Windows 和 macOS 远端回归。
