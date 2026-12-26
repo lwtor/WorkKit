@@ -20,7 +20,7 @@ def extract(repository: str, subdir: str, temp: Path, limit: int) -> tuple[Path,
     else:
         raise ValueError("Expected a local Git repository or HTTPS GitHub URL")
 
-    def git(*args):
+    def git(*args: str) -> bytes:
         try:
             return subprocess.run(
                 ["git", *args],
@@ -59,10 +59,10 @@ def extract(repository: str, subdir: str, temp: Path, limit: int) -> tuple[Path,
         for part in parts:
             check_part(part)
         files.append((root.joinpath(*parts), oid.decode(), mode))
-    for path, oid, mode in files:
+    for path, blob_id, mode in files:
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("xb") as out:
-            out.write(git("-C", str(folder), "cat-file", "blob", oid))
+            out.write(git("-C", str(folder), "cat-file", "blob", blob_id))
         if mode == b"100755":
             path.chmod(0o700)
     return root / subdir, f"{origin}@{sha}/{subdir}"

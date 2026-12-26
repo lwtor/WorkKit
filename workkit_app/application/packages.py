@@ -7,7 +7,9 @@ import re
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
+from sqlite3 import Connection
 from tempfile import TemporaryDirectory
+from typing import Any
 
 from workkit_app.application.skill_files import inspect_skill, resource_status
 from workkit_app.infrastructure.files import check_part, linked
@@ -53,7 +55,7 @@ def read_package(folder: Path) -> Package:
         raise ValueError("Expected a regular skill folder")
     files = {}
     executable = []
-    names = set()
+    names: set[str] = set()
     remaining = LIMIT
     pending = [folder]
     while pending:
@@ -106,7 +108,7 @@ def read_package(folder: Path) -> Package:
     return package
 
 
-def import_folder(db, folder: Path, origin=None):
+def import_folder(db: Connection, folder: Path, origin: str | None = None) -> dict[str, Any]:
     from workkit_app.infrastructure.catalog import save
 
     snapshot = read_package(folder)
@@ -126,7 +128,7 @@ def import_folder(db, folder: Path, origin=None):
     }
 
 
-def load(db, name: str, revision: str) -> Package:
+def load(db: Connection, name: str, revision: str) -> Package:
     validate_name(name)
     rows = db.execute(
         "select path,body,executable from contents where name=? and revision=? order by path",

@@ -2,13 +2,15 @@
 
 import sqlite3
 from contextlib import closing, contextmanager
+from pathlib import Path
+from typing import Any, Iterator
 
 from workkit_app.infrastructure.files import linked
 from workkit_app.paths import workspace_home
 
 
 @contextmanager
-def catalog():
+def catalog() -> Iterator[sqlite3.Connection]:
     home = workspace_home()
     home.mkdir(parents=True, exist_ok=True, mode=0o700)
     path = home / "packages.sqlite"
@@ -26,7 +28,7 @@ def catalog():
             yield db
 
 
-def versions(db, name=None):
+def versions(db: sqlite3.Connection, name: str | None = None) -> list[dict[str, Any]]:
     return [
         dict(row)
         for row in db.execute(
@@ -35,7 +37,14 @@ def versions(db, name=None):
     ]
 
 
-def save(db, name, revision, origin, files, executable):
+def save(
+    db: sqlite3.Connection,
+    name: str,
+    revision: str,
+    origin: str,
+    files: dict[str, bytes],
+    executable: tuple[str, ...],
+) -> None:
     if db.execute(
         "insert or ignore into versions(name,revision,origin) values(?,?,?)",
         (name, revision, origin),
@@ -46,7 +55,7 @@ def save(db, name, revision, origin, files, executable):
         )
 
 
-def recent_packages(home):
+def recent_packages(home: Path) -> list[dict[str, Any]]:
     """Read metadata only, without opening a writer or exposing local source paths."""
     path = home / "packages.sqlite"
     if linked(home) or linked(path):

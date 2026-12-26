@@ -1,7 +1,9 @@
 """Local package catalog and explicit project deployment commands."""
 
+from argparse import ArgumentParser, Namespace
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Protocol
 
 from workkit_app.application.distribution import deploy
 from workkit_app.application.packages import LIMIT, compare, import_folder, load
@@ -10,7 +12,11 @@ from workkit_app.infrastructure.catalog import catalog, versions
 from workkit_app.infrastructure.git_source import extract
 
 
-def register(commands):
+class Commands(Protocol):
+    def add_parser(self, name: str) -> ArgumentParser: ...
+
+
+def register(commands: Commands) -> None:
     group = commands.add_parser("package").add_subparsers(dest="operation", required=True)
     group.add_parser("import", help="导入单个本机技能目录").add_argument("folder", type=Path)
     remote = group.add_parser("git", help="从 Git 默认分支的已提交目录导入")
@@ -36,7 +42,7 @@ def register(commands):
             cmd.add_argument("destination", type=Path)
 
 
-def run(args):
+def run(args: Namespace) -> object:
     op = args.operation
     if op == "git":
         with TemporaryDirectory() as tmp:

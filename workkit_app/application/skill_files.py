@@ -7,11 +7,12 @@ import sqlite3
 import tempfile
 from contextlib import closing
 from pathlib import Path
+from typing import Any, Iterator
 
 from workkit_app.infrastructure.files import linked
 
 
-def inspect_skill(path):
+def inspect_skill(path: Path) -> dict[str, Any]:
     issues = []
     fields = {}
     raw = b""
@@ -56,7 +57,7 @@ def inspect_skill(path):
     )
 
 
-def audit(root):
+def audit(root: Path) -> list[dict[str, Any]]:
     if linked(root) or not root.is_dir():
         raise ValueError("Expected a local skill directory")
     if (root / "SKILL.md").exists():
@@ -75,13 +76,13 @@ def audit(root):
 TARGETS = {"codex": ".agents", "claude": ".claude"}
 
 
-def registry():
+def registry() -> Path:
     from workkit_app.application import sessions as wk
 
     return wk.HOME / "deployments.sqlite"
 
 
-def ledger():
+def ledger() -> sqlite3.Connection:
     path = registry()
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     db = sqlite3.connect(path)
@@ -91,21 +92,22 @@ def ledger():
     return db
 
 
-def file_key(path):
+def file_key(path: Path) -> str:
     return hashlib.sha256(os.path.normcase(str(path.resolve())).encode()).hexdigest()
 
 
-def ownership(dest):
+def ownership(dest: Path) -> tuple[str, str, int] | None:
     if not registry().is_file():
         return None
     uri = registry().resolve().as_uri() + "?mode=ro"
     with closing(sqlite3.connect(uri, uri=True)) as db:
-        return db.execute(
+        record: tuple[str, str, int] | None = db.execute(
             "select source,sha,revision from deployed where target=?", (file_key(dest),)
         ).fetchone()
+        return record
 
 
-def annotate(row, source, dest):
+def annotate(row: dict[str, Any], source: Path, dest: Path) -> None:
     record = ownership(dest)
     row["managed"] = bool(record)
     if not record:
@@ -131,7 +133,7 @@ def annotate(row, source, dest):
         row["status"] = "conflict"
 
 
-def plan(root, project, host):
+def plan(root: Path, project: Path, host: str) -> list[dict[str, Any]]:
     if not project.is_dir() or linked(project):
         raise ValueError("Expected an existing project directory")
     rows = audit(root)
@@ -166,7 +168,7 @@ def plan(root, project, host):
     return rows
 
 
-def apply(root, project, host):
+def apply(root: Path, project: Path, host: str) -> list[dict[str, Any]]:
     rows = plan(root, project, host)
     if any(row["issues"] for row in rows):
         return rows
@@ -196,7 +198,9 @@ def apply(root, project, host):
     return rows
 
 
-def change_copy(source_dir, project, host, revision, rollback=False):
+def change_copy(
+    source_dir: Path, project: Path, host: str, revision: int, rollback: bool = False
+) -> dict[str, Any]:
     rows = plan(source_dir, project, host)
     if len(rows) != 1 or not (source_dir / "SKILL.md").is_file():
         raise ValueError("Specify exactly one skill directory")
@@ -260,7 +264,7 @@ def change_copy(source_dir, project, host, revision, rollback=False):
     return dict(status="rolled-back" if rollback else "updated", revision=revision + 1, sha256=sha)
 
 
-def resource_status(root, reference):
+def resource_status(root: Path, reference: str) -> str | None:
     from urllib.parse import unquote
 
     text = unquote(reference.split("#", 1)[0].split("?", 1)[0]).replace("\\", "/")
@@ -279,14 +283,14 @@ def resource_status(root, reference):
     return "local-dependency" if path.is_file() else "missing-resource"
 
 
-def quality(root):
+def quality(root: Path) -> Iterator[dict[str, Any]]:
     from collections import Counter
 
     rows = audit(root)
     names = Counter(r["name"] for r in rows if r["name"])
     for row in rows:
         file = Path(row["path"])
-        warnings = []
+        warnings: list[dict[str, Any]] = []
         if names[row["name"]] > 1:
             warnings.append(dict(code="duplicate-name"))
         if not {"unreadable", "too-large"}.intersection(row["issues"]):
@@ -314,7 +318,7 @@ def quality(root):
         )
 
 
-def compare_hosts(source, project):
+def compare_hosts(source: Path, project: Path) -> dict[str, Any]:
     from collections import Counter
 
     advice = {
@@ -325,7 +329,7 @@ def compare_hosts(source, project):
         "invalid": "audit",
         "update-available": "update-copy",
     }
-    items = {}
+    items: dict[str, dict[str, Any]] = {}
     counts = {}
     for host in TARGETS:
         rows = plan(source, project, host)

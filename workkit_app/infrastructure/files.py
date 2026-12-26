@@ -15,7 +15,7 @@ def linked(path: Path) -> bool:
     )
 
 
-def linked_path(root: Path, relative: str) -> bool:
+def linked_path(root: Path, relative: str | Path) -> bool:
     """Check each component of a manifest entry, including Windows junctions."""
 
     path = Path(relative)

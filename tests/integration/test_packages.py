@@ -180,3 +180,59 @@ def test_metadata_only(workspace, source):
         import_folder(db, source)
     (row,) = recent_packages(workspace)
     assert row["files"] == 2 and "origin" not in row and row["installs"] == 0
+
+
+def test_catalog_integrity(source, workspace):
+    from workkit_app.application.distribution import deploy
+    from workkit_app.application.packages import import_folder, load
+    from workkit_app.infrastructure.catalog import catalog
+
+    with catalog() as db:
+        rev = import_folder(db, source)["revision"]
+        for revision in ("previous", "off", "bogus"):
+            with pytest.raises(ValueError):
+                deploy(db, workspace, "claude", "demo", revision)
+        target = workspace / ".claude/skills/demo"
+        target.mkdir(parents=True)
+        with pytest.raises(ValueError, match="Unmanaged"):
+            deploy(db, workspace, "claude", "demo", rev)
+        db.execute("update contents set body=? where path='SKILL.md'", (b"tampered",))
+        with pytest.raises(ValueError, match="integrity"):
+            load(db, "demo", rev)
+
+
+def test_cli_dispatch(workspace, source):
+    from argparse import ArgumentParser
+
+    from workkit_app.interfaces.package_cli import register, run
+
+    parser = ArgumentParser()
+    register(parser.add_subparsers())
+
+    def command(*args):
+        return run(parser.parse_args(["package", *map(str, args)]))
+
+    rev = command("import", source)["revision"]
+    assert command("list")[0]["revision"] == rev
+    assert command("diff", "demo", rev, rev) == []
+    assert command("export", "demo", rev, workspace) == command("show", "demo", rev)
+    with pytest.raises(FileExistsError):
+        command("export", "demo", rev, workspace)
+    args = ("deploy", "demo", rev, workspace, "claude")
+    token = command(*args)["confirm"]
+    command(*args, "--confirm", token)
+    assert command(*args, "--confirm", command(*args)["confirm"])["status"] == "unchanged"
+
+
+def test_link_and_bad_name(source, workspace):
+    from workkit_app.application.packages import validate_name
+
+    for name in ("..", "a/b", "CON", "bad name"):
+        with pytest.raises(ValueError):
+            validate_name(name)
+    try:
+        (source / "loop").symlink_to(workspace, target_is_directory=True)
+    except OSError:
+        pytest.skip("Link creation unavailable")
+    with pytest.raises(ValueError, match="Linked"):
+        read_package(source)

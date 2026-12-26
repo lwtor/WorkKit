@@ -4,14 +4,18 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from sqlite3 import Connection
 from tempfile import TemporaryDirectory
+from typing import Any
 
 from workkit_app.application.packages import load, read_package, validate_name
 from workkit_app.application.skill_files import TARGETS
 from workkit_app.infrastructure.files import linked_path
 
 
-def deploy(db, project: Path, host: str, name: str, revision: str, confirm: str | None = None):
+def deploy(
+    db: Connection, project: Path, host: str, name: str, revision: str, confirm: str | None = None
+) -> dict[str, Any]:
     validate_name(name)
     relative = Path(TARGETS[host]) / "skills" / name
     if not project.is_dir() or linked_path(project, relative):
