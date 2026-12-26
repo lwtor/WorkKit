@@ -39,6 +39,8 @@ def open_db():
     create table if not exists sync_config(key text primary key,value text);
     create table if not exists bindings(sid text primary key, task text not null);
     create table if not exists tasks(scope text, task text, primary key(scope,task));
+    create table if not exists projects(alias text primary key,scope text unique not null);
+    create table if not exists project_links(directory text primary key,scope text not null);
     create table if not exists task_info(scope text,task text,title text,primary key(scope,task));
     create table if not exists task_state(scope text,task text,archived integer,updated integer,primary key(scope,task));
     create view if not exists task_index as
@@ -372,11 +374,21 @@ def library_context(db,p):
         picked.append((rank,card))
     return [card for _,card in sorted(picked)[:4]]
 
+def directory_id(path):
+    return digest(os.path.normcase(os.path.realpath(path)))
+
+
+def project_scope(db, path):
+    key=directory_id(path)
+    row=db.execute("select scope from project_links where directory=?",(key,)).fetchone()
+    return row[0] if row else key
+
+
 def handle(db,d):
     e=d["hook_event_name"]
     if not d.get("cwd") or not d.get("session_id"):
         return {}
-    w=digest(os.path.normcase(os.path.realpath(d["cwd"])))
+    w=project_scope(db,d["cwd"])
     s=digest(w+d["session_id"])
     if e=="UserPromptSubmit":
         wait_peer(db,d,w)

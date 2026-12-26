@@ -30,3 +30,4 @@ jobs:
       - run: python verify_tasks.py
       - run: python verify_review.py
       - run: python verify_health.py
+      - run: python verify_projects.py

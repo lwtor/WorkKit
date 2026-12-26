@@ -172,6 +172,63 @@ def review(db, action, token):
         raise ValueError("Group changed or missing, review again")
 
 
+def project_commands(commands):
+    project = commands.add_parser("project").add_subparsers(dest="operation",required=True)
+    project.add_parser("list")
+    for action in ("create","preview","link","unlink"):
+        cmd = project.add_parser(action)
+        cmd.add_argument("alias")
+        cmd.add_argument("directory",type=Path)
+        if action=="link":
+            cmd.add_argument("token")
+
+
+def project_action(db, args, wk):
+    if args.operation=="list":
+        return [dict(alias=a,scope=w,linked=n) for a,w,n in db.execute(
+            """select p.alias,p.scope,count(l.directory) from projects p
+            left join project_links l on p.scope=l.scope group by p.alias order by p.alias""")]
+    alias=args.alias
+    if not re.fullmatch(r"[a-z0-9一-龥_-]{1,40}",alias):
+        raise ValueError("Use a short lowercase project alias")
+    if not args.directory.is_dir():
+        raise ValueError("Directory missing")
+    path=wk.directory_id(args.directory)
+    with db:
+        db.execute("begin immediate")
+        row=db.execute("select scope from projects where alias=?",(alias,)).fetchone()
+        existing=db.execute("select scope from project_links where directory=?",(path,)).fetchone()
+        owner=db.execute("select alias from projects where scope=?",(path,)).fetchone()
+        if args.operation=="create":
+            if row or owner or existing:
+                raise ValueError("Alias or directory already in use")
+            db.execute("insert into projects values(?,?)",(alias,path))
+            return dict(alias=alias,scope=path)
+        if not row:
+            raise ValueError("Unknown project")
+        target=row[0]
+        if args.operation=="unlink":
+            if existing!=row:
+                raise ValueError("No matching link")
+            db.execute("delete from project_links where directory=?",(path,))
+            return dict(restored=path)
+        if owner or existing:
+            raise ValueError("Already a project root or linked directory")
+        def summary(w):
+            n,latest=db.execute("select count(*),max(id) from events where scope=?",(w,)).fetchone()
+            tasks=db.execute("select count(*) from tasks where scope=?",(w,)).fetchone()[0]
+            return dict(scope=w,records=n,latest=latest,tasks=tasks)
+        plan=dict(alias=alias,original=summary(path),effective=summary(target),
+                  network=False,mode="redirect without moving records")
+        token=wk.digest(json.dumps(plan,sort_keys=True))
+        if args.operation=="preview":
+            return dict(plan,token=token)
+        if args.operation!="link" or args.token!=token:
+            raise ValueError("Expected current preview token")
+        db.execute("insert into project_links values(?,?)",(path,target))
+        return dict(linked=path,scope=target)
+
+
 def main():
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import flows
@@ -189,9 +246,14 @@ def main():
         sub = commands.add_parser(command)
         if command in ("fold", "undo"):
             sub.add_argument("token")
+    project_commands(commands)
     flows.register(commands)
     args = parser.parse_args()
     try:
+        if args.command=="project":
+            with closing(workkit.open_db()) as db:
+                print(json.dumps(project_action(db,args,workkit),ensure_ascii=False,indent=2))
+            return 0
         if args.command in ("review", "folded", "fold", "undo"):
             with closing(workkit.open_db()) as db:
                 result=review(db,args.command,getattr(args,"token",None))

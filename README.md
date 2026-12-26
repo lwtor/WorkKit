@@ -192,3 +192,17 @@ status 返回私库、最近成功时间（Unix 秒）、未上传数量、冲�
 安装并启用已有 worker 后，每小时在同步尝试前采样一次，覆盖上次本机快照。后台「数据同步」显示快照时间、容量和提示。暂停自动同步时仍可本地巡检，版本检查独立控制。需即时结果时运行 doctor。
 
 本轮决定：目录关联必须显式选择，先提供本机项目别名和关联预览，不修改远端数据格式。
+
+### 1.8.0 本机项目别名
+
+```sh
+python3 -I -B kit.py project create demo ./main
+python3 -I -B kit.py project preview demo ./worktree
+python3 -I -B kit.py project link demo ./worktree TOKEN
+python3 -I -B kit.py project list
+python3 -I -B kit.py project unlink demo ./worktree
+```
+
+将 TOKEN 替换为预览返回值。只对精确目录生效。关联后该目录的 Hook 会读写主目录的任务与偏好，旧记录保留在原范围，解除关联后恢复可见。关联期间新增的记录留在主目录。仅关联彼此可信的目录，切换前结束当前操作。目录按本机规范化路径哈希识别，复用路径前请先解除关联。不会上传目录或自动合并同名仓库。
+
+本轮决定：先模拟事件归档与恢复，在旧客户端仍依赖完整历史时保留线上格式。
