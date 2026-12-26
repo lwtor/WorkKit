@@ -1,5 +1,6 @@
 """WorkKit P1. Only the explicit outbox crosses the network."""
 import sqlite3
+import hashlib
 from contextlib import closing
 import base64, getpass, json, os, re, shutil, subprocess, sys, time
 from pathlib import Path
@@ -72,8 +73,12 @@ def decode(blob,box,vault):
     data=json.loads(box.decrypt(blob))
     if data.get("version")!=1 or data.get("vault")!=vault:
         raise ValueError("Unrecognized vault or schema")
+    return validate_events(data["events"])
+
+
+def validate_events(events):
     items={}
-    for v in data["events"]:
+    for v in events:
         if (set(v)!={"v","id","name","kind","body","parents"} or v["v"]!=1 or
             not re.fullmatch("[0-9a-f]{32}",v["id"]) or v["id"] in items or
             not re.fullmatch(r"[\w.-]{1,40}",v["name"]) or
@@ -84,6 +89,61 @@ def decode(blob,box,vault):
             raise ValueError("Invalid entry")
         items[v["id"]]=v
     return items
+
+def segment_pack(items, box, vault, target=500000):
+    """Offline exercise only. Preserve ordering across segment boundaries."""
+    chunks = []
+    group = []
+    size = 0
+    def flush():
+        doc=dict(version=2,vault=vault,index=len(chunks),events=group)
+        blob=box.encrypt(json.dumps(doc,ensure_ascii=False,separators=(",",":")).encode())
+        if len(blob)>950000:
+            raise OverflowError("Segment exceeds capacity")
+        chunks.append(blob)
+    for event in items:
+        length=len(json.dumps(event,ensure_ascii=False,separators=(",",":")).encode())+1
+        if group and size+length>target:
+            flush()
+            group=[]
+            size=0
+        group.append(event)
+        size+=length
+    if group:
+        flush()
+    manifest=dict(version=2,vault=vault,count=len(items),
+                  parts=[hashlib.sha256(part).hexdigest() for part in chunks])
+    return box.encrypt(json.dumps(manifest).encode()),chunks
+
+
+def segment_restore(index, chunks, box, vault):
+    manifest=json.loads(box.decrypt(index))
+    if (manifest.get("version")!=2 or manifest.get("vault")!=vault or
+        manifest.get("parts")!=[hashlib.sha256(part).hexdigest() for part in chunks]):
+        raise ValueError("Incomplete or inconsistent archive")
+    events=[]
+    for number,blob in enumerate(chunks):
+        part=json.loads(box.decrypt(blob))
+        if part["version"]!=2 or part["vault"]!=vault or part["index"]!=number:
+            raise ValueError("Unexpected segment")
+        events.extend(part["events"])
+    if len(events)!=manifest["count"]:
+        raise ValueError("Incorrect event count")
+    return validate_events(events)
+
+
+def archive_check(db):
+    items=[json.loads(doc) for doc, in db.execute("select doc from sync_events order by rowid")]
+    box=Fernet(Fernet.generate_key())
+    vault=cfg(db,"rid") or "offline"
+    index,parts=segment_pack(items,box,vault)
+    result=segment_restore(index,parts,box,vault)
+    if list(result.values())!=items:
+        raise ValueError("Round trip failed")
+    return dict(events=len(items),segments=len(parts),index_bytes=len(index),
+                largest_segment=max(map(len,parts),default=0),verified=True,
+                live_format=1)
+
 
 def sync(db,remote,box):
     if cfg(db,"rid")!=remote.id: raise PermissionError("Wrong private repository")
@@ -247,6 +307,11 @@ def status(db):
 
 def main():
     cmd=sys.argv[1] if len(sys.argv)>1 else "status"
+    if cmd=="archive-check":
+        path=wk.HOME/"state.sqlite"
+        with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True)) as db:
+            print(json.dumps(archive_check(db)))
+        return
     if cmd=="doctor": raise SystemExit(doctor())
     if cmd=="selftest":
         import tempfile
