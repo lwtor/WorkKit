@@ -1,4 +1,6 @@
 """WorkKit P1. Only the explicit outbox crosses the network."""
+import sqlite3
+from contextlib import closing
 import base64, getpass, json, os, re, shutil, subprocess, sys, time
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent/".deps"))
@@ -153,6 +155,59 @@ def tick(db):
     remote.path=remote.path.removesuffix(FILE)+capabilities.FILE
     capabilities.reconcile(db,wk.HOME,remote,box)
 
+def inspect_health(db):
+    issues = []
+    missing = [f for f in upgrade.FILES if not (upgrade.ROOT/f).is_file()]
+    if missing:
+        issues.append("runtime_files_missing")
+    result = dict(version=upgrade.VERSION,missing=missing,issues=issues,
+                  installed=(upgrade.ROOT/"updater.json").is_file())
+    if db is None:
+        issues.append("database_missing")
+        return result
+    if db.execute("pragma quick_check(1)").fetchone()[0] != "ok":
+        issues.append("database_integrity")
+        return result
+    pending = db.execute("select count(*) from sync_events where sent=0").fetchone()[0]
+    result.update(pending=pending,paired=bool(cfg(db,"vault") and cfg(db,"rid")),
+                  paused=cfg(db,"sync_pause")=="1")
+    if cfg(db,"error"):
+        issues.append("last_sync_failed")
+    if cfg(db,"update_error"):
+        issues.append("last_update_failed")
+    if pending and result["paused"]:
+        issues.append("paused_with_pending")
+    if db.execute("select 1 from sqlite_master where type='table' and name='library'").fetchone():
+        result["library_conflicts"]=db.execute("select count(*) from library where conflict is not null").fetchone()[0]
+        if result["library_conflicts"]:
+            issues.append("library_conflicts")
+    items = [json.loads(doc) for doc, in db.execute("select doc from sync_events order by rowid")]
+    result["events"]=len(items)
+    try:
+        # Generate a throwaway key solely to measure the wire size. Never access the keychain.
+        blob=encode(items,Fernet(Fernet.generate_key()),cfg(db,"rid") or "")
+        result["local_archive_bytes"]=len(blob)
+        if len(blob)>=760000:
+            issues.append("archive_above_80_percent")
+    except OverflowError:
+        issues.append("archive_over_limit")
+    return result
+
+
+def doctor():
+    path = wk.HOME/"state.sqlite"
+    try:
+        if path.is_file():
+            with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True)) as db:
+                report=inspect_health(db)
+        else:
+            report=inspect_health(None)
+    except (sqlite3.Error, ValueError, OSError):
+        report=dict(issues=["database_unreadable"])
+    print(json.dumps(report,indent=2))
+    return int(bool(report["issues"]))
+
+
 def status(db):
     conflicts=[name for name, in db.execute("select distinct name from sync_events") if len(wk.heads(db,name))>1]
     capabilities.setup(db)
@@ -167,6 +222,7 @@ def status(db):
 
 def main():
     cmd=sys.argv[1] if len(sys.argv)>1 else "status"
+    if cmd=="doctor": raise SystemExit(doctor())
     if cmd=="selftest":
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
