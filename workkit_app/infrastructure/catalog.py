@@ -1,0 +1,46 @@
+"""Local skill catalog. Store original bytes without extracting scripts on import."""
+
+import sqlite3
+from contextlib import closing, contextmanager
+
+from workkit_app.infrastructure.files import linked
+from workkit_app.paths import workspace_home
+
+
+@contextmanager
+def catalog():
+    home = workspace_home()
+    home.mkdir(parents=True, exist_ok=True, mode=0o700)
+    path = home / "packages.sqlite"
+    if linked(home) or linked(path):
+        raise ValueError("Linked catalog")
+    with closing(sqlite3.connect(path)) as db:
+        db.row_factory = sqlite3.Row
+        db.executescript("""
+        create table if not exists versions(name text,revision text,origin text,created text default current_timestamp,primary key(name,revision));
+        create table if not exists contents(name text,revision text,path text,body blob,executable integer,primary key(name,revision,path));
+        create table if not exists deployments(target text primary key,name text,current text,previous text);
+        """)
+        with db:
+            db.execute("begin immediate")
+            yield db
+
+
+def versions(db, name=None):
+    return [
+        dict(row)
+        for row in db.execute(
+            "select * from versions where ? is null or name=? order by rowid desc", (name, name)
+        )
+    ]
+
+
+def save(db, name, revision, origin, files, executable):
+    if db.execute(
+        "insert or ignore into versions(name,revision,origin) values(?,?,?)",
+        (name, revision, origin),
+    ).rowcount:
+        db.executemany(
+            "insert into contents values(?,?,?,?,?)",
+            ((name, revision, key, value, key in executable) for key, value in files.items()),
+        )

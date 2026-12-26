@@ -115,3 +115,42 @@ def read_package(folder: Path) -> Package:
             if status not in (None, "local-dependency"):
                 raise ValueError(f"{status}: {ref}")
     return package
+
+
+def import_folder(db, folder: Path, origin=None):
+    from workkit_app.infrastructure.catalog import save
+
+    snapshot = read_package(folder)
+    save(
+        db,
+        snapshot.name,
+        snapshot.revision,
+        origin or str(folder.resolve()),
+        snapshot.files,
+        snapshot.executable,
+    )
+    return {
+        "name": snapshot.name,
+        "revision": snapshot.revision,
+        "files": sorted(snapshot.files),
+        "executable": snapshot.executable,
+    }
+
+
+def load(db, name: str, revision: str) -> Package:
+    validate_name(name)
+    rows = db.execute(
+        "select path,body,executable from contents where name=? and revision=? order by path",
+        (name, revision),
+    ).fetchall()
+    if not rows:
+        raise ValueError("Unknown package revision")
+    for key, _, _ in rows:
+        for part in key.split("/"):
+            check_part(part)
+    package = Package(
+        name, {key: value for key, value, _ in rows}, tuple(key for key, _, flag in rows if flag)
+    )
+    if package.revision != revision:
+        raise ValueError("Package integrity check failed")
+    return package

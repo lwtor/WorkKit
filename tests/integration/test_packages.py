@@ -29,3 +29,16 @@ def test_unsafe(source, filename):
     (source / filename).write_bytes(b"-----BEGIN PRIVATE KEY-----")
     with pytest.raises(ValueError):
         read_package(source)
+
+
+def test_catalog(source):
+    from workkit_app.application.packages import import_folder, load
+    from workkit_app.infrastructure.catalog import catalog, versions
+
+    with catalog() as db:
+        first = import_folder(db, source)
+        assert first == import_folder(db, source)
+        (source / "assets/icon.bin").write_bytes(b"new")
+        second = import_folder(db, source)
+        assert [r["revision"] for r in versions(db)] == [second["revision"], first["revision"]]
+        assert load(db, "demo", first["revision"]).files["assets/icon.bin"] == b"\x00\xff"
