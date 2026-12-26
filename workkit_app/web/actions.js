@@ -87,7 +87,12 @@ async function dispatch(a) {
       allowed = !data.localOnly && /^(Codex|Agents)\//.test(s.key);
     return dialog(
       s.key,
-      "<pre>" +
+      note(
+        allowed
+          ? "可检查 Markdown 内容后再决定是否加入共享。"
+          : "只读预览 · 不执行附带脚本。",
+      ) +
+        "<pre>" +
         E(x.body) +
         "</pre>" +
         (allowed

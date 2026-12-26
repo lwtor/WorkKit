@@ -35,11 +35,11 @@ function render() {
         btn("整理偏好", "reviews:candidates", "thin"),
       ),
     skills: () =>
-      title("发现 本机技能及插件缓存。缓存不代表已启用，系统与插件文件只读。") +
+      title("按来源查找技能。同名提示仅比较名称，插件缓存不代表已启用。") +
       panel(
         "已发现的技能",
         '<div class="gap">' +
-          filterBar(["全部", "Codex", "Agents", "系统", "插件缓存"]) +
+          filterBar(["全部", "Codex", "Agents", "系统", "插件缓存", "同名"]) +
           "</div>",
       ),
     assets: () =>

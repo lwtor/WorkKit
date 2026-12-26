@@ -19,19 +19,35 @@ function results() {
     keep = (f) => !filter || filter == "全部" || filter === f;
   if (page() == "tasks") return taskResults();
   if (page() == "memory") return memoryResults();
-  if (page() == "skills")
+  if (page() === "skills") {
+    const identity = (key) => key.split("/").at(-1).split("@")[0].toLowerCase();
+    const counts = new Map();
+    for (const s of data.skills)
+      counts.set(identity(s.key), (counts.get(identity(s.key)) || 0) + 1);
     data.skills.forEach((x, i) => {
-      if (keep(x.key.split("/")[0]) && match(x.key + x.intro))
+      const source = x.key.split("/")[0];
+      const multiple = counts.get(identity(x.key)) > 1;
+      if (
+        (keep(source) || (filter === "同名" && multiple)) &&
+        match(x.key + " " + x.intro)
+      )
         arr.push(
           listrow(
             "skill",
             x.key,
-            x.intro,
-            pill("本机", "neutral") + btn("详情", "skill:" + i, "thin"),
+            x.intro || "暂无简介",
+            (multiple ? pill("同名", "warn") : "") +
+              pill(
+                source +
+                  (["系统", "插件缓存"].includes(source) ? " · 只读" : ""),
+                "neutral",
+              ) +
+              btn("详情", "skill:" + i, "thin"),
             "purple",
           ),
         );
     });
+  }
   if (page() == "assets")
     data.assets.forEach((x, i) => {
       let kind = x.key.split("/")[0];
