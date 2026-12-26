@@ -29,9 +29,21 @@ function err(e) {
   if ($("modal").open) $("error").textContent = e.message;
   else toast(e.message);
 }
+let refreshRequested = 0,
+  refreshApplied = 0;
 async function refresh() {
+  const request = ++refreshRequested;
+  let snapshot;
+  try {
+    snapshot = await api("state");
+  } catch (error) {
+    if (request < refreshApplied) return;
+    throw error;
+  }
+  if (request < refreshApplied) return;
+  refreshApplied = request;
   const initial = !data;
-  data = await api("state");
+  data = snapshot;
   if (initial) syncRoute();
   else render();
   if (data.job.op && !data.job.done) watch();

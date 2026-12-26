@@ -46,6 +46,27 @@ def check(port, smoke=False):
             page.wait_for_timeout(130)
             assert page.evaluate("document.body.scrollWidth<=innerWidth"), route
         if smoke:
+            # Let the second refresh finish before the first response reaches the UI.
+            assert page.evaluate("""async () => {
+              const send = window.fetch.bind(window);
+              let release, ready;
+              const pending = new Promise(resolve => ready=resolve);
+              window.fetch = async (url, options) => {
+                if (JSON.parse(options.body).op !== 'state') return send(url, options);
+                window.fetch = send;
+                const previous=await (await send(url,options)).json();
+                previous.alias='obsolete-state-fixture';
+                ready();
+                await new Promise(resolve => release=resolve);
+                return new Response(JSON.stringify(previous));
+              };
+              const first=refresh();
+              await pending;
+              await refresh();
+              release();
+              await first;
+              return !document.getElementById('foot').textContent.includes('obsolete-state-fixture');
+            }""")
             page.emulate_media(color_scheme="dark")
             page.wait_for_selector('html[data-theme="dark"]')
             page.select_option("#theme", "light")
