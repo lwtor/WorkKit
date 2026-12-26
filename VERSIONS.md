@@ -1,0 +1,60 @@
+# WorkKit 源码迭代记录
+
+从 1.2.1 开始，每项对应一次独立提交。下表为源码版本记录，签名补丁和 GitHub Release 另行管理。最新版本可通过 kit.py --version 核对。
+
+|版本|提交|变更|
+|---|---|---|
+|1.3.0|[fe7dd7f](https://github.com/lwtor/WorkKit/commit/fe7dd7fc15196b19038482e88cf0c3d8249bc041)|Plan iterations and audit standalone skills offline|
+|1.3.1|[b96f8e1](https://github.com/lwtor/WorkKit/commit/b96f8e12ccf304574469e25313de500f14c291ec)|Preview project skill distribution and report conflicts|
+|1.3.2|[926b7ef](https://github.com/lwtor/WorkKit/commit/926b7efddb6add519fa6d44e08d742057cd24371)|Create missing project skills with exclusive writes and revalidation|
+|1.4.0|[2b9760a](https://github.com/lwtor/WorkKit/commit/2b9760a45a7b442f89bfad5f9221c911bee9ea4d)|Persist local procedure snapshots and expose start, list and show|
+|1.4.1|[fabc7e8](https://github.com/lwtor/WorkKit/commit/fabc7e81393da6a61f4110148d3db10e39d06bfb)|Record step results and guard waits, resumes and cancellation against stale revisions|
+|1.4.2|[eebc36a](https://github.com/lwtor/WorkKit/commit/eebc36af6d7c20f44bcde60d5bed7b306adb7c47)|Show bounded procedure histories in the desktop and mobile dashboard|
+|1.5.0|[10598af](https://github.com/lwtor/WorkKit/commit/10598af4d20c4575a2b0db927df87ea3589eac64)|Name and list workspace tasks with explicit duplicate resolution|
+|1.5.1|[b9a7f34](https://github.com/lwtor/WorkKit/commit/b9a7f34004f40b62ec6afabbe6d4c575762de59e)|Archive and reopen tasks with recent-first scoped listings|
+|1.5.2|[e2886e0](https://github.com/lwtor/WorkKit/commit/e2886e0f2939a4d65b792c1a133af23f251223a4)|Recall decisions and next steps across sessions within context budgets|
+|1.6.0|[0ebc7c6](https://github.com/lwtor/WorkKit/commit/0ebc7c6d175fa9b0980758c7b83ca57a5fa362cb)|Page and filter local memories in SQLite and verify mobile navigation|
+|1.6.1|[e633b29](https://github.com/lwtor/WorkKit/commit/e633b298635c00381734c3ff509a617fb1cfac15)|Review duplicate preferences and reversibly fold recall by scope|
+|1.7.0|[ded9175](https://github.com/lwtor/WorkKit/commit/ded9175dd1705097d03027c4830592f412145239)|Add privacy-preserving offline runtime and sync diagnostics|
+|1.7.1|[5641457](https://github.com/lwtor/WorkKit/commit/564145797a79c36ab55fb9a60dcf7da1314386fc)|Schedule local health snapshots and show their age and warnings in sync|
+|1.8.0|[5d1a340](https://github.com/lwtor/WorkKit/commit/5d1a340b365dab0c46ce6e2ec9db88d670da6580)|Preview and link trusted project directories without moving local history|
+|1.9.0|[a3542cd](https://github.com/lwtor/WorkKit/commit/a3542cd86ece986f9524c8b5956ec9d40c498b1b)|Exercise segmented event recovery offline and preserve v1 sync|
+|2.0.0|[2eacf18](https://github.com/lwtor/WorkKit/commit/2eacf1889b16ff0b62c264c8b2eff54dc142e42a)|Expose project-scoped read-only queries over CLI and JSON Lines|
+|2.1.0|[714ee34](https://github.com/lwtor/WorkKit/commit/714ee34c7f5686fcf7c837e43fec5b59ff3cbc81)|Add optional MCP stdio bridge with official SDK client tests|
+|2.1.1|[783e030](https://github.com/lwtor/WorkKit/commit/783e0304e27f1c288f8b87b55bf9f19d5838f093)|Recheck project scope on every long-lived reader request|
+|2.2.0|[a321764](https://github.com/lwtor/WorkKit/commit/a3217641316dbe827a74a5ad2019e701fc67c0f5)|Validate structured procedure dependencies and preserve legacy steps|
+|2.2.1|[96b871d](https://github.com/lwtor/WorkKit/commit/96b871df4174d007826a06d713dadaced91d7204)|Preview procedures without a database and limit context to requested outputs|
+|2.2.2|[911c00e](https://github.com/lwtor/WorkKit/commit/911c00e8ea5e5081fb6d206d43b38c65c35bf62e)|Export procedure histories to exclusive Markdown files with escaped output|
+|2.3.0|[fccd627](https://github.com/lwtor/WorkKit/commit/fccd6278797f4bb4f7ebe080e60a4e97de12d686)|Track WorkKit-created skill copies and diagnose source and target changes|
+|2.3.1|[ccf8c8e](https://github.com/lwtor/WorkKit/commit/ccf8c8e85b5309ccbc0b84e1eb7ab8b09bb90af4)|Back up and atomically replace managed skills with revision checks|
+|2.4.0|[87e58d1](https://github.com/lwtor/WorkKit/commit/87e58d1a87b3bc86208c12141bda362133afbe98)|Add searchable active and archived tasks to the project dashboard|
+|2.4.1|[f5e07f2](https://github.com/lwtor/WorkKit/commit/f5e07f217026109b0021854c3ccfbcc706676313)|Explain project preference matches and byte budgets without hook side effects|
+|2.5.0|[e2fb4a7](https://github.com/lwtor/WorkKit/commit/e2fb4a7b2f70dd267422b2c8e359ab72eeda9538)|Unify offline regressions and verify legacy database and runtime compatibility|
+|2.6.0|[f1153d6](https://github.com/lwtor/WorkKit/commit/f1153d6ef876ae10fb7c611e8319736ad8dae536)|Install local hooks and CLI without network, package installs or scheduling|
+|2.6.1|[7f0ded3](https://github.com/lwtor/WorkKit/commit/7f0ded3fe4588565d48461650df47a683c02d558)|Preview local installation changes and detect custom hook conflicts|
+|2.6.2|[97785cb](https://github.com/lwtor/WorkKit/commit/97785cbebf905b48a3ae747e18446c2f2dc9f5a9)|Disable exact local hooks without deleting records or unrelated configuration|
+|2.7.0|[80e1957](https://github.com/lwtor/WorkKit/commit/80e1957a85fab4b09390f5d4205c44dcf21d5dae)|Back up local SQLite databases into new folders with verified inventories|
+|2.7.1|[77dcd22](https://github.com/lwtor/WorkKit/commit/77dcd2271fd1b1c2b97f391da5e3d0e3764608cf)|Rehearse SQLite restores in separate directories and check task associations|
+|2.8.0|[2a77def](https://github.com/lwtor/WorkKit/commit/2a77defeedc8917bd2e044b6ccc91e17e11580e1)|Preview active task handoffs and require unchanged content for file export|
+|2.8.1|[71c23c7](https://github.com/lwtor/WorkKit/commit/71c23c73fc9197ef464fa5b8c3f45a974ee4217c)|Repeat saved procedures without inheriting prior outputs or waits|
+|2.9.0|[2347195](https://github.com/lwtor/WorkKit/commit/2347195dc39df3372885335efa851e288423cac3)|Cover Windows paths, repeated upgrades and damaged recovery inputs|
+|2.10.0|[eaf6acb](https://github.com/lwtor/WorkKit/commit/eaf6acb781f22f34c6e7fd246d936e98ca04b2e9)|Separate skill, workspace and backup modules while preserving CLI imports|
+|2.10.1|[3b985a5](https://github.com/lwtor/WorkKit/commit/3b985a5d93323910afdd945ea7e08bd85ddb47a3)|Share a single version across CLI and upgrades and document all commands|
+|2.11.0|[ed723ef](https://github.com/lwtor/WorkKit/commit/ed723efc42e551d66a101b25caa4a0486279c09b)|Report skill portability and missing resource references offline|
+|2.11.1|[612781a](https://github.com/lwtor/WorkKit/commit/612781ab87c1ecb706602b76c1f2c02accfd28b0)|Compare host-specific distribution plans and recommend explicit actions|
+|2.12.0|[aaf1166](https://github.com/lwtor/WorkKit/commit/aaf1166038f06ec25f61246f17eb439638643f26)|Browse and launch reviewed local procedure templates by name|
+|2.12.1|[28ff11f](https://github.com/lwtor/WorkKit/commit/28ff11f8557b9b1b3a09988097e1ff9401a0673c)|Add weekly report and project handoff templates with end-to-end walkthroughs|
+|2.13.0|[d7d69f2](https://github.com/lwtor/WorkKit/commit/d7d69f23ace57b1b04ec95c129ff77fbb5156958)|Reject malformed task selectors and preserve paging in light mode|
+|2.13.1|[b8a0963](https://github.com/lwtor/WorkKit/commit/b8a09637f57792450fea2b8e853a5b302f6549ca)|Restore repeated task notes in activity order without changing event ids|
+|2.14.0|[c6ba08e](https://github.com/lwtor/WorkKit/commit/c6ba08e822adfc10a4b09782d4a25ba385094ef2)|Demonstrate cross-session work and procedure recovery in disposable storage|
+|2.15.0|[a243dfc](https://github.com/lwtor/WorkKit/commit/a243dfcca0658cc77be6c9d40d0573d74b0edb92)|Put recent work first and add paged task details and recovery commands|
+|2.16.0|[0be78f1](https://github.com/lwtor/WorkKit/commit/0be78f114fef6e3a8f020c472a892b096437940a)|Review procedure inputs and safely advance local runs from the dashboard|
+|2.17.0|[e706385](https://github.com/lwtor/WorkKit/commit/e706385fa6638da158855d0169b4c4c6eafc8dba)|Preview and launch local workflows in the dashboard with one-use confirmation|
+|2.18.0|[d07fd94](https://github.com/lwtor/WorkKit/commit/d07fd949defd85abd909faf28399b0ee67435ef5)|Review and undo preference folds in the dashboard with indexed record lookups|
+|2.19.0|[286ec3c](https://github.com/lwtor/WorkKit/commit/286ec3c105f7e66d2d350068ddd7bd84b0e767c0)|Ship a dependency-free local dashboard with explicit server-side operation boundaries|
+|2.20.0|[80295c5](https://github.com/lwtor/WorkKit/commit/80295c5248a6b6e1d2491988ee5ef39bf64a865d)|Preflight paired installs and stage runtime activation with rollback|
+|2.21.0|[ff9d954](https://github.com/lwtor/WorkKit/commit/ff9d9549931dcd94d5ff40ff2fd90f16b556a596)|Exercise installed hooks, HTTP, backup and recovery and reorganize the user guide|
+|2.22.0|[091d106](https://github.com/lwtor/WorkKit/commit/091d106e7913d91df862e69e76e21f9c723bfb0a)|Promote reviewed recurring project decisions to preferences with evidence links|
+|2.23.0|[fe0f0d3](https://github.com/lwtor/WorkKit/commit/fe0f0d3720adc1673f8428b54e0fe60bf0beef9c)|Select project memory scope and pause preferences across retrieval paths|
+|2.24.0|[b20ab1c](https://github.com/lwtor/WorkKit/commit/b20ab1cf88996e70a71d442ec9942465b4f3638d)|Analyze workflow completion and waiting hotspots per definition|
+|2.25.0|[变更历史](https://github.com/lwtor/WorkKit/commits/main/)|核对版本、离线演示和真实界面截图，补充交付核对记录|

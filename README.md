@@ -4,6 +4,10 @@
 
 [路线图](ROADMAP.md) · [安装与配对](BOOTSTRAP.md) · [维护和测试](MAINTENANCE.md) · [完整使用手册](GUIDE.md)
 
+![WorkKit 本机工作台，展示最近任务和待接续流程](docs/images/overview.png)
+
+截图使用模拟工作记录。[流程详情](docs/images/flow-detail.png) · [手机端任务接续](docs/images/mobile-task.png) · [版本对应表](VERSIONS.md)
+
 ## 先试一次
 
 在源码仓库根目录运行。macOS 使用 python3，Windows 可用 python。以下命令无需登录、安装依赖、修改宿主配置或初始化数据库。
