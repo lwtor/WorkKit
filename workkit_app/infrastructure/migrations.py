@@ -52,7 +52,21 @@ BASELINE = """
     create index if not exists by_title on task_info(scope,title);
     create index if not exists task_events on events(scope,sid,kind,id);
     """
-MIGRATIONS = (BASELINE,)
+USAGE = """
+    create table preference_usage(ref integer primary key, since integer not null,
+        hits integer not null default 0, last_used integer);
+    insert into preference_usage(ref,since) select id,cast(strftime('%s','now') as integer) from events where kind='pref';
+    create trigger start_usage after insert on events when new.kind='pref' begin
+        insert into preference_usage(ref,since) values(new.id,cast(strftime('%s','now') as integer));
+    end;
+    create trigger reset_usage after update of body on events when old.body!=new.body begin
+        update preference_usage set hits=0,last_used=null,since=cast(strftime('%s','now') as integer) where ref=old.id;
+    end;
+    create trigger forget_usage after delete on events begin
+        delete from preference_usage where ref=old.id;
+    end;
+    """
+MIGRATIONS = (BASELINE, USAGE)
 
 
 def version(db: Connection) -> int:

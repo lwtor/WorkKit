@@ -241,7 +241,19 @@ def search_memories(db: Connection, options: dict[str, Any], limit: int = 25) ->
     check(type(page) is int and 1 <= page <= 1000000, "页码错误")
     check(
         category
-        in ("", "全部", "偏好", "已暂停", "任务", "进度", "下一步", "约束", "决策", "待办"),
+        in (
+            "",
+            "全部",
+            "偏好",
+            "已暂停",
+            "长期未注入",
+            "任务",
+            "进度",
+            "下一步",
+            "约束",
+            "决策",
+            "待办",
+        ),
         "分类错误",
     )
     matches, total, page = mem_store.search(db, query, scope, category, page, limit)
@@ -251,6 +263,7 @@ def search_memories(db: Connection, options: dict[str, Any], limit: int = 25) ->
     ]
     for row in rows:
         if row["kind"] == "pref":
+            row["since"], row["hits"], row["last_used"] = mem_store.usage(db, row["id"]).fetchone()
             row["muted"] = bool(mem_store.muted(db, row["id"]).fetchone())
             row["sources"] = [i for (i,) in mem_store.sources(db, row["id"])]
     return dict(rows=rows, total=total, page=page, more=page * limit < total)

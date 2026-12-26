@@ -96,6 +96,17 @@ def latest(db: sqlite3.Connection, scope: str) -> sqlite3.Cursor:
     )
 
 
+def injected(db: sqlite3.Connection, refs: set[int], now: int) -> None:
+    db.executemany(
+        "update preference_usage set hits=hits+1,last_used=? where ref=?",
+        [(now, ref) for ref in refs],
+    )
+
+
+def usage(db: sqlite3.Connection, ref: int) -> sqlite3.Cursor:
+    return db.execute("select since,hits,last_used from preference_usage where ref=?", (ref,))
+
+
 def search(
     db: sqlite3.Connection, query: str, scope: str, category: str, page: int, limit: int
 ) -> tuple[sqlite3.Cursor, int, int]:
@@ -108,6 +119,10 @@ def search(
         values.append(category)
     elif category == "已暂停":
         conditions.append("kind='pref' and id in (select ref from muted_prefs)")
+    elif category == "长期未注入":
+        conditions.append("""id in (select ref from preference_usage where
+            coalesce(last_used,since)<=cast(strftime('%s','now') as integer)-90*86400)
+            and id not in (select hidden from inactive_prefs)""")
     if scope:
         conditions.append("instr(scope,?)=1")
         values.append("global" if scope == "全局" else scope.lower())

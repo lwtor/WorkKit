@@ -490,5 +490,9 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
             )
         if size(context) > budget:
             raise ValueError("budget")
+        # Only complete, JSON-framed preference lines survive filtering and budgeting.
+        refs = {int(m[1]) for m in re.finditer(r'^"偏好#([0-9]{1,19}) ', context, re.MULTILINE)}
+        if refs:
+            mem_store.injected(db, refs, int(time.time()))
         db.execute("update turns set used=? where sid=? and tid=?", (len(context.encode()), s, t))
         return {"hookSpecificOutput": {"hookEventName": e, "additionalContext": context}}

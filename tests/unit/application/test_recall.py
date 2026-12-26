@@ -44,3 +44,40 @@ def test_task_categories(db):
     for kind in categories:
         result = search_memories(db, dict(category=kind, scope="here", query="周报"))
         assert result["total"] == 1 and result["rows"][0]["kind"] == kind
+
+
+def test_actual_context_only(db, workspace):
+    from workkit_app.application.records import search_memories
+
+    sessions.save(db, "global", "policy", "pref", "周报先列风险")
+    sessions.save(db, "global", "policy", "pref", "周报" + "长" * 500)
+    db.execute("insert or replace into sync_config values('mode','light')")
+    db.commit()
+    event = dict(
+        hook_event_name="UserPromptSubmit",
+        session_id="test",
+        turn_id="one",
+        cwd=str(workspace),
+        prompt="整理周报",
+    )
+    sessions.explain_preferences(db, "global", "周报", "light")
+    assert all(r["hits"] == 0 for r in search_memories(db, {})["rows"])
+    assert "周报先列风险" in sessions.handle(db, event)["hookSpecificOutput"]["additionalContext"]
+    assert sessions.handle(db, event) == {}
+    assert [r["hits"] for r in search_memories(db, {})["rows"]] == [0, 1]
+    memory_repository.edit(db, "月报", 1)
+    assert memory_repository.usage(db, 1).fetchone()[1:] == (0, None)
+    memory_repository.remove(db, 1)
+    assert not memory_repository.usage(db, 1).fetchone()
+
+
+def test_inactive_suggestions(db):
+    from workkit_app.application.records import search_memories
+
+    sessions.save(db, "global", "policy", "pref", "周报简明")
+    query = dict(category="长期未注入")
+    assert not search_memories(db, query)["total"]
+    db.execute("update preference_usage set since=1")
+    assert search_memories(db, query)["total"] == 1
+    memory_repository.mute(db, 1)
+    assert not search_memories(db, query)["total"]

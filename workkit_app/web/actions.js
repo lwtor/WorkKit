@@ -256,6 +256,19 @@ function editMemory(m) {
     note("保存到本机 WorkKit，不会同步到私库。") +
     scope +
     origin +
+    (m.since
+      ? note(
+          "自 " +
+            new Date(m.since * 1000).toLocaleDateString() +
+            " 起注入 " +
+            m.hits +
+            " 次" +
+            (m.last_used
+              ? "，最近一次 " + new Date(m.last_used * 1000).toLocaleString()
+              : "") +
+            "。仅统计本机 Hook 返回的上下文。",
+        )
+      : "") +
     field("内容", "body", m.body, "area") +
     mute;
   const buttons = (m.id ? btn("删除", "del", "danger") : "") + save();
