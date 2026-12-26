@@ -4,7 +4,6 @@ import json
 import platform
 import re
 import secrets
-import sqlite3
 import subprocess
 import sys
 import threading
@@ -12,7 +11,7 @@ import time
 import uuid
 import webbrowser
 from contextlib import closing
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 from workkit_app.application import flows, workspace_data
@@ -32,6 +31,7 @@ from workkit_app.application.records import Drafts as Drafts
 from workkit_app.application.records import memory_rev as memory_rev
 from workkit_app.diagnostics import report
 from workkit_app.infrastructure.meter import Meter
+from workkit_app.interfaces.http_routes import make_handler
 from workkit_app.paths import ROOT, WEB, codex_home, dashboard_port
 
 LOCAL_ONLY = not (ROOT / "sync.py").is_file() or "--local" in sys.argv
@@ -422,60 +422,9 @@ def render_page() -> bytes:
     )
 
 
-class Handler(BaseHTTPRequestHandler):
-    def log_message(self, *args):
-        pass
-
-    def allowed(self):
-        return self.headers.get("Host") == self.server.authority
-
-    def respond(self, status, data, mime="application/json"):
-        data = data if isinstance(data, bytes) else json.dumps(data, ensure_ascii=False).encode()
-        self.send_response(status)
-        self.send_header("X-WorkKit-Mode", "local" if LOCAL_ONLY else "full")
-        for k, v in {
-            "Content-Type": mime + "; charset=utf-8",
-            "Cache-Control": "no-store",
-            "X-Content-Type-Options": "nosniff",
-            "Referrer-Policy": "no-referrer",
-            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-"
-            + TOKEN
-            + "'; connect-src 'self'; img-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'",
-        }.items():
-            self.send_header(k, v)
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
-
-    def do_GET(self):
-        if (
-            not self.allowed()
-            or self.path != "/"
-            or self.headers.get("Sec-Fetch-Site") == "cross-site"
-        ):
-            return self.respond(404, {})
-        self.respond(200, render_page(), "text/html")
-
-    def do_POST(self):
-        if (
-            not self.allowed()
-            or self.path != "/api"
-            or self.headers.get("Origin") != "http://" + self.server.authority
-            or not secrets.compare_digest(self.headers.get("X-WorkKit", ""), TOKEN)
-        ):
-            return self.respond(403, {"error": "刷新页面后重试"})
-        try:
-            n = int(self.headers.get("Content-Length", 0))
-            check(0 < n < 300000, "请求长度超限")
-            d = json.loads(self.rfile.read(n))
-            with closing(wk.open_db()) as db:
-                result = action(db, d)
-            self.respond(200, result)
-        except (ValueError, KeyError, sqlite3.IntegrityError) as exc:
-            self.respond(400, {"error": str(exc)[:140]})
-        except Exception as exc:
-            report("dashboard", exc)
-            self.respond(500, {"error": "操作未完成，请检查本机配置或刷新重试"})
+def dispatch(request):
+    with closing(wk.open_db()) as db:
+        return action(db, request)
 
 
 def server(port):
@@ -483,7 +432,9 @@ def server(port):
         if not LOCAL_ONLY:
             cap.setup(db)
         flows.setup(db)
-    http = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    http = ThreadingHTTPServer(
+        ("127.0.0.1", port), make_handler(TOKEN, LOCAL_ONLY, render_page, dispatch)
+    )
     http.authority = "127.0.0.1:" + str(http.server_port)
     return http
 
