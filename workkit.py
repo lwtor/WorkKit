@@ -31,6 +31,8 @@ def open_db():
     create table if not exists sync_config(key text primary key,value text);
     create table if not exists bindings(sid text primary key, task text not null);
     create table if not exists tasks(scope text, task text, primary key(scope,task));
+    create table if not exists task_info(scope text,task text,title text,primary key(scope,task));
+    create index if not exists by_title on task_info(scope,title);
     create index if not exists task_events on events(scope,sid,kind,id);
     """)
     return db
@@ -131,19 +133,47 @@ def filter_prefs(db,s,t,parts,d):
         db.execute("insert or replace into reductions values(?,?,?)",(s,t,len(parts)-len(result)))
     return result
 
+def task_choices(db, w, title=None, page=1):
+    rows = db.execute("""select t.task,coalesce(m.title,'未命名')
+        from tasks t left join task_info m using(scope,task)
+        where t.scope=? and (? is null or m.title=?)
+        order by t.task limit 6 offset ?""", (w,title,title,(page-1)*5)).fetchall()
+    if not rows:
+        return "本页没有匹配的任务。"
+    lines = [f"{task[:12]} {label}" for task,label in rows[:5]]
+    if len(rows)>5:
+        lines.append(f"更多请查任务列表 {page+1}" if title is None else "另有同名任务，请查任务列表")
+    return "请用“恢复任务 编号”选择。\n" + "\n".join(lines)
+
+
 def resolve(db,w,s,p,writing):
     # P0.1 did not distinguish generated progress from genuine notes.
     # Only import legacy tasks backed by user-authored constraints or todos.
     db.execute("""insert or ignore into tasks select distinct scope,sid from events
                 where scope=? and kind in ('约束','待办')""",(w,))
     link=db.execute("select task from bindings where sid=?",(s,)).fetchone()
-    pick=PICK.search(p)
-    if pick:
+    first = p.splitlines()[0]
+    listing = re.fullmatch(r"任务列表(?: +([1-9][0-9]{0,4}))?", first)
+    if listing:
+        return None,task_choices(db,w,page=int(listing[1] or 1))
+    pick=PICK.search(first)
+    named = re.fullmatch(r"(?:恢复|继续)任务[：:] *(.+)",first)
+    title = None
+    if named:
+        ids=db.execute("select task from task_info where scope=? and title=? limit 2",
+                       (w,named[1].strip())).fetchall()
+        if len(ids)!=1:
+            return None,task_choices(db,w,named[1].strip())
+        task=ids[0][0]
+    elif pick:
         ids=db.execute("select task from tasks where scope=? and task like ? limit 2",(w,pick[1]+"%")).fetchall()
         if len(ids)!=1:
             return None,"任务编号不存在或不唯一。"
         task=ids[0][0]
     elif re.search(r"^新建任务",p):
+        title=first[4:].lstrip(" ：:").strip() or None
+        if title and len(title)>40:
+            return None,"任务名最多 40 字。"
         task=uuid.uuid4().hex
     elif link:
         return link[0],None
@@ -154,15 +184,20 @@ def resolve(db,w,s,p,writing):
     else:
         ids=db.execute("select task from tasks where scope=? order by task limit 10",(w,)).fetchall()
         if len(ids)>1:
-            return None,"多个任务，请指定“恢复任务 编号”："+" / ".join(i[0][:12] for i in ids)
+            return None,task_choices(db,w)
         if not ids and not writing:
             return None,None
         task=ids[0][0] if ids else uuid.uuid4().hex
     db.execute("insert or ignore into tasks values(?,?)",(w,task))
+    if title:
+        db.execute("insert into task_info values(?,?,?)",(w,task,title))
     db.execute("insert or replace into bindings values(?,?)",(s,task))
     return task,None
 
 def task_lines(db,w,task):
+    row=db.execute("select title from task_info where scope=? and task=?",(w,task)).fetchone()
+    if row and row[0]:
+        yield "任务名："+row[0]
     for kind in ("约束","待办","进度"):
         for i,b in db.execute("select id,body from events where scope=? and sid=? and kind=? order by id desc",(w,task,kind)):
             yield f"{kind}#{i} {b}"
@@ -363,7 +398,7 @@ def handle(db,d):
         match=PAGE.search(p)
         task=None
         parts=[]
-        if records or match or RECALL.search(p) or p.startswith("新建任务"):
+        if records or match or RECALL.search(p) or p.startswith(("新建任务","任务列表")):
             task,notice=resolve(db,w,s,p,bool(records))
             if notice:
                 parts=[notice]

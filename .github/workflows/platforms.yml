@@ -27,3 +27,4 @@ jobs:
       - run: python verify.py
       - run: python verify_kit.py
       - run: python verify_flows.py
+      - run: python verify_tasks.py
