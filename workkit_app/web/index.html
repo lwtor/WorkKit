@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>WorkKit · 管理中心</title>
+    <link rel="icon" href="data:," />
+    <style>
+      /*WORKKIT_CSS*/
+    </style>
+  </head>
+  <body>
+    <aside id="rail">
+      <div class="row brand">
+        <svg width="34" height="32" viewBox="0 0 36 32">
+          <path d="M2 6h7l5 14L19 6h6l-8 21h-7z" fill="currentColor" />
+          <path d="M27 6h7l-8 21h-6z" fill="#fff" /></svg
+        >WorkKit
+      </div>
+      <nav id="nav"></nav>
+      <footer id="foot"></footer>
+    </aside>
+    <main>
+      <div class="topbar">
+        <div class="row">
+          <button class="mobile thin" id="menu">☰</button
+          ><span class="hide">个人工作台　 / </span><b id="crumb"></b>
+        </div>
+        <div class="row">
+          <span class="row tight"><i class="dot"></i>本地运行</span
+          ><span class="hide">127.0.0.1</span
+          ><button id="refresh" class="thin">刷新</button>
+        </div>
+      </div>
+      <section id="content"><p>正在读取本机数据…</p></section>
+    </main>
+    <dialog id="modal"></dialog>
+    <div id="toast" hidden></div>
+    <script nonce="__TOKEN__">
+      /*WORKKIT_JS*/
+    </script>
+  </body>
+</html>

@@ -1,0 +1,242 @@
+import os
+import sys
+import tempfile
+import threading
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / ".browser-test"))
+from playwright.sync_api import sync_playwright
+
+
+def check(port, smoke=False):
+    base = f"http://127.0.0.1:{port}"
+    with sync_playwright() as p:
+        browser = p.chromium.launch(channel=os.getenv("WORKKIT_BROWSER", "msedge"), headless=True)
+        page = browser.new_page(viewport={"width": 1400, "height": 930})
+        page.set_default_timeout(8000)
+        errors = []
+        page.on("pageerror", lambda err: errors.append(str(err)))
+        page.goto(base)
+        page.wait_for_selector("#content h1")
+
+        def click(action):
+            page.locator('[data-a="' + action + '"]').first.click()
+
+        def ok():
+            page.locator("#modal [data-a=ok]").click()
+            page.wait_for_selector("#modal", state="hidden")
+
+        if not smoke:
+            page.wait_for_timeout(1500)
+            page.screenshot(path=".pw/home.png")
+        for route in (
+            "tasks",
+            "flows",
+            "memory",
+            "assets",
+            "skills",
+            "devices",
+            "sync",
+            "updates",
+            "tokens",
+            "home",
+        ):
+            click("go:" + route)
+            page.wait_for_function("r=>location.hash=='#'+r", arg=route)
+            page.wait_for_timeout(130)
+            assert page.evaluate("document.body.scrollWidth<=innerWidth"), route
+        if smoke:
+            click("go:tasks")
+            page.get_by_text("演示任务", exact=False).first.wait_for()
+            click("task:0")
+            assert page.locator("#taskCommand").inner_text().startswith("恢复任务 ")
+            page.locator("#modal [data-a=close]").click()
+            click("filter:归档")
+            page.get_by_text("没有匹配的任务").first.wait_for()
+            click("go:flows")
+            page.get_by_text("<b>待处理</b>", exact=False).first.wait_for()
+            page.locator('#content [data-a^="flow:"]').first.click()
+            page.locator("#runNote").fill("等待测试报告")
+            click("run:wait")
+            page.locator('[data-a="run:resume"]').wait_for()
+            page.locator("#runNote").fill("报告已收到")
+            click("run:resume")
+            page.locator('[data-a="run:done"]').wait_for()
+            page.locator("#runNote").fill("已通过")
+            click("run:done")
+            page.locator("#modal").get_by_text("已完成", exact=True).wait_for()
+            page.locator("#modal [data-a=close]").click()
+            click("insights:1")
+            page.get_by_text("累计等待 1 次", exact=True).first.wait_for()
+            page.locator("#modal [data-a=close]").click()
+            click("newrun")
+            click("builtin:weekly")
+            page.locator("#modal").get_by_text("确认启动").wait_for()
+            click("backdraft")
+            click("builtin:handoff")
+            page.locator("#modal [data-a=ok]").click()
+            page.locator("#runNote").wait_for()
+            assert "项目交接" in page.locator("#modal h2").inner_text()
+            page.locator('#modal [data-a^="repeat:"]').click()
+            page.locator("#modal").get_by_text("确认启动").wait_for()
+            page.locator("#modal [data-a=close]").click()
+            click("go:home")
+            click("newmem")
+            page.locator("#body").fill("临时单元测试：月报优先展示成果")
+            ok()
+            click("go:memory")
+            click("reviews:candidates")
+            page.once("dialog", lambda d: d.accept())
+            click("reviewitem:0")
+            page.get_by_text("没有待整理的重复偏好").first.wait_for()
+            click("reviews:folded")
+            page.once("dialog", lambda d: d.accept())
+            click("reviewitem:0")
+            page.get_by_text("暂无已折叠的偏好").first.wait_for()
+            click("lessonpage:1")
+            page.get_by_text("每周核对数据", exact=True).first.wait_for()
+            page.once("dialog", lambda d: d.accept())
+            click("promote:0")
+            page.get_by_text("目前没有符合条件的经验").first.wait_for()
+            page.locator("#modal [data-a=close]").click()
+            page.locator("#q").fill("分页样本")
+            click("mp:2")
+            click("mem:0")
+            assert page.locator("#body").input_value() == "分页样本0"
+            page.locator("#modal [data-a=close]").click()
+            page.locator("#q").fill("月报")
+            page.get_by_text("月报优先展示成果", exact=False).first.wait_for()
+            page.locator("#q").fill("")
+            click("mem:0")
+            page.locator("#body").fill("临时单元测试：周报按主题分类")
+            ok()
+            page.get_by_text("周报按主题分类", exact=False).first.wait_for()
+            click("mem:0")
+            click("del")
+            ok()
+            click("go:assets")
+            click("newasset")
+            page.locator("#key").fill("sample")
+            page.locator("#body").fill("工作流测试 <script>alert(1)</script>")
+            ok()
+            click("asset:0")
+            click("del")
+            ok()
+            click("go:devices")
+            click("rename")
+            page.locator("#alias").fill("Lab")
+            ok()
+            click("register")
+            ok()
+            click("mode:light")
+            click("go:sync")
+            click("toggle")
+            page.get_by_text("恢复自动同步").wait_for()
+            click("toggle")
+            click("go:memory")
+            click("newshare")
+            page.locator("#key").fill("handoff")
+            page.locator("#body").fill("回归测试")
+            ok()
+            click("share:0")
+            click("del")
+            ok()
+            click("go:home")
+        page.set_viewport_size({"width": 390, "height": 844})
+        for route in (
+            "tasks",
+            "flows",
+            "home",
+            "memory",
+            "skills",
+            "sync",
+            "devices",
+            "assets",
+            "updates",
+            "tokens",
+        ):
+            page.evaluate("x=>location.hash=x", route)
+            page.wait_for_timeout(125)
+            assert page.evaluate("document.body.scrollWidth<=innerWidth"), (
+                route,
+                page.evaluate("document.body.scrollWidth"),
+            )
+        print("desktop + mobile", port, "errors", errors, flush=True)
+        browser.close()
+        assert not errors
+
+
+def check_local(dash):
+    dash.LOCAL_ONLY = True
+    dash.roots = lambda: {}
+    dash.METER.started = True
+    server = dash.server(0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(
+                channel=os.getenv("WORKKIT_BROWSER", "msedge"), headless=True
+            )
+            page = browser.new_page(viewport={"width": 390, "height": 844})
+            page.set_default_timeout(6000)
+            errors = []
+            page.on("pageerror", lambda err: errors.append(str(err)))
+            page.goto("http://" + server.authority + "/#sync")
+            page.get_by_text("仅本机工作台", exact=False).wait_for()
+            assert not page.locator(
+                '[data-a="go:sync"],[data-a="sync"],[data-a="newasset"]'
+            ).count()
+            for route in ("memory", "tasks", "flows", "skills", "devices", "tokens"):
+                page.evaluate("r=>location.hash=r", route)
+                page.wait_for_timeout(200)
+                assert page.evaluate("document.body.scrollWidth<=innerWidth"), route
+                assert not page.locator('[data-a="newshare"],[data-a="register"]').count()
+            assert not errors, errors
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+    print("PASS local dashboard mobile")
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "live":
+        check(18321)
+    else:
+        from workkit_app.interfaces import dashboard as dash
+
+        with tempfile.TemporaryDirectory() as td:
+            dash.wk.HOME = Path(td)
+            dash.CODEX = Path(td) / ".codex"
+            dash.METER = dash.Meter(dash.CODEX)
+            db = dash.wk.open_db()
+            dash.wk.save(db, "global", "policy", "pref", "标题 左对齐")
+            dash.wk.save(db, "global", "policy", "pref", "标题  左对齐")
+            for i in range(26):
+                dash.wk.save(db, "fixture", "sample", "待办", "分页样本" + str(i))
+            for project_task in ("demo-1", "demo-2"):
+                db.execute("insert into tasks values(?,?)", ("lessons", project_task))
+                dash.wk.save(db, "lessons", project_task, "约束", "每周核对数据")
+            dash.wk.handle(
+                db,
+                dict(
+                    cwd=td,
+                    session_id="test",
+                    hook_event_name="UserPromptSubmit",
+                    prompt="新建任务：演示任务",
+                ),
+            )
+            dash.flows.setup(db)
+            dash.flows.start(db, dict(name="测试流程", steps=["<b>待处理</b>"]))
+            dash.z.setcfg(db, "vault", "fixture")
+            dash.z.heartbeat(db)
+            db.commit()
+            db.close()
+            server = dash.server(0)
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                check(server.server_port, True)
+            finally:
+                server.shutdown()
+                server.server_close()
+            check_local(dash)
