@@ -84,3 +84,35 @@ def read_catalog(home: Path) -> Iterator[sqlite3.Connection]:
         db.row_factory = sqlite3.Row
         db.execute("begin")
         yield db
+
+
+def inspect_catalog(db: sqlite3.Connection) -> dict[str, int]:
+    """Verify all embedded revisions and deployment references without writing files."""
+    from workkit_app.domain.package_manifest import file_digest, revision
+
+    for table, column in (
+        ("contents", "revision"),
+        ("deployments", "current"),
+        ("deployments", "previous"),
+    ):
+        if db.execute(f"""select 1 from {table} t left join versions v
+            on v.name=t.name and v.revision=t.{column}
+            where t.{column} is not null and v.name is null limit 1""").fetchone():
+            raise ValueError("Unknown package revision in snapshot")
+    count = 0
+    for name, expected in db.execute("select name,revision from versions"):
+        files = {}
+        for key, content, flag in db.execute(
+            "select path,body,executable from contents where name=? and revision=?",
+            (name, expected),
+        ):
+            if not isinstance(content, bytes) or flag not in (0, 1) or not isinstance(key, str):
+                raise ValueError("Malformed package file")
+            files[key] = file_digest(content, bool(flag))
+        if "SKILL.md" not in files or revision(files) != expected:
+            raise ValueError("Damaged package revision")
+        count += 1
+    return dict(
+        package_versions=count,
+        package_deployments=db.execute("select count(*) from deployments").fetchone()[0],
+    )

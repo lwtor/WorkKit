@@ -1,7 +1,5 @@
 """Read and validate complete skill trees without running their contents."""
 
-import hashlib
-import json
 import os
 import re
 import unicodedata
@@ -12,6 +10,7 @@ from tempfile import TemporaryDirectory
 from typing import Any
 
 from workkit_app.application.skill_files import inspect_skill, resource_status
+from workkit_app.domain import package_manifest
 from workkit_app.infrastructure.files import check_part, linked
 
 LIMIT = 16 * 1024 * 1024
@@ -31,13 +30,13 @@ class Package:
 
     def manifest(self) -> dict[str, str]:
         return {
-            key: ("x:" if key in self.executable else "f:") + hashlib.sha256(value).hexdigest()
+            key: package_manifest.file_digest(value, key in self.executable)
             for key, value in self.files.items()
         }
 
     @property
     def revision(self) -> str:
-        return hashlib.sha256(json.dumps(self.manifest(), sort_keys=True).encode()).hexdigest()
+        return package_manifest.revision(self.manifest())
 
     def write(self, dest: Path) -> None:
         dest.mkdir(mode=0o700)

@@ -8,9 +8,10 @@ import tempfile
 from contextlib import closing
 from pathlib import Path
 
+from workkit_app.infrastructure.catalog import inspect_catalog
 from workkit_app.infrastructure.files import linked
 
-DATABASES = ("state.sqlite", "deployments.sqlite")
+DATABASES = ("state.sqlite", "deployments.sqlite", "packages.sqlite")
 
 
 def checksum(path):
@@ -40,6 +41,8 @@ def backup(home, folder):
         raise ValueError("No WorkKit database")
     if folder.resolve().is_relative_to(home.resolve()):
         raise ValueError("Choose a private backup directory outside WorkKit")
+    if linked(home) or any(linked(home / name) for name in DATABASES):
+        raise ValueError("Expected local databases, not links")
     folder.mkdir(mode=0o700)
     files = {}
     for name in DATABASES:
@@ -103,6 +106,8 @@ def rehearse(source, target, home):
                     summary["tasks"] = db.execute("select count(*) from tasks").fetchone()[0]
                     summary["task_notes"] = db.execute("""select count(*) from events e
                         join tasks t on t.scope=e.scope and t.task=e.sid where e.kind!='pref'""").fetchone()[0]
+                elif name == "packages.sqlite":
+                    summary.update(inspect_catalog(db))
                 else:
                     summary["managed"] = db.execute("select count(*) from deployed").fetchone()[0]
         target.mkdir(mode=0o700)
