@@ -21,6 +21,7 @@ WEB_SCRIPTS = (
 )
 
 LOCAL_FILES = (
+    "workkit_app/domain/recall.py",
     "workkit_app/interfaces/package_cli.py",
     "workkit_app/infrastructure/git_source.py",
     "workkit_app/application/distribution.py",

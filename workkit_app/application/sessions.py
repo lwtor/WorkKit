@@ -14,6 +14,7 @@ from typing import Any
 from workkit_app import VERSION as VERSION
 from workkit_app.application.tasks import resolve, task_lines
 from workkit_app.domain.context import HEADER, render, size
+from workkit_app.domain.recall import query_terms, ranking
 from workkit_app.infrastructure.database import connect
 from workkit_app.infrastructure.persistence import memory_repository as mem_store
 from workkit_app.infrastructure.persistence import task_repository as task_store
@@ -172,42 +173,37 @@ def filter_prefs(
 
 
 def preference_candidates(db: sqlite3.Connection, w: str, p: str) -> list[dict[str, Any]]:
-    rows: dict[int, list[str]] = {}
-    for k in sorted(
-        keys(p)
-        - {
-            "以后",
-            "记住",
-            "今后",
-            "一下",
-            "帮我",
-            "请记",
-            "我们",
-            "一个",
-            "增加",
-            "使用",
-            "我的",
-            "所有",
-            "需要",
-            "要求",
-            "每次",
-            "希望",
-            "不要",
-            "现在",
-            "开始",
-        }
-    )[:48]:
-        for (ref,) in mem_store.matching(db, w, k):
-            rows.setdefault(ref, []).append(k)
-    out = []
-    for i in sorted(rows, key=lambda i: (len(rows[i]), i), reverse=True)[:5]:
-        body, scope = mem_store.content(db, i).fetchone()
-        if body != p:
-            out.append(dict(id=i, scope=scope, matched=rows[i], line=f"偏好#{i} {body}"))
+    rows: dict[int, tuple[str, str, list[str]]] = {}
+    for k in query_terms(p):
+        for scope in dict.fromkeys((w, "global")):
+            for ref, body, origin in mem_store.matching(db, scope, k):
+                rows.setdefault(ref, (body, origin, []))[2].append(k)
+    ranked = []
+    for ref, (body, scope, matched) in rows.items():
+        if body == p or PRIVATE.search(body) or SECRET.search(body):
+            continue
+        score = ranking(p, body, scope == w, ref)
+        if score[0]:
+            ranked.append(
+                (
+                    score,
+                    dict(
+                        id=ref,
+                        scope=scope,
+                        matched=matched,
+                        line=f"偏好#{ref} {body}",
+                        terms=score[0],
+                        phrase=bool(score[1]),
+                        project=scope == w and scope != "global",
+                    ),
+                )
+            )
+    out = [v for _, v in sorted(ranked, key=lambda x: x[0], reverse=True)[:5]]
     if not out and re.search("偏好|记得|记忆", p):
         out.extend(
             dict(id=i, scope=w, matched=[], line=f"偏好#{i} {b}")
             for i, b in mem_store.latest(db, w)
+            if not PRIVATE.search(b) and not SECRET.search(b)
         )
     return out
 

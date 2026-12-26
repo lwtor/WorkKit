@@ -82,13 +82,11 @@ def record_activity(
 
 def matching(db: sqlite3.Connection, scope: str, word: str) -> sqlite3.Cursor:
     return db.execute(
-        "select ref from terms where scope in (?, 'global') and word=? and ref not in (select hidden from inactive_prefs) order by ref desc limit 8",
+        """select t.ref,e.body,e.scope from terms t join events e on e.id=t.ref and e.scope=t.scope
+        where e.kind='pref' and t.scope=? and t.word=? and t.ref not in (select hidden from inactive_prefs)
+        order by t.ref desc limit 8""",
         (scope, word),
     )
-
-
-def content(db: sqlite3.Connection, ref: int) -> sqlite3.Cursor:
-    return db.execute("select body,scope from events where id=?", (ref,))
 
 
 def latest(db: sqlite3.Connection, scope: str) -> sqlite3.Cursor:
