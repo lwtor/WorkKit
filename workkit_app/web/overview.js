@@ -174,15 +174,7 @@ function home() {
     rec = d.memories.slice(0, 3),
     installed = Object.values(d.hooks).filter((x) => x === 1).length;
   return (
-    title(
-      d.localOnly
-        ? "仅本机工作台 · 数据保存在本机"
-        : "查看本机的工作数据、能力与运行状态",
-      btn("新增记忆", "newmem", "", "plus") +
-        (d.localOnly
-          ? btn("新建流程", "newrun", "primary", "plus")
-          : btn("添加能力", "newasset", "primary", "plus")),
-    ) +
+    welcome(d) +
     '<div class="col">' +
     resumePanel() +
     '<div class="cards">' +
@@ -252,4 +244,26 @@ function home() {
     ) +
     "</div></div>"
   );
+}
+
+function welcome(d) {
+  const date = new Intl.DateTimeFormat("zh-CN", {
+    month: "long",
+    day: "numeric",
+    weekday: "long",
+  }).format(new Date());
+  return `<header class="welcome">
+    <svg viewBox="0 0 480 176" aria-hidden="true" preserveAspectRatio="xMaxYMid slice">
+      <defs><pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#c5eee0" opacity=".4"/></pattern></defs>
+      <rect width="480" height="176" fill="url(#grid)"/>
+      <circle cx="354" cy="73" r="42" fill="#ffda96"/>
+      <path d="M0 175Q65 140 138 144T288 94T480 67V176H0" fill="#499b8e"/>
+      <path d="M0 168Q137 177 202 119T352 114T480 82V176H0" fill="#246c64"/>
+      <path d="M0 176Q76 99 229 145T480 103V176H0" fill="#124b49"/>
+      ${Array.from({ length: 10 }, (_, i) => `<path d="M80 180Q180 ${65 + i * 6} 294 ${124 + i * 6}T490 ${92 + i * 6}" fill="none" stroke="#a5e7ca" opacity=".34"/>`).join("")}
+    </svg>
+    <div><small>${E(date)}　 /　${d.localOnly ? "仅本机工作台" : "个人工作空间"}</small>
+    <h1>${d.activeCount || d.runs.open.length ? "继续上次的工作" : "开始今天的工作"}</h1>
+    <div class="row wrap">${btn("新建流程", "newrun", "", "plus")}${btn("新增记忆", "newmem", "", "brain")}${btn("查看任务", "go:tasks", "", "arrow")}</div></div>
+  </header>`;
 }

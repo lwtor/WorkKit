@@ -899,3 +899,62 @@ h3,
     scroll-behavior: auto !important;
   }
 }
+
+.welcome {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(108deg, #103b3d, #16635c 75%, #2e8176);
+  color: white;
+  padding: 25px 30px;
+  border-radius: var(--radius);
+  margin-bottom: 18px;
+}
+.welcome svg:not(button svg) {
+  position: absolute;
+  right: 0;
+  top: 0;
+  height: 100%;
+  width: 52%;
+  z-index: -1;
+  mask-image: linear-gradient(90deg, transparent, #000 44%);
+}
+.welcome small {
+  color: #b7e6da;
+  letter-spacing: 0.08em;
+}
+.welcome h1 {
+  margin: 5px 0 16px;
+  font-size: 27px;
+}
+.welcome button {
+  background: #ffffff0d;
+  border-color: #ffffff48;
+  color: white;
+}
+.welcome button:hover {
+  background: #ffffff24;
+}
+.welcome button:first-child {
+  color: #0e423e;
+  background: #caf5dc;
+}
+.welcome .row {
+  gap: 8px;
+}
+@media (max-width: 720px) {
+  .welcome {
+    padding: 18px;
+  }
+  .welcome h1 {
+    font-size: 22px;
+  }
+  .welcome button {
+    padding: 6px 9px;
+  }
+  .welcome svg:not(button svg) {
+    opacity: 0.56;
+    height: 75%;
+    mask-image: linear-gradient(90deg, transparent, #000);
+  }
+}
