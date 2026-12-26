@@ -47,3 +47,43 @@ with tempfile.TemporaryDirectory() as tmp:
         server.wait(timeout=5)
     db.close()
 print("PASS CLI + live unlink")
+
+with tempfile.TemporaryDirectory() as tmp:
+    wk.HOME=Path(tmp)
+    db=wk.open_db()
+    import kit
+    scope=wk.directory_id(tmp)
+    task="abc123abc1234567"
+    with db:
+        db.execute("insert into tasks values(?,?)",(scope,task))
+        wk.save(db,scope,task,"进度","旧进度")
+        wk.save(db,scope,task,"进度","<b>新进度</b>")
+        wk.save(db,scope,task,"下一步","核对范围")
+    def preview():
+        return kit.handoff(db,scope,task[:12],wk)
+    record=preview()
+    assert "旧进度" not in str(record) and "&lt;b&gt;" in record["preview"]
+    out=Path(tmp)/"safe.md"
+    def save(token):
+        return kit.handoff(db,scope,task[:12],wk,out,token)
+    assert save(record["token"])["exported"]
+    assert out.read_text(encoding="utf8")==record["preview"]
+    with db:
+        wk.save(db,scope,task,"决策","调整计划")
+    try:
+        save(record["token"])
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("accepted stale preview")
+    with db:
+        wk.save(db,scope,task,"待办","检查密码")
+    try:
+        preview()
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("sensitive handoff")
+    assert db.execute("select count(*) from sync_events").fetchone()[0]==0
+    db.close()
+print("PASS handoff preview and consent")

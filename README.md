@@ -359,3 +359,9 @@ python3 -I -B kit.py rollback-copy ./skills/review ./project --host codex --revi
 `python3 -I -B kit.py rehearse /private/path/backup /private/path/new-test` 仅接受自己保管的可信备份。先核对清单、SQLite 完整性、任务和事件关联，再写入新的隔离目录并核对文件摘要。目标不能位于原备份或当前 WorkKit 目录。演练副本含原机设置，请勿用它启动同步程序或替换现用数据库。本命令不切换生产目录。输出为明文数据库，请妥善保存或自行清理。
 
 本轮决定：备份面向全库恢复，单个任务的交接应由独立的内容预览完成。
+
+### 2.8.0 本机任务交接
+
+先用 `python3 -I -B kit.py query ./main tasks` 找到活跃任务短编号，运行 `python3 -I -B kit.py handoff ./main 0123456789ab` 检查预览。确认后在原命令末尾添加 `--output ./new-handoff.md --token TOKEN`。仅导出该任务的名称、最近进度、最近下一步、约束、决策与待办。预览变化、命中已有敏感词或文件存在时拒绝写入。规则无法发现所有隐私，请人工核对。命令不会写入共享队列，导出文件请避开同步目录。
+
+本轮决定：任务交接保留当前工作，重复流程则只需要复制定义，不应复制结果。

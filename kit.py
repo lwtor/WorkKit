@@ -1,6 +1,7 @@
 """Offline WorkKit commands. No imports from skill directories."""
 import argparse
 import sqlite3
+import html
 import os
 import tempfile
 import shutil
@@ -412,12 +413,42 @@ def serve_reader(db, directory, scope, source, output, wk):
         print(json.dumps(result),file=output,flush=True)
 
 
+def handoff(db,scope,key,wk,output=None,expected=None):
+    if not re.fullmatch("[a-f0-9]{12}",key):
+        raise ValueError("Expected 12-character task id")
+    with db:
+        db.execute("begin")
+        rows=db.execute("""select task from task_index where scope=? and archived=0
+                        and task like ? limit 2""",(scope,key+"%")).fetchall()
+        if len(rows)!=1:
+            raise ValueError("Unknown or ambiguous active task")
+        notes=list(wk.task_lines(db,scope,rows[0][0]))
+    if not notes:
+        raise ValueError("No notes for handoff")
+    if any(wk.PRIVATE.search(line) or wk.SECRET.search(line) for line in notes):
+        raise ValueError("Potentially private record. Review locally before handoff.")
+    body=f"# WorkKit · {key}\n\n"+ "\n\n".join(
+        "<pre>"+html.escape(line)+"</pre>" for line in notes)+"\n"
+    token=wk.digest(body)
+    if output is None:
+        return dict(preview=body,token=token,records=len(notes))
+    if token!=expected or output.suffix.lower()!=".md":
+        raise ValueError("Expected a new .md file and matching preview token")
+    with open(output,"x",encoding="utf8",newline="\n",opener=lambda name,flags:os.open(name,flags,0o600)) as stream:
+        stream.write(body)
+    return dict(exported=True,records=len(notes),token=token)
+
+
 def reader(args,wk):
     if not args.directory.is_dir():
         raise ValueError("Project directory missing")
     path=wk.HOME/"state.sqlite"
     with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True)) as db:
         scope=wk.project_scope(db,args.directory)
+        if args.command=="handoff":
+            result=handoff(db,scope,args.id,wk,args.output,args.token)
+            print(json.dumps(result,ensure_ascii=False,indent=2))
+            return
         if args.command=="explain":
             report=wk.explain_preferences(db,scope,args.text,args.mode)
             print(json.dumps(report,ensure_ascii=False,indent=2))
@@ -547,6 +578,11 @@ def main():
         sub = commands.add_parser(command)
         if command in ("fold", "undo"):
             sub.add_argument("token")
+    share=commands.add_parser("handoff")
+    share.add_argument("directory",type=Path)
+    share.add_argument("id")
+    share.add_argument("--output",type=Path)
+    share.add_argument("--token")
     explain=commands.add_parser("explain")
     explain.add_argument("directory",type=Path)
     explain.add_argument("text")
@@ -577,7 +613,7 @@ def main():
             result=change_copy(args.source,args.project,args.host,args.revision,args.command=="rollback-copy")
             print(json.dumps(result))
             return 0
-        if args.command in ("serve","query","explain"):
+        if args.command in ("serve","query","explain","handoff"):
             reader(args,workkit)
             return 0
         if args.command=="project":
