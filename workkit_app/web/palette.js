@@ -16,6 +16,7 @@ document.addEventListener("keydown", (event) => {
 });
 function openPalette() {
   if (!data) return;
+  setDrawer(false);
   dialog(
     "搜索与快捷命令",
     '<input type="search" id="findText" maxlength="120" placeholder="查找任务、记忆、技能或近期流程" aria-label="搜索工作台"><div id="matches" class="gap"></div>',
@@ -112,7 +113,13 @@ function openPalette() {
     );
   };
   input.onkeydown = (e) => {
-    if (e.isComposing || !list.length) return;
+    if (e.isComposing) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      $("modal").close();
+      return;
+    }
+    if (!list.length) return;
     if (e.key === "Enter") {
       e.preventDefault();
       choose(index);

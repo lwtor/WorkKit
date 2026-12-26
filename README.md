@@ -50,6 +50,6 @@ python3 -I -B kit.py --help
 | 检查技能、使用模板或接入 MCP | [使用手册](docs/GUIDE.md) · [示例](examples/) |
 | 在多台设备间同步指定内容 | [完整安装与配对](BOOTSTRAP.md) · [同步与运维](docs/OPERATIONS.md) |
 
-工作台仅供本机访问。已有安装请先看[升级说明](docs/MAINTENANCE.md)。
+[工作台预览](docs/PHASE2.md) · 工作台仅供本机访问。已有安装请先看[升级说明](docs/MAINTENANCE.md)。
 
 [架构与开发](docs/ARCHITECTURE.md) · [版本规范](docs/VERSIONING.md) · [路线图与参考项目](docs/ROADMAP.md)

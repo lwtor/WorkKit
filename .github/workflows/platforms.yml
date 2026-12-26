@@ -35,3 +35,13 @@ jobs:
           path: coverage.xml
       - if: runner.os == 'macOS'
         run: npx --yes prettier@3.5.3 --check workkit_app/web
+
+      - name: Check dashboard interactions in Edge
+        if: runner.os == 'Windows'
+        env:
+          WORKKIT_BROWSER: msedge
+          NO_PROXY: localhost,127.0.0.1
+          PYTHONUTF8: "1"
+        run: |
+          python -m pip install playwright==1.55.0
+          python -B -m tests.verify_browser smoke

@@ -46,6 +46,33 @@ def check(port, smoke=False):
             page.wait_for_timeout(130)
             assert page.evaluate("document.body.scrollWidth<=innerWidth"), route
         if smoke:
+            page.emulate_media(color_scheme="dark")
+            page.wait_for_selector('html[data-theme="dark"]')
+            page.select_option("#theme", "light")
+            page.reload()
+            page.wait_for_selector("#content h1")
+            assert page.locator("html").get_attribute("data-theme") == "light"
+            page.select_option("#theme", "system")
+            page.emulate_media(color_scheme="light")
+            page.wait_for_selector('html[data-theme="light"]')
+            page.keyboard.press("Control+k")
+            page.fill("#findText", "演示任务")
+            page.locator("#matches .match").first.wait_for()
+            page.keyboard.press("Escape")
+            page.wait_for_selector("#modal", state="hidden")
+            page.click("#find")
+            page.fill("#findText", "演示任务")
+            page.locator("#matches .match", has_text="演示任务").first.wait_for()
+            page.keyboard.press("Enter")
+            page.wait_for_selector("#taskCommand")
+            page.keyboard.press("Escape")
+            click("prompts")
+            page.select_option("#promptKind", label="项目偏好")
+            assert page.input_value("#promptText") == "月报默认先写业务成果"
+            page.keyboard.press("Escape")
+            click("go:skills")
+            click("filter:同名")
+            assert page.locator("#results .item").count() == 2
             click("go:tasks")
             page.get_by_text("演示任务", exact=False).first.wait_for()
             click("task:0")
@@ -53,10 +80,16 @@ def check(port, smoke=False):
             page.locator("#modal [data-a=close]").click()
             click("filter:归档")
             page.get_by_text("没有匹配的任务").first.wait_for()
+            click("clear")
+            page.locator('[data-a="task:0"]').wait_for()
             click("go:flows")
+            click("filter:进行中")
             page.get_by_text("<b>待处理</b>", exact=False).first.wait_for()
             page.locator('#content [data-a^="flow:"]').first.click()
             page.locator("#runNote").fill("等待测试报告")
+            click("run:cancel")
+            page.locator("#decision button[value=no]").click()
+            assert page.input_value("#runNote") == "等待测试报告"
             click("run:wait")
             page.locator('[data-a="run:resume"]').wait_for()
             page.locator("#runNote").fill("报告已收到")
@@ -85,6 +118,9 @@ def check(port, smoke=False):
             page.locator("#body").fill("临时单元测试：月报优先展示成果")
             ok()
             click("go:memory")
+            click("filter:已暂停")
+            page.get_by_text("没有匹配的记录").first.wait_for()
+            click("clear")
             click("reviews:candidates")
             click("reviewitem:0")
             page.locator("#accept").click()
@@ -183,6 +219,17 @@ def check_local(dash):
             page.on("pageerror", lambda err: errors.append(str(err)))
             page.goto("http://" + server.authority + "/#sync")
             page.get_by_text("仅本机工作台", exact=False).wait_for()
+            assert page.url.endswith("#home")
+            page.get_by_text("初次使用", exact=True).wait_for()
+            page.click('[data-a="prompts"]')
+            assert "共享" not in page.locator("#promptKind").inner_text()
+            page.keyboard.press("Escape")
+            page.click("#menu")
+            page.locator("aside.open").wait_for()
+            page.keyboard.press("Escape")
+            assert page.locator("#menu").get_attribute("aria-expanded") == "false"
+            page.set_viewport_size({"width": 320, "height": 720})
+            assert page.evaluate("document.body.scrollWidth<=innerWidth")
             assert not page.locator(
                 '[data-a="go:sync"],[data-a="sync"],[data-a="newasset"]'
             ).count()
@@ -209,6 +256,13 @@ if __name__ == "__main__":
             dash.wk.HOME = Path(td)
             dash.CODEX = Path(td) / ".codex"
             dash.METER = dash.Meter(dash.CODEX)
+            dash.METER.started = True
+            sources = {name: Path(td) / name for name in ("Codex", "Agents")}
+            dash.roots = lambda: sources
+            for root in sources.values():
+                skill = root / "example" / "SKILL.md"
+                skill.parent.mkdir(parents=True)
+                skill.write_text("description: fixture", encoding="utf8")
             db = dash.wk.open_db()
             dash.wk.save(db, "global", "policy", "pref", "标题 左对齐")
             dash.wk.save(db, "global", "policy", "pref", "标题  左对齐")
@@ -239,4 +293,5 @@ if __name__ == "__main__":
             finally:
                 server.shutdown()
                 server.server_close()
+            dash.wk.HOME = Path(td) / "fresh"
             check_local(dash)
