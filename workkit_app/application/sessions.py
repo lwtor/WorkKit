@@ -12,8 +12,11 @@ from pathlib import Path
 from typing import Any
 
 from workkit_app import VERSION as VERSION
+from workkit_app.application import flow_handoff
 from workkit_app.application.tasks import resolve, task_lines
 from workkit_app.domain.context import HEADER, render, size
+from workkit_app.domain.privacy import PRIVATE as PRIVATE
+from workkit_app.domain.privacy import SECRET as SECRET
 from workkit_app.domain.recall import query_terms, ranking
 from workkit_app.infrastructure.database import connect
 from workkit_app.infrastructure.persistence import memory_repository as mem_store
@@ -24,10 +27,6 @@ HOME = workspace_home()
 LIMITS = {"light": 1000, "balanced": 3000, "deep": 8000}
 RECALL = re.compile(
     r"继续|恢复|接着|上次|之前|进度|交接|待办|记得|记忆|偏好|回顾|resume|recall", re.I
-)
-SECRET = re.compile(
-    r"密码|密钥|令牌|cookie|token\s*[:=]|password|api.?key|secret|sk-[\w-]{10}|gh[pousr]_|私钥|不要记|临时会话",
-    re.I,
 )
 TOPICS = {"月报": "月度工作总结", "周报": "周工作总结", "日报": "日工作总结"}
 
@@ -70,10 +69,6 @@ DURABLE = re.compile(
 )
 TRANSIENT = re.compile(
     r"[？?]|这次|这回|本次|仅限|暂时|临时|假如|如果|举例|例如|测试用例|你觉得|是否|能不能|可以吗|不要保存|不要记录|别记|不用记|不必记|^记住了吗|^以后再|^以后有空|^以后可能|^以后试试|^以后考虑"
-)
-PRIVATE = re.compile(
-    r"身份证|手机号|银行卡|验证码|口令|凭证|私密|保密|authorization|bearer\s|https?://|[\w.-]+@[\w.-]+|(?<!\d)1[3-9]\d{9}(?!\d)|[a-zA-Z0-9_-]{32,}",
-    re.I,
 )
 
 
@@ -391,6 +386,11 @@ def project_scope(db: sqlite3.Connection, path: str | Path) -> str:
     return str(row[0]) if row else key
 
 
+def context_budget(db: sqlite3.Connection) -> int:
+    mode = db.execute("select value from sync_config where key='mode'").fetchone()
+    return LIMITS.get(mode[0] if mode else os.getenv("WORKKIT_MODE", "balanced"), 3000)
+
+
 def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
     e = d["hook_event_name"]
     if not d.get("cwd") or not d.get("session_id"):
@@ -432,6 +432,14 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
             return {}
         if TRANSFORM.search(p) and not re.search("按.*偏好|根据.*记忆|参考.*历史", p):
             return {}
+        if p.startswith("流程交接 "):
+            command = flow_handoff.COMMAND.fullmatch(p)
+            if not command:
+                return {}
+            preview = flow_handoff.preview(db, command[1], int(command[2]), context_budget(db))
+            notice = preview["context"]
+            db.execute("update turns set used=? where sid=? and tid=?", (size(notice), s, t))
+            return {"hookSpecificOutput": {"hookEventName": e, "additionalContext": notice}}
         policy = extract(p)
         if policy:
             scope, body, explicit = policy
@@ -465,8 +473,7 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
                     save(db, w, task, kind, body)
                 db.execute("update sessions set active=1 where sid=?", (s,))
                 parts = list(task_lines(db, w, task))
-        mode = db.execute("select value from sync_config where key='mode'").fetchone()
-        budget = LIMITS.get(mode[0] if mode else os.getenv("WORKKIT_MODE", "balanced"), 3000)
+        budget = context_budget(db)
         if p in ("你好", "今天星期几", "你好！"):
             return {}
         if not parts:

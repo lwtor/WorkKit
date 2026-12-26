@@ -14,6 +14,7 @@ async function dispatch(a) {
     else location.hash = n;
     return;
   }
+  if (k === "handoffpreview" || k === "handoffcopy") return flowHandoff(k);
   if (k === "earlier") return earlierEvents();
   if (k === "findruns") return findRuns();
   if (k === "runpage") return dialogFn(k, +n);

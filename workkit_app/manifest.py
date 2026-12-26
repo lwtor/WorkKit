@@ -21,6 +21,8 @@ WEB_SCRIPTS = (
 )
 
 LOCAL_FILES = (
+    "workkit_app/domain/privacy.py",
+    "workkit_app/application/flow_handoff.py",
     "workkit_app/application/skill_profiles.py",
     "workkit_app/domain/recall.py",
     "workkit_app/interfaces/package_cli.py",

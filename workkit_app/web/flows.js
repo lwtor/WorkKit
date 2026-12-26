@@ -4,6 +4,7 @@ const {
   flowInsights,
   openRun,
   earlierEvents,
+  flowHandoff,
   startDialog,
   prepareRun,
   submitRun,
@@ -310,6 +311,36 @@ const {
       )
       .join("");
   }
+  async function flowHandoff(action) {
+    if (action === "handoffcopy") {
+      const field = $("flowCommand");
+      try {
+        await navigator.clipboard.writeText(field.value);
+        toast("已复制，请在目标会话确认后发送");
+      } catch {
+        field.focus();
+        field.select();
+        toast("请手动复制已选内容");
+      }
+      return;
+    }
+    const target = $("handoffPreview");
+    const row = await api("flow-handoff", {
+      key: currentRun.id,
+      revision: currentRun.revision,
+    });
+    target.innerHTML =
+      note(
+        "流程属于本机，不限定项目。请核对以下内容及目标会话。发送后只读取该版本，不推进步骤。",
+      ) +
+      "<pre>" +
+      E(row.context) +
+      "</pre>" +
+      (row.command
+        ? field("交接提示语", "flowCommand", row.command, "input", true) +
+          btn("复制交接提示语", "handoffcopy")
+        : "");
+  }
   async function earlierEvents() {
     const run = currentRun,
       target = $("logRows"),
@@ -397,6 +428,10 @@ const {
       (x.current
         ? '<label>结果或原因<textarea id="runNote" maxlength="2000" rows="3" placeholder="填写这一步的结果，或说明为何需要等待"></textarea></label><small>仅保存在本机，请勿填写敏感信息。</small>'
         : "") +
+      (x.current
+        ? btn("预览会话交接", "handoffpreview", "thin") +
+          '<div id="handoffPreview" role="status"></div>'
+        : "") +
       '<details class="flowDetails"><summary>查看命令</summary><code>kit.py flow show ' +
       E(x.id) +
       "</code></details>";
@@ -457,6 +492,7 @@ const {
     flowInsights,
     openRun,
     earlierEvents,
+    flowHandoff,
     startDialog,
     prepareRun,
     submitRun,

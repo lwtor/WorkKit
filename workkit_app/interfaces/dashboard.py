@@ -14,7 +14,7 @@ from contextlib import closing
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from workkit_app.application import flows, skill_profiles, workspace_data
+from workkit_app.application import flow_handoff, flows, skill_profiles, workspace_data
 from workkit_app.application import sessions as wk
 from workkit_app.application.records import (
     DRAFTS,
@@ -259,6 +259,7 @@ LOCAL_ACTIONS = {
     "review-change",
     "flow-detail",
     "flow-history",
+    "flow-handoff",
     "flow-preview",
     "flow-start",
     "flow-action",
@@ -300,6 +301,10 @@ def action(db, d):
         with db:
             db.execute("begin")
             return flows.insights(db, d.get("page", 1))
+    if op == "flow-handoff":
+        with db:
+            db.execute("begin")
+            return flow_handoff.preview(db, key, d.get("revision"), wk.context_budget(db))
     if op == "flow-history":
         return flow_history(db, key, d.get("before"))
     if op == "flow-detail":
