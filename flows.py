@@ -241,3 +241,55 @@ def overview(db):
             items.append(item)
         groups[name] = items
     return groups
+
+
+def templates(folder):
+    import hashlib
+    from pathlib import Path
+    from skill_files import linked
+    root=Path(folder)
+    if linked(root) or not root.is_dir():
+        raise ValueError("Expected a trusted local template directory")
+    entries={}
+    for file in sorted(root.iterdir()):
+        if file.suffix.lower()!=".json" or file.name.startswith("."):
+            continue
+        if linked(file) or not file.is_file():
+            raise ValueError("Only ordinary template files are allowed")
+        spec=load_spec(file)
+        name=spec["name"].strip()
+        key=name.casefold()
+        if key in entries:
+            raise ValueError("Duplicate template name: "+name)
+        body=json.dumps([str(file.resolve()),spec],sort_keys=True).encode()
+        entries[key]=dict(name=name,path=str(file.resolve()),steps=len(spec["steps"]),
+                          token=hashlib.sha256(body).hexdigest(),spec=spec)
+    return entries
+
+
+def template_action(args,wk):
+    from contextlib import closing
+    entries=templates(args.folder)
+    if args.operation=="list":
+        return [{k:v for k,v in item.items() if k!="spec"} for item in entries.values()]
+    entry=entries.get(args.name.strip().casefold())
+    if not entry:
+        raise ValueError("Unknown template name")
+    if args.operation=="show":
+        return entry
+    if args.token!=entry["token"]:
+        raise ValueError("Template changed. Review again.")
+    with closing(wk.open_db()) as db:
+        setup(db)
+        return start(db,entry["spec"])
+
+
+def register_templates(commands):
+    group=commands.add_parser("template").add_subparsers(dest="operation",required=True)
+    for op in ("list","show","start"):
+        cmd=group.add_parser(op)
+        cmd.add_argument("folder")
+        if op!="list":
+            cmd.add_argument("name")
+        if op=="start":
+            cmd.add_argument("token")

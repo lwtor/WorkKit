@@ -401,3 +401,15 @@ kit.py 保留 CLI 和原有函数导入。skill_files.py 管理技能，workspac
 `python3 -I -B kit.py compare ./skills ./project` 一次查看 Codex 和 Claude 的新增、冲突、待更新及阻塞数量，并列出每个技能的建议操作与修订号。任一目标存在需处理的问题时返回 1。只读比较，两次扫描间源文件变化将报错，实际分发仍需为每个宿主单独确认。
 
 本轮决定：可复用流程也应提供按名称查找入口，启动前明确来源。
+
+### 2.12.0 本机模板目录
+
+```sh
+python3 -I -B kit.py template list ./examples
+python3 -I -B kit.py template show ./examples 版本评审与交接
+python3 -I -B kit.py template start ./examples 版本评审与交接 TOKEN
+```
+
+TOKEN 来自核对过的模板预览。只扫描指定目录直接包含的非隐藏 JSON 文件。重名、链接或无效模板会阻止使用该目录，模板路径或内容变化后需重新预览。运行记录包含启动时清单，不执行文件中的脚本。
+
+本轮决定：增加办公与项目交接案例，用完整模拟执行检验模板输入依赖。

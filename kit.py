@@ -64,6 +64,7 @@ HELP = {
     "verify-backup":"核对备份文件与清单",
     "rehearse":"在新目录演练数据恢复",
     "project":"管理本机目录映射",
+    "template":"浏览、检查和启动本地流程模板",
     "flow":"预览、启动、推进和交接串行流程",
 }
 
@@ -125,6 +126,7 @@ def main():
         commands.add_parser(command).add_argument("folder",type=Path)
     project_commands(commands)
     flows.register(commands)
+    flows.register_templates(commands)
     args = parser.parse_args()
     try:
         if args.command=="rehearse":
@@ -149,6 +151,9 @@ def main():
             with closing(workkit.open_db()) as db:
                 result=review(db,args.command,getattr(args,"token",None))
                 print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0
+        if args.command=="template":
+            print(json.dumps(flows.template_action(args,workkit),ensure_ascii=False,indent=2))
             return 0
         if args.command=="flow" and args.action=="preview":
             print(json.dumps(flows.preview(args.file), ensure_ascii=False, indent=2))

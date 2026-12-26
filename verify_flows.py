@@ -132,3 +132,31 @@ assert "旧阻塞" not in str(fresh) and "不要复制的历史" not in str(fres
 assert flows.show(db,key)==original
 db.close()
 print("PASS repeat fresh run")
+from types import SimpleNamespace
+import workkit as wk
+with TemporaryDirectory() as tmp:
+    root=Path(tmp)
+    wk.HOME=root/"state"
+    path=root/"one.json"
+    path.write_text(json.dumps(definition))
+    def template(op,token=None):
+        args=SimpleNamespace(operation=op,folder=root,name=definition["name"],token=token)
+        return flows.template_action(args,wk)
+    info=template("show")
+    assert len(template("list"))==1 and not wk.HOME.exists()
+    path.write_text(json.dumps(dict(definition,rules="调整")))
+    try:
+        template("start",info["token"])
+    except ValueError:
+        assert not wk.HOME.exists()
+    else:
+        raise AssertionError("stale template")
+    assert template("start",template("show")["token"])["spec"]["rules"]=="调整"
+    (root/"two.json").write_text(json.dumps(definition))
+    try:
+        template("list")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("duplicate template")
+print("PASS local template catalog")
