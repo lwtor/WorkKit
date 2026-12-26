@@ -65,7 +65,7 @@ def insights(db: sqlite3.Connection, offset: int) -> sqlite3.Cursor:
         ), pauses as (
             select g.code,l.position,count(*) times,count(distinct l.run) affected
             from grouped g join summaries s on s.code=g.code
-            join run_log l on l.run=g.id and l.action='wait' group by g.code,l.position
+            join run_log l on l.run=g.id and l.action in ('wait','fail') group by g.code,l.position
         )
         select s.code,s.total,s.finished,s.cancelled,s.waiting,s.active,s.last,s.sample,
                p.position,p.times,p.affected from summaries s left join pauses p on p.code=s.code

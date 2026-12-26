@@ -15,6 +15,8 @@ async function dispatch(a) {
     return;
   }
   if (k == "insights") return flowInsights(+n);
+  if (k === "compose") return composeSkills();
+  if (k === "addstep" || k === "removestep") return dialogFn(k, n);
   if (k == "newrun") return startDialog();
   if (k == "backdraft") return returnToDraft();
   if (k == "builtin" || k == "paste" || k == "repeat") return prepareRun(k, n);

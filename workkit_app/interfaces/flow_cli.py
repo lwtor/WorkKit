@@ -25,7 +25,7 @@ def register(commands):
     flow.add_parser("start").add_argument("file")
     flow.add_parser("repeat").add_argument("id")
     flow.add_parser("show").add_argument("id")
-    for action in ("done", "wait", "resume", "cancel"):
+    for action in ("done", "wait", "resume", "cancel", "fail"):
         cmd = flow.add_parser(action)
         cmd.add_argument("id")
         cmd.add_argument("revision", type=int)

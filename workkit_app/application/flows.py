@@ -135,7 +135,13 @@ def export_run(db: Connection, key: str, path: str) -> dict[str, Any]:
     def block(value: str) -> str:
         return "\n<pre>" + html.escape(value) + "</pre>\n"
 
-    labels = {"done": "已完成", "wait": "等待", "resume": "恢复", "cancel": "取消"}
+    labels = {
+        "done": "已完成",
+        "wait": "等待",
+        "fail": "步骤失败",
+        "resume": "恢复",
+        "cancel": "取消",
+    }
     spec = item["spec"]
     content = [
         "# WorkKit 流程交接",

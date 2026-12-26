@@ -49,6 +49,6 @@ def validate(spec: object) -> list[Step]:
 
 
 TRANSITIONS = {
-    "active": {"done": "active", "wait": "waiting", "cancel": "cancelled"},
+    "active": {"done": "active", "wait": "waiting", "fail": "waiting", "cancel": "cancelled"},
     "waiting": {"resume": "active", "cancel": "cancelled"},
 }

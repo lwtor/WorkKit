@@ -137,7 +137,7 @@ def flow_action(db: Connection, d: dict[str, Any]) -> dict[str, Any]:
         raise ValidationError("无效的流程编号")
     if not (type(rev) is int and rev >= 0):
         raise ValidationError("无效版本")
-    if not (isinstance(action, str) and action in ("wait", "resume", "done", "cancel")):
+    if not (isinstance(action, str) and action in ("wait", "resume", "done", "cancel", "fail")):
         raise ValidationError("无效的流程操作")
     if not (isinstance(note, str) and 1 <= len(note.strip()) <= 2000):
         raise ValidationError("请填写 1 至 2000 字说明")

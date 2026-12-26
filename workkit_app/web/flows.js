@@ -16,6 +16,7 @@ const {
   const flowActions = {
     done: "完成这一步",
     wait: "等待",
+    fail: "步骤失败",
     resume: "恢复",
     cancel: "取消流程",
   };
@@ -65,7 +66,9 @@ const {
       .join("");
     dialog(
       "新建流程",
-      '<p>选择清单后先核对步骤和规则。启动只创建本机记录。</p><div class="templateGrid">' +
+      "<p>选择清单后先核对步骤和规则。启动只创建本机记录。</p>" +
+        (data.skills.length ? btn("组合本机技能", "compose") : "") +
+        '<div class="templateGrid">' +
         choices +
         '</div><details class="flowDetails" ' +
         (text ? "open" : "") +
@@ -275,7 +278,11 @@ const {
           "</p></div>"
         : "") +
       (x.state === "waiting" && x.history.length
-        ? note("正在等待 · " + x.history[0].note)
+        ? note(
+            (x.history[0].action === "fail"
+              ? "步骤失败，修复后可从本步继续 · "
+              : "正在等待 · ") + x.history[0].note,
+          )
         : "") +
       inputs +
       '<details class="flowDetails"><summary>流程步骤</summary><ol>' +
@@ -297,8 +304,14 @@ const {
     const actions = x.current
       ? btn("取消流程", "run:cancel", "danger") +
         (x.state === "waiting"
-          ? btn("恢复", "run:resume", "primary")
-          : btn("等待", "run:wait") + btn("完成这一步", "run:done", "primary"))
+          ? btn(
+              x.history[0]?.action === "fail" ? "从本步重试" : "恢复",
+              "run:resume",
+              "primary",
+            )
+          : btn("标记失败", "run:fail") +
+            btn("等待", "run:wait") +
+            btn("完成这一步", "run:done", "primary"))
       : "";
     dialog(
       x.name,
@@ -349,3 +362,50 @@ const {
     returnToDraft,
   };
 })();
+
+function composeSkills() {
+  const selected = [];
+  const options = data.skills
+    .map((s, i) => `<option value="${i}">${E(s.key)}</option>`)
+    .join("");
+  dialog(
+    "组合本机技能",
+    note(
+      "按添加顺序创建手动步骤，每步接收前一步的结果。仅记录技能名称，不执行脚本。插件缓存不代表已启用。",
+    ) +
+      field("流程名称", "composeName", "技能组合") +
+      '<label>技能<select id="skillSelect">' +
+      options +
+      "</select></label>" +
+      btn("添加步骤", "addstep") +
+      '<ol id="selectedSkills"></ol>',
+    save("生成可编辑清单"),
+    (k, n) => {
+      if (k === "addstep") {
+        if (selected.length >= 100) throw Error("最多 100 步");
+        selected.push(data.skills[Number($("skillSelect").value)].key);
+      } else if (k === "removestep") selected.splice(Number(n), 1);
+      else {
+        const name = $("composeName").value.trim();
+        if (!name || name.length > 100 || !selected.length)
+          throw Error("请填写 1 至 100 字的名称并添加步骤");
+        const steps = selected.map((key, i) => ({
+          id: "skill-" + (i + 1),
+          text: "使用 " + key + " 完成本步并记录结果",
+          needs: i ? ["skill-" + i] : [],
+        }));
+        return startDialog(JSON.stringify({ name, steps }, null, 2));
+      }
+      $("selectedSkills").innerHTML = selected
+        .map(
+          (key, i) =>
+            "<li>" +
+            E(key) +
+            " " +
+            btn("移除", "removestep:" + i, "thin") +
+            "</li>",
+        )
+        .join("");
+    },
+  );
+}
