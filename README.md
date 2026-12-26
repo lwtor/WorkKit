@@ -111,3 +111,9 @@ status 返回私库、最近成功时间（Unix 秒）、未上传数量、冲�
 运行 `python3 -I -B kit.py audit ./skills` 检查直接子目录，也可传单个技能目录。输出 JSON，0 表示通过，1 表示存在问题，2 表示参数或目录错误。只检查 WorkKit 单文件子集（64 KiB、UTF-8、单行 name 和 description、正文、目录命名），不解析完整 YAML，不执行脚本。请在本地查看结果，简介可能含私人资料。
 
 本轮决定：分发前需要额外识别附件和目标差异，检查通过不等于可独立分发。
+
+### 1.3.1 分发预览
+
+`python3 -I -B kit.py plan ./skills ./my-project --host codex` 只读检查已有项目。codex 对应 .agents/skills，claude 对应 .claude/skills。逐项显示 create、unchanged、conflict、invalid 或 blocked。包含隐藏文件在内的额外内容均阻止单文件分发。请自行核对正文引用的外部资源。
+
+本轮决定：写入时重新计算预览，整批存在已知冲突就不开始创建。

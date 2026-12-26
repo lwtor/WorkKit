@@ -19,4 +19,19 @@ with TemporaryDirectory() as tmp:
     assert "directory-mismatch" in kit.audit(bad)[0]["issues"]
     (bad / "SKILL.md").write_bytes(b"x"*65537)
     assert "too-large" in kit.audit(bad)[0]["issues"]
+    project = root / "project"
+    project.mkdir()
+    for host, directory in kit.TARGETS.items():
+        def preview():
+            return kit.plan(skill, project, host)[0]
+        dest = project / directory / "skills/review/SKILL.md"
+        assert preview()["status"] == "create" and not dest.exists()
+        dest.parent.mkdir(parents=True)
+        dest.write_bytes(source.read_bytes())
+        assert preview()["status"] == "unchanged"
+        dest.write_text("local")
+        assert preview()["status"] == "conflict"
+        (skill / "asset").touch()
+        assert preview()["status"] == "blocked"
+        (skill / "asset").unlink()
 print("PASS kit")

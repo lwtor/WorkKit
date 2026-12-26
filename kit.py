@@ -56,14 +56,55 @@ def audit(root):
     return [inspect_skill(p) for p in paths]
 
 
+TARGETS = {"codex": ".agents", "claude": ".claude"}
+
+
+def plan(root, project, host):
+    if not project.is_dir() or project.is_symlink():
+        raise ValueError("Expected an existing project directory")
+    rows = audit(root)
+    for row in rows:
+        source = Path(row["path"])
+        if row["issues"]:
+            row["status"] = "invalid"
+            continue
+        if any(p != source for p in source.parent.iterdir()):
+            row["issues"].append("additional-files")
+        base = project / TARGETS[host]
+        dest = base / "skills" / row["name"] / "SKILL.md"
+        row["destination"] = str(dest)
+        for folder in (base, dest.parent.parent, dest.parent):
+            if folder.is_symlink() or getattr(folder, "is_junction", lambda: False)() or (folder.exists() and not folder.is_dir()):
+                row["issues"].append("unsafe-directory")
+                break
+        if row["issues"]:
+            row["status"] = "blocked"
+        elif dest.is_symlink() or (dest.exists() and not dest.is_file()):
+            row["status"] = "blocked"
+            row["issues"].append("unsafe-target")
+        elif not dest.exists():
+            row["status"] = "create"
+        elif dest.stat().st_size <= 65536 and dest.read_bytes() == source.read_bytes():
+            row["status"] = "unchanged"
+        else:
+            row["status"] = "conflict"
+            row["issues"].append("local-changes")
+    return rows
+
+
 def main():
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
     lint = commands.add_parser("audit")
     lint.add_argument("source", type=Path)
+    preview = commands.add_parser("plan")
+    preview.add_argument("source", type=Path)
+    preview.add_argument("project", type=Path)
+    preview.add_argument("--host", choices=TARGETS, required=True)
     args = parser.parse_args()
     try:
-        rows = audit(args.source)
+        rows = (audit(args.source) if args.command == "audit" else
+                plan(args.source, args.project, args.host))
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     print(json.dumps(rows, ensure_ascii=False, indent=2))
