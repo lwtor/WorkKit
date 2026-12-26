@@ -63,6 +63,7 @@ function openPalette() {
     const hit = (value) => String(value).toLowerCase().includes(term);
     const items = [
       ["快捷操作", "新增本机偏好", () => dispatch("newmem")],
+      ["快捷操作", "提示语示例", () => dispatch("prompts")],
       ["快捷操作", "新建流程", () => dispatch("newrun")],
       ...Object.keys(pages)
         .filter(available)

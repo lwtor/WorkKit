@@ -1,5 +1,6 @@
 async function dispatch(a) {
   let [k, n] = a.split(":");
+  if (k === "prompts") return promptGuide();
   if (k === "clear") return syncRoute();
   if (k == "close") return $("modal").close();
   if (k == "ok" || k == "del" || k == "detach" || k == "local" || k == "remote")

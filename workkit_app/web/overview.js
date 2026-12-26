@@ -266,7 +266,7 @@ function welcome(d) {
     </svg>
     <div><small>${E(date)}　 /　${d.localOnly ? "仅本机工作台" : "个人工作空间"}</small>
     <h1>${d.activeCount || d.runs.open.length ? "继续上次的工作" : "开始今天的工作"}</h1>
-    <div class="row wrap">${btn("新建流程", "newrun", "", "plus")}${btn("新增记忆", "newmem", "", "brain")}${btn("查看任务", "go:tasks", "", "arrow")}</div></div>
+    <div class="row wrap">${btn("新建流程", "newrun", "", "plus")}${btn("新增记忆", "newmem", "", "brain")}${btn("提示语示例", "prompts", "", "rule")}</div></div>
   </header>`;
 }
 
