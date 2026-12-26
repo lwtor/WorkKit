@@ -27,11 +27,18 @@ function render() {
                 )
                 .join("") +
               "</datalist>") +
-          filterBar(
-            data.localOnly
-              ? ["全部", "偏好", "已暂停", "任务"]
-              : ["全部", "偏好", "已暂停", "任务", "跨设备"],
-          ) +
+          filterBar([
+            "全部",
+            "偏好",
+            "已暂停",
+            "任务",
+            "进度",
+            "下一步",
+            "约束",
+            "决策",
+            "待办",
+            ...(data.localOnly ? [] : ["跨设备"]),
+          ]) +
           "</div>",
         btn("整理偏好", "reviews:candidates", "thin"),
       ),

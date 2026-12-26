@@ -32,3 +32,15 @@ def test_preview_explains_duplicates_without_writes(db):
     assert first["included"] and first["sources"] == [1]
     assert not second["included"] and second["duplicate_of"] == first["id"]
     assert db.total_changes == before and "成果" not in str(result)
+
+
+def test_task_categories(db):
+    from workkit_app.application.records import search_memories
+
+    categories = ("进度", "下一步", "约束", "决策", "待办")
+    for kind in categories:
+        sessions.save(db, "here", "one", kind, "更新周报")
+        sessions.save(db, "other", "two", kind, "更新周报")
+    for kind in categories:
+        result = search_memories(db, dict(category=kind, scope="here", query="周报"))
+        assert result["total"] == 1 and result["rows"][0]["kind"] == kind
