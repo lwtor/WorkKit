@@ -27,6 +27,8 @@ python3 -I -B kit.py flow preview examples/release.json
 
 ## 一句话安装
 
+**仅本机使用**可直接运行 `python3 install.py local`，无需 GitHub 配对。下方指令适用于需要同步的完整安装。
+
 > 请按 https://github.com/lwtor/WorkKit/blob/main/BOOTSTRAP.md 在这台电脑安装 WorkKit，接入 Codex 和我自己的 GitHub 私库，只同步我明确标记的内容。
 
 [完整安装步骤](BOOTSTRAP.md) · Python 3.11 至 3.13、Git、GitHub CLI、Codex。首次 GitHub 登录、钩子信任及新设备配对由用户本人完成。
@@ -327,3 +329,9 @@ python3 -I -B kit.py rollback-copy ./skills/review ./project --host codex --revi
 ### 2.5.0 维护入口
 
 新增 [维护手册](MAINTENANCE.md) 和统一回归入口。下一轮优先分离纯本机安装与私库配对，避免仅使用本机工作流时必须配置远端。
+
+### 2.6.0 纯本机安装
+
+全新设备可运行 `python3 install.py local --prepare-only` 只放置本机工具，或运行 `python3 install.py local` 同时接入 Codex Hook。请在 /hooks 核对信任。无需 GitHub CLI、pip 或远端仓库，不启用定时任务、网页后台、同步或自动更新。命令位于 ~/.workkit/runtime/kit.py。检测到完整安装或已配对数据库时停止。以后需要同步，可按 BOOTSTRAP.md 使用相同解释器升级为完整安装。
+
+本轮决定：在实际写入前增加本机安装预检，明确列出潜在钩子冲突。

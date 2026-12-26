@@ -1,5 +1,7 @@
 """Cross-platform installer. Run from a reviewed WorkKit checkout."""
 from pathlib import Path
+import sqlite3
+from contextlib import closing
 import os,sys,subprocess,shutil,json,plistlib,datetime,argparse,tempfile
 
 RUNTIME_FILES=("dashboard.py","dashboard.html","meter.py","kit.py","flows.py","upgrade.py","capabilities.py","workkit.py","sync.py","setup_hooks.py","requirements.txt")
@@ -46,12 +48,53 @@ def copy(src,dest):
         f.write(src.read_bytes())
     os.replace(f.name,dest)
 
+LOCAL_FILES=("kit.py","workkit.py","flows.py","setup_hooks.py")
+
+
+def local_guard():
+    if os.getenv("WORKKIT_HOME"):
+        raise SystemExit("Unset WORKKIT_HOME before installing")
+    if (RUN/"updater.json").exists() or (RUN/"sync.py").exists():
+        raise SystemExit("Full runtime present. Use its existing installation method.")
+    path=ROOT/"state.sqlite"
+    if path.exists():
+        with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True)) as db:
+            if db.execute("select 1 from sqlite_master where type='table' and name='sync_config'").fetchone():
+                if db.execute("select 1 from sync_config where key in ('vault','rid')").fetchone():
+                    raise SystemExit("Paired database present")
+    hooks=Path(os.environ.get("CODEX_HOME",Path.home()/".codex"))/"hooks.json"
+    config=json.loads(hooks.read_text(encoding="utf-8-sig")) if hooks.exists() else {}
+    expected=subprocess.list2cmdline([os.path.abspath(sys.executable),"-I",str((RUN/"workkit.py").resolve())])
+    for event in ("SessionStart","UserPromptSubmit","Stop"):
+        matches=[h.get("command","") for group in config.get("hooks",{}).get(event,[])
+                 for h in group.get("hooks",[]) if "workkit.py" in h.get("command","").lower()]
+        if matches and matches!=[expected]:
+            raise SystemExit("Custom WorkKit hook present. No changes made.")
+    return hooks
+
+
+def install_local(prepare):
+    hooks=local_guard()
+    for name in LOCAL_FILES:
+        copy(BASE/name,RUN/name)
+    subprocess.run([sys.executable,"-I","-B",str(RUN/"kit.py"),"--help"],
+                   stdout=subprocess.DEVNULL,check=True)
+    if not prepare:
+        hooks.parent.mkdir(parents=True,exist_ok=True)
+        subprocess.run([sys.executable,"-I","-B",str(RUN/"setup_hooks.py"),"install"],check=True)
+    print("Local CLI ready." if prepare else "Local hooks ready. Review in Codex /hooks.")
+
+
 def run():
     parser=argparse.ArgumentParser()
-    parser.add_argument("action",choices=["join","create","refresh","enable","disable"])
+    parser.add_argument("action",choices=["local","join","create","refresh","enable","disable"])
     parser.add_argument("repo",nargs="?")
     parser.add_argument("--prepare-only",action="store_true")
     args=parser.parse_args()
+    if args.action=="local":
+        if args.repo or sys.version_info<(3,11):
+            parser.error("local needs Python 3.11+ and no repository argument")
+        return install_local(args.prepare_only)
     if args.action in ("enable","disable"): return schedule(args.action=="enable")
     if sys.version_info<(3,11) or not shutil.which("gh"): raise SystemExit("Install Python 3.11+ and GitHub CLI first")
     if args.action!="refresh" and not args.repo: parser.error("private owner/repo required")

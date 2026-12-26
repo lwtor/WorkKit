@@ -37,3 +37,31 @@ with tempfile.TemporaryDirectory() as tmp:
     for file,args in (("kit.py",["--help"]),("sync.py",["selftest"])):
         subprocess.run([sys.executable,"-I","-B",str(stage/file),*args],check=True,stdout=subprocess.DEVNULL)
 print("PASS staged runtime and legacy task schema")
+
+import os
+from unittest.mock import patch
+with tempfile.TemporaryDirectory() as tmp:
+    root=Path(tmp)/"Local Data"
+    codex=Path(tmp)/"Codex Data"
+    with patch.object(install,"ROOT",root),patch.object(install,"RUN",root/"runtime"),patch.dict(os.environ,{"CODEX_HOME":str(codex)}):
+        os.environ.pop("WORKKIT_HOME",None)
+        install.install_local(True)
+        assert not codex.exists()
+        install.install_local(False)
+        hooks=codex/"hooks.json"
+        data=hooks.read_bytes()
+        install.install_local(False)
+        assert hooks.read_bytes()==data
+        assert not (install.RUN/"sync.py").exists()
+        wk.HOME=root
+        db=wk.open_db()
+        with db:
+            db.execute("insert into sync_config values('vault','fixture')")
+        db.close()
+        try:
+            install.install_local(False)
+        except SystemExit:
+            pass
+        else:
+            raise AssertionError("paired database")
+print("PASS local-only install")
