@@ -263,3 +263,9 @@ JSON Lines 和 MCP 在同一只读事务内检查范围并查询数据。项目�
 `python3 -I -B kit.py flow preview examples/release.json` 离线校验并展开步骤，不初始化数据库。按需执行 start。用 `kit.py flow context ID` 查看当前规则和输入，inputs 仅含 needs 指向步骤的 done 说明。等待和恢复的说明不作为输出。缺失或重复的依赖结果会阻止 done，完整历史仍通过 show 查阅。
 
 本轮决定：为需要交接全部历史的场景增加独立导出，避免默认上下文膨胀。
+
+### 2.2.2 流程交接导出
+
+`python3 -I -B kit.py flow export ID ./handoff.md` 仅创建新文件。包含规则、步骤状态、UTC 时间和全部操作记录，超过 240 字的说明用 details 折叠。导出文件是明文，折叠不会删除内容。请选择私人目录，发给别人前先检查正文。
+
+本轮决定：为项目技能补齐分发记录，继续保留未托管文件的保护。

@@ -101,3 +101,21 @@ else:
     raise AssertionError("missing output")
 db.close()
 print("PASS preview + selective context")
+with TemporaryDirectory() as tmp:
+    db=sqlite3.connect(":memory:")
+    flows.setup(db)
+    key=flows.start(db,definition)["id"]
+    flows.advance(db,key,0,"done","<script>\n"+"结果"*140)
+    out=str(Path(tmp)/"notes.md")
+    flows.export_run(db,key,out)
+    report=Path(out).read_text(encoding="utf8")
+    assert "<details>" in report and "&lt;script&gt;" in report and "<script>" not in report
+    assert "1/4" in report and "结果"*140 in report
+    try:
+        flows.export_run(db,key,out)
+    except FileExistsError:
+        pass
+    else:
+        raise AssertionError("overwrite")
+    db.close()
+print("PASS handoff")

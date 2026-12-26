@@ -1,5 +1,7 @@
 """Local serial procedures. Input text is data, never shell code."""
+import html
 import json
+import os
 import re
 import time
 import uuid
@@ -153,8 +155,41 @@ def context(db,key):
     return dict(item,rules=spec.get("rules",""),inputs=inputs)
 
 
+def export_run(db,key,path):
+    """Export local data only on request. Keep all user content in escaped preformatted blocks."""
+    item=show(db,key)
+    if not path.lower().endswith(".md"):
+        raise ValueError("Expected a new .md file")
+    def block(value):
+        return "\n<pre>"+html.escape(value)+"</pre>\n"
+    labels={"done":"已完成","wait":"等待","resume":"恢复","cancel":"取消"}
+    spec=item["spec"]
+    content=["# WorkKit 流程交接",block(item["name"]),
+             f'编号 `{item["id"]}` · 版本 {item["revision"]} · {item["state"]}',
+             f'已完成 {item["completed"]}/{item["total"]} 步',"","## 必读规则",
+             block(spec.get("rules","无")),"## 步骤"]
+    for index,step in enumerate(validate(spec),1):
+        flag="x" if index<=item["completed"] else " "
+        content.extend([f'- [{flag}] {index}. `{step["id"]}`',block(step["text"])])
+    content.append("## 操作记录")
+    for entry in item["history"]:
+        stamp=time.strftime("%Y-%m-%d %H:%M:%S UTC",time.gmtime(entry["time"]))
+        content.append(f'### 第 {entry["step"]} 步 · {labels[entry["action"]]} · {stamp}')
+        note=entry["note"]
+        if len(note)>240:
+            content.extend(["","<details><summary>展开完整说明</summary>",block(note),"</details>",""])
+        else:
+            content.append(block(note))
+    with open(path,"x",encoding="utf8",opener=lambda name,flags:os.open(name,flags,0o600)) as stream:
+        stream.write("\n".join(content))
+    return dict(id=key,revision=item["revision"],exported=True)
+
+
 def register(commands):
     flow = commands.add_parser("flow").add_subparsers(dest="action", required=True)
+    export=flow.add_parser("export")
+    export.add_argument("id")
+    export.add_argument("file")
     flow.add_parser("preview").add_argument("file")
     flow.add_parser("context").add_argument("id")
     flow.add_parser("start").add_argument("file")
@@ -169,6 +204,8 @@ def register(commands):
 
 def run(db, args):
     setup(db)
+    if args.action=="export":
+        return export_run(db,args.id,args.file)
     if args.action == "start":
         return start(db,load_spec(args.file))
     if args.action=="context":
