@@ -1,15 +1,22 @@
 """Validation and allowed transitions for serial procedures."""
 
 import re
+from typing import TypedDict
 
 
-def check_text(value, limit):
+class Step(TypedDict):
+    id: str
+    text: str
+    needs: list[str]
+
+
+def check_text(value: object, limit: int) -> str:
     if not isinstance(value, str) or not value.strip() or len(value) > limit:
         raise ValueError(f"Expected nonempty text up to {limit} characters")
     return value
 
 
-def validate(spec):
+def validate(spec: object) -> list[Step]:
     if not isinstance(spec, dict) or set(spec) - {"name", "rules", "steps"}:
         raise ValueError("Expected name, optional rules and steps")
     check_text(spec.get("name"), 100)
@@ -19,7 +26,7 @@ def validate(spec):
     if not isinstance(steps, list) or not 1 <= len(steps) <= 100:
         raise ValueError("Expected 1 to 100 steps")
     seen = set()
-    parsed = []
+    parsed: list[Step] = []
     for number, raw in enumerate(steps, 1):
         if isinstance(raw, str):
             raw = dict(id=f"step-{number}", text=raw)
@@ -37,7 +44,7 @@ def validate(spec):
         ):
             raise ValueError(f"Expected distinct earlier step ids at {number}")
         seen.add(key)
-        parsed.append(dict(id=key, text=text, needs=needs))
+        parsed.append(Step(id=key, text=text, needs=needs))
     return parsed
 
 

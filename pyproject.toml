@@ -19,3 +19,8 @@ source = ["workkit_app.domain"]
 [tool.coverage.report]
 fail_under = 85
 show_missing = true
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["workkit_app/domain", "workkit_app/paths.py", "workkit_app/infrastructure/database.py"]
