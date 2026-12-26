@@ -1045,3 +1045,8 @@ kbd {
 .resumeBody b {
   overflow-wrap: anywhere;
 }
+
+#noteCount {
+  display: block;
+  text-align: right;
+}

@@ -181,16 +181,37 @@ const {
   }
   function flowPage() {
     const group = (label, rows) =>
-      panel(label, rows.map(flowEntry).join("") || blank("暂无流程"));
+      panel(
+        label + " · " + rows.length,
+        rows.map(flowEntry).join("") || blank("暂无流程"),
+      );
+    const waiting = data.runs.open.filter((x) => x.state === "waiting");
+    const active = data.runs.open.filter((x) => x.state === "active");
+    const closed = data.runs.closed;
+    const visible = (rows) =>
+      rows.filter(
+        (x) => !filter || filter === "全部" || filter === flowStates[x.state],
+      );
     return (
       title(
-        "查看步骤与记录，手动确认推进。每组显示最近 15 项。",
+        "等待中的流程优先显示。未结束和已结束各取最近 15 项。",
         btn("流程复盘", "insights:1") +
           btn("新建流程", "newrun", "primary", "plus"),
       ) +
-      '<div class="col">' +
-      group("待接续", data.runs.open) +
-      group("最近结束", data.runs.closed) +
+      '<div class="col"><div class="tabs">' +
+      ["全部", ...Object.values(flowStates)]
+        .map((v) =>
+          btn(
+            v,
+            "filter:" + v,
+            filter === v || (!filter && v === "全部") ? "on" : "",
+          ),
+        )
+        .join("") +
+      "</div>" +
+      (!filter || filter === "全部"
+        ? group("待接续", [...waiting, ...active]) + group("最近结束", closed)
+        : group(filter, visible([...waiting, ...active, ...closed]))) +
       "</div>"
     );
   }
@@ -286,6 +307,14 @@ const {
       () => {},
     );
     $("modal").scrollTop = 0;
+    if ($("runNote")) {
+      const meter = document.createElement("small");
+      meter.id = "noteCount";
+      $("runNote").after(meter);
+      $("runNote").oninput = () =>
+        (meter.textContent = $("runNote").value.length + " / 2000");
+      $("runNote").oninput();
+    }
   }
   async function submitRun(action) {
     const x = currentRun,
