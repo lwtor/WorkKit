@@ -254,3 +254,48 @@ const {
     memoryAt,
   };
 })();
+
+function recallDialog() {
+  return dialog(
+    "召回预览",
+    "<p>仅估算本机偏好，不保存查询。实际会话还会考虑任务和已有上下文。</p>" +
+      field("输入非敏感关键词", "recallQuery", "") +
+      '<label>范围<select id="recallScope"><option value="global">全局</option>' +
+      data.projects
+        .map(
+          (p) => `<option value="${E(p.scope)}">${E(p.name)} + 全局</option>`,
+        )
+        .join("") +
+      '</select></label><label>预算<select id="recallMode"><option value="light">精简</option><option selected value="balanced">均衡</option><option value="deep">深入</option></select></label><div id="previewResult" role="status"></div>',
+    save("预览"),
+    async () => {
+      const out = $("previewResult");
+      out.textContent = "";
+      const r = await api("explain", {
+        query: $("recallQuery").value,
+        scope: $("recallScope").value,
+        mode: $("recallMode").value,
+      });
+      out.innerText = [
+        `预计使用 ${r.used_bytes} / ${r.budget_bytes} 字节`,
+        ...(r.candidates.length
+          ? r.candidates.map((c) =>
+              [
+                "#" + c.id,
+                c.scope === "global" ? "全局" : "项目",
+                c.included
+                  ? "纳入"
+                  : c.duplicate_of
+                    ? "重复于 #" + c.duplicate_of
+                    : "超出预算",
+                c.matched.join("、") || "近期偏好",
+                c.sources.length ? "来源 #" + c.sources.join("、#") : "",
+              ]
+                .filter(Boolean)
+                .join(" · "),
+            )
+          : ["没有匹配的偏好"]),
+      ].join("\n");
+    },
+  );
+}

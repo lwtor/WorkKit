@@ -1,5 +1,6 @@
 async function dispatch(a) {
   let [k, n] = a.split(":");
+  if (k === "explain") return recallDialog();
   if (k === "prompts") return promptGuide();
   if (k === "clear") return syncRoute();
   if (k == "close") return $("modal").close();

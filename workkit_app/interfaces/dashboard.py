@@ -241,6 +241,7 @@ LOCAL_ACTIONS = {
     "promote",
     "task-detail",
     "tasks",
+    "explain",
     "search",
     "state",
     "meter",
@@ -293,6 +294,21 @@ def action(db, d):
         return task_detail(db, d)
     if op == "tasks":
         return task_page(db, d)
+    if op == "explain":
+        scope, mode, query = d.get("scope", "global"), d.get("mode", "balanced"), d.get("query")
+        check(
+            isinstance(scope, str)
+            and (
+                scope == "global"
+                or db.execute("select 1 from projects where scope=?", (scope,)).fetchone()
+            ),
+            "未知项目",
+        )
+        check(
+            isinstance(mode, str) and mode in wk.LIMITS and isinstance(query, str),
+            "请输入查询和预算",
+        )
+        return wk.explain_preferences(db, scope, query, mode)
     if op == "search":
         return search_memories(db, d)
     if op == "state":

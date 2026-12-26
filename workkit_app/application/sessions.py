@@ -217,7 +217,17 @@ def explain_preferences(db: sqlite3.Connection, w: str, p: str, mode: str) -> di
         raise ValueError("Use a short non-sensitive search phrase")
     budget = LIMITS[mode]
     rows = preference_candidates(db, w, p)
-    context = render([r["line"] for r in rows], budget, None, 1)
+    seen: dict[str, int] = {}
+    unique = []
+    for row in rows:
+        key = canonical(row["line"].split(" ", 1)[1])
+        row["sources"] = [source for (source,) in mem_store.sources(db, row["id"])]
+        if key in seen:
+            row["duplicate_of"] = seen[key]
+        else:
+            seen[key] = row["id"]
+            unique.append(row["line"])
+    context = render(unique, budget, None, 1)
     lines = set(context.splitlines()[1:])
     for row in rows:
         encoded = json.dumps(row.pop("line"), ensure_ascii=False)
