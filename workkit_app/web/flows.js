@@ -3,6 +3,7 @@ const {
   findRuns,
   flowInsights,
   openRun,
+  earlierEvents,
   startDialog,
   prepareRun,
   submitRun,
@@ -274,6 +275,35 @@ const {
       "</div>"
     );
   }
+  function historyRows(events) {
+    return events
+      .map(
+        (h) =>
+          '<div class="flowNote"><small>第 ' +
+          h.step +
+          " 步 · " +
+          flowActions[h.action] +
+          " · " +
+          E(timeLabel(h.time * 1000)) +
+          "</small><p>" +
+          E(h.note) +
+          "</p></div>",
+      )
+      .join("");
+  }
+  async function earlierEvents() {
+    const run = currentRun,
+      target = $("logRows"),
+      button = $("olderEvents");
+    const result = await api("flow-history", {
+      key: run.id,
+      before: run.before,
+    });
+    if (!target.isConnected || currentRun !== run) return;
+    target.insertAdjacentHTML("beforeend", historyRows(result.history));
+    run.before = result.before;
+    if (!result.before) button.remove();
+  }
   async function openRun(id) {
     const x = await api("flow-detail", { key: id });
     currentRun = x;
@@ -299,20 +329,7 @@ const {
           "</p></li>",
       )
       .join("");
-    const history = x.history
-      .map(
-        (h) =>
-          '<div class="flowNote"><small>第 ' +
-          h.step +
-          " 步 · " +
-          flowActions[h.action] +
-          " · " +
-          E(timeLabel(h.time * 1000)) +
-          "</small><p>" +
-          E(h.note) +
-          "</p></div>",
-      )
-      .join("");
+    const history = historyRows(x.history);
     const body =
       '<div class="row wrap">' +
       pill(flowStates[x.state], x.state === "waiting" ? "warn" : "") +
@@ -345,10 +362,17 @@ const {
       steps +
       "</ol></details>" +
       (history
-        ? '<details class="flowDetails"><summary>操作记录 · 最近 ' +
-          x.history.length +
+        ? '<details class="flowDetails"><summary>操作记录 · 共 ' +
+          x.revision +
           " 条</summary>" +
+          '<div id="logRows">' +
           history +
+          "</div>" +
+          (x.before
+            ? '<div id="olderEvents">' +
+              btn("加载更早记录", "earlier", "thin") +
+              "</div>"
+            : "") +
           "</details>"
         : "") +
       (x.current
@@ -413,6 +437,7 @@ const {
     findRuns,
     flowInsights,
     openRun,
+    earlierEvents,
     startDialog,
     prepareRun,
     submitRun,

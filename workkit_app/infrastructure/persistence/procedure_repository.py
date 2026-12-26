@@ -96,11 +96,11 @@ def last_note(db: sqlite3.Connection, key: str, revision: int) -> sqlite3.Cursor
     )
 
 
-def latest_events(db: sqlite3.Connection, key: str) -> sqlite3.Cursor:
+def latest_events(db: sqlite3.Connection, key: str, before: int) -> sqlite3.Cursor:
     return db.execute(
         """select position,action,note,stamp,revision from run_log
-                 where run=? order by revision desc limit 20""",
-        (key,),
+                 where run=? and revision<? order by revision desc limit 21""",
+        (key, before),
     )
 
 

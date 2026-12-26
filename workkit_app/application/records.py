@@ -121,11 +121,21 @@ def flow_detail(db: Connection, key: str) -> dict[str, Any]:
         item["steps"] = flows.validate(spec)
         item["rules"] = spec.get("rules", "")
         item["inputs"] = flows.context(db, key)["inputs"] if item["current"] else {}
-        rows = runs.latest_events(db, key)
-        item["history"] = [
-            dict(step=p + 1, action=a, note=n, time=t, revision=r) for p, a, n, t, r in rows
-        ]
+        item.update(flow_history(db, key, item["revision"] + 1))
         return item
+
+
+def flow_history(db: Connection, key: str, before: int) -> dict[str, Any]:
+    if (
+        not isinstance(key, str)
+        or not re.fullmatch("[0-9a-f]{32}", key)
+        or type(before) is not int
+        or not 1 <= before <= 2**63 - 1
+    ):
+        raise ValidationError("无效的运行编号或历史位置")
+    rows = runs.latest_events(db, key, before).fetchall()
+    events = [dict(step=p + 1, action=a, note=n, time=t, revision=r) for p, a, n, t, r in rows[:20]]
+    return dict(history=events, before=events[-1]["revision"] if len(rows) > 20 else None)
 
 
 def flow_action(db: Connection, d: dict[str, Any]) -> dict[str, Any]:

@@ -23,6 +23,7 @@ from workkit_app.application.records import (
     check,
     flow_action,
     flow_detail,
+    flow_history,
     preference_details,
     search_memories,
     task_detail,
@@ -257,6 +258,7 @@ LOCAL_ACTIONS = {
     "review-page",
     "review-change",
     "flow-detail",
+    "flow-history",
     "flow-preview",
     "flow-start",
     "flow-action",
@@ -298,6 +300,8 @@ def action(db, d):
         with db:
             db.execute("begin")
             return flows.insights(db, d.get("page", 1))
+    if op == "flow-history":
+        return flow_history(db, key, d.get("before"))
     if op == "flow-detail":
         return flow_detail(db, key)
     if op == "lessons":

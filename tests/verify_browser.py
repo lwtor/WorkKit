@@ -104,10 +104,16 @@ def check(port, smoke=False):
             page.locator('[data-a="task:0"]').wait_for()
             click("go:flows")
             click("findruns")
-            page.locator("#runSearch").fill("测试流程")
+            page.locator("#runSearch").fill("历史分页")
             page.locator("#modal [data-a=ok]").click()
-            page.locator("#modal [data-a^='flow:']").first.click()
-            page.locator("#runNote").wait_for()
+            page.locator("#modal [data-a^='flow:']", has_text="打开").first.wait_for()
+            page.locator("#modal .resumeEntry", has_text="历史分页").locator("button").click()
+            page.locator("#runNote").fill("暂存的输入")
+            page.locator("#modal summary", has_text="操作记录").click()
+            click("earlier")
+            page.locator("#logRows").get_by_text("历史事件 0", exact=True).wait_for()
+            assert page.locator("#runNote").input_value() == "暂存的输入"
+            assert page.locator("#logRows .flowNote").count() == 22
             page.keyboard.press("Escape")
             click("filter:进行中")
             page.get_by_text("<b>待处理</b>", exact=False).first.wait_for()
@@ -359,6 +365,11 @@ if __name__ == "__main__":
                 ),
             )
             dash.flows.setup(db)
+            archive = dash.flows.start(db, dict(name="历史分页", steps=["核对"]))["id"]
+            for rev in range(22):
+                dash.flows.advance(
+                    db, archive, rev, "resume" if rev % 2 else "wait", f"历史事件 {rev}"
+                )
             dash.flows.start(db, dict(name="测试流程", steps=["<b>待处理</b>"]))
             dash.z.setcfg(db, "vault", "fixture")
             dash.z.heartbeat(db)

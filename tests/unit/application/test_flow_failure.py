@@ -40,3 +40,23 @@ def test_full_archive_search(db):
     assert not flows.search_runs(db, "%")["rows"]
     with pytest.raises(ValueError):
         flows.search_runs(db, page=True)
+
+
+def test_history_cursor_excludes_new_events(db):
+    from workkit_app.application.records import flow_detail, flow_history
+
+    flows.setup(db)
+    key = flows.start(db, dict(name="long", steps=["one"]))["id"]
+    for rev in range(41):
+        flows.advance(db, key, rev, "wait" if rev % 2 == 0 else "resume", str(rev))
+    first = flow_detail(db, key)
+    assert first["before"] == 22
+    flows.advance(db, key, 41, "resume", "new")
+    second = flow_history(db, key, first["before"])
+    last = flow_history(db, key, second["before"])
+    assert last["before"] is None
+    assert [h["revision"] for page in (first, second, last) for h in page["history"]] == list(
+        range(41, 0, -1)
+    )
+    with pytest.raises(ValueError):
+        flow_history(db, key, -1)
