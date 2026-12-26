@@ -9,6 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from skill_files import (
     linked,
+    compare_hosts,
     quality,
     inspect_skill,
     audit,
@@ -44,6 +45,7 @@ from snapshots import (
 
 
 HELP = {
+    "compare":"只读对比 Codex 和 Claude 两个项目目标",
     "quality":"检查技能引用、同名和路径可迁移性",
     "audit":"检查单文件技能目录",
     "plan":"只读预览某一宿主的分发差异",
@@ -85,6 +87,9 @@ def main():
     parser.add_argument("--version",action="version",version="WorkKit "+workkit.VERSION)
     commands = CommandGroup(parser)
     commands.add_parser("quality").add_argument("source",type=Path)
+    compare=commands.add_parser("compare")
+    compare.add_argument("source",type=Path)
+    compare.add_argument("project",type=Path)
     lint = commands.add_parser("audit")
     lint.add_argument("source", type=Path)
     for command in ("plan", "apply", "update-copy", "rollback-copy"):
@@ -152,6 +157,10 @@ def main():
             with closing(workkit.open_db()) as db:
                 print(json.dumps(flows.run(db, args), ensure_ascii=False, indent=2))
             return 0
+        if args.command=="compare":
+            comparison=compare_hosts(args.source,args.project)
+            print(json.dumps(comparison,ensure_ascii=False,indent=2))
+            return int(any(host["issues"] for item in comparison["skills"] for host in item["hosts"].values()))
         if args.command=="quality":
             report=list(quality(args.source))
             print(json.dumps(report,ensure_ascii=False,indent=2))

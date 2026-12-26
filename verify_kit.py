@@ -115,3 +115,19 @@ with TemporaryDirectory() as tmp:
         (first/"linked").symlink_to(second,target_is_directory=True)
         assert resource_status(first,"linked/SKILL.md")=="linked-resource"
 print("PASS skill quality")
+with TemporaryDirectory() as tmp:
+    root=Path(tmp)
+    wk.HOME=root/"state"
+    project=root/"project"
+    skill=root/"review"
+    skill.mkdir()
+    (skill/"SKILL.md").write_text(GOOD,encoding="utf8")
+    manual=project/".claude"/"skills"/"review"/"SKILL.md"
+    manual.parent.mkdir(parents=True)
+    manual.write_text("manual")
+    diff=kit.compare_hosts(skill,project)
+    assert diff["counts"]=={"claude":{"conflict":1},"codex":{"create":1}}
+    assert diff["skills"][0]["hosts"]["claude"]["action"]=="review-local"
+    assert not wk.HOME.exists() and not (project/".agents").exists()
+    assert manual.read_text()=="manual"
+print("PASS host comparison")

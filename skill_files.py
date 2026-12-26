@@ -291,3 +291,24 @@ def quality(root):
                         warnings.append(dict(code=code,line=line_no))
         yield dict(path=str(file),name=row["name"],issues=row["issues"],
                    warnings=warnings[:100],warning_count=len(warnings))
+
+
+def compare_hosts(source,project):
+    from collections import Counter
+    advice={"create":"apply","unchanged":"none","conflict":"review-local",
+            "blocked":"review-paths","invalid":"audit","update-available":"update-copy"}
+    items={}
+    counts={}
+    for host in TARGETS:
+        rows=plan(source,project,host)
+        counts[host]=dict(Counter(row["status"] for row in rows))
+        for row in rows:
+            item=items.setdefault(row["path"],dict(name=row["name"],path=row["path"],
+                                                    sha256=row["sha256"],hosts={}))
+            if item["sha256"]!=row["sha256"]:
+                raise ValueError("Source changed during comparison")
+            item["hosts"][host]=dict(status=row["status"],issues=row["issues"],
+                                      action=advice[row["status"]],revision=row.get("revision"))
+    if any(len(row["hosts"])!=len(TARGETS) for row in items.values()):
+        raise ValueError("Skill inventory changed")
+    return dict(counts=counts,skills=list(items.values()))

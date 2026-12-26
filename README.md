@@ -395,3 +395,9 @@ kit.py 保留 CLI 和原有函数导入。skill_files.py 管理技能，workspac
 `python3 -I -B kit.py quality ./skills` 参考 [Agent Skills 文件引用约定](https://agentskills.io/specification#file-references)，检查同名、长说明、常见 Markdown 链接及反引号包裹的 scripts、references、assets 引用。报告只给问题代码和行号，每个技能最多 100 条提示，不读取附件正文、不访问网络。local-dependency 表示存在依赖但单文件分发不会带走它。属于启发式扫描，无法覆盖复杂 Markdown 或动态路径。提示不单独导致失败，基础检查错误返回 1。
 
 本轮决定：增加两种宿主的一次性只读对照，保留逐宿主显式写入。
+
+### 2.11.1 双宿主对照
+
+`python3 -I -B kit.py compare ./skills ./project` 一次查看 Codex 和 Claude 的新增、冲突、待更新及阻塞数量，并列出每个技能的建议操作与修订号。任一目标存在需处理的问题时返回 1。只读比较，两次扫描间源文件变化将报错，实际分发仍需为每个宿主单独确认。
+
+本轮决定：可复用流程也应提供按名称查找入口，启动前明确来源。
