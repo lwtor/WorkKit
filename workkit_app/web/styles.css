@@ -1068,3 +1068,118 @@ kbd {
 #error:empty {
   display: none;
 }
+
+#shade {
+  position: fixed;
+  inset: 0;
+  background: #081e2a70;
+  z-index: 3;
+}
+@media (max-width: 800px) {
+  .topbar {
+    height: 58px;
+    padding: 0 10px;
+    gap: 5px;
+  }
+  .topbar .row {
+    gap: 6px;
+  }
+  .topbar button,
+  .topbar select {
+    min-height: 40px;
+    padding: 6px 9px;
+  }
+  .topbar b {
+    max-width: 26vw;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+  .taskButtons {
+    flex-direction: column;
+    gap: 0;
+    flex: none;
+  }
+  .taskButtons button {
+    min-height: 38px;
+  }
+  .taskButtons .thin {
+    border: none;
+    background: transparent;
+  }
+  .item > .grow {
+    flex-basis: 60%;
+  }
+  .item .pill {
+    max-width: 100%;
+    white-space: normal;
+  }
+  .row.right,
+  .tabs {
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .heading .row {
+    gap: 6px;
+  }
+  .match,
+  nav button,
+  .tabs button,
+  dialog button {
+    min-height: 42px;
+  }
+  dialog {
+    max-width: calc(100vw - 18px);
+    padding: 16px;
+    max-height: 90dvh;
+  }
+  dialog input,
+  dialog textarea,
+  dialog select,
+  .search {
+    font-size: 16px;
+  }
+  .commandBox code {
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+  dialog .between {
+    flex-wrap: wrap;
+  }
+  #content {
+    padding-bottom: calc(28px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 480px) {
+  #refresh {
+    font-size: 0;
+    gap: 0;
+  }
+  .welcome .row {
+    gap: 5px;
+  }
+  .welcome button {
+    font-size: 12px;
+    padding: 6px 8px;
+    gap: 4px;
+    min-height: 39px;
+  }
+  .welcome button svg {
+    display: none;
+  }
+  .welcome {
+    padding: 16px;
+  }
+  .topbar #theme {
+    max-width: 92px;
+  }
+  .card {
+    padding: 12px;
+  }
+  .card small {
+    overflow-wrap: anywhere;
+  }
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

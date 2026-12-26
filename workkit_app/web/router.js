@@ -122,6 +122,7 @@ function confirmAction(s, info, fn) {
 }
 
 function syncRoute() {
+  setDrawer(false);
   if (!data) return;
   if (location.hash && !available(location.hash.slice(1)))
     history.replaceState(null, "", "#home");

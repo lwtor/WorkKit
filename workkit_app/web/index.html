@@ -10,6 +10,7 @@
     </style>
   </head>
   <body>
+    <div id="shade" hidden></div>
     <aside id="rail">
       <div class="row brand">
         <svg width="34" height="32" viewBox="0 0 36 32">
@@ -23,7 +24,14 @@
     <main>
       <div class="topbar">
         <div class="row">
-          <button class="mobile thin" id="menu">☰</button
+          <button
+            class="mobile thin"
+            id="menu"
+            aria-label="打开导航"
+            aria-expanded="false"
+            aria-controls="rail"
+          >
+            ☰</button
           ><span class="hide">个人工作台　 / </span><b id="crumb"></b>
         </div>
         <div class="row">
@@ -38,7 +46,7 @@
             <option value="system">跟随系统</option>
             <option value="light">浅色</option>
             <option value="dark">深色</option></select
-          ><button id="refresh" class="thin">刷新</button>
+          ><button id="refresh" aria-label="刷新" class="thin">刷新</button>
         </div>
       </div>
       <section id="content" tabindex="-1"><p>正在读取本机数据…</p></section>

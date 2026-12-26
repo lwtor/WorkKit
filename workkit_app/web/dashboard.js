@@ -1,7 +1,7 @@
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-a]");
   if (!b) {
-    if (!e.target.closest("aside,#menu")) $("rail").classList.remove("open");
+    if (!e.target.closest("aside,#menu")) setDrawer(false);
     return;
   }
   if ($("modal").open && $("error")) $("error").textContent = "";
@@ -14,7 +14,24 @@ document.addEventListener("click", async (e) => {
     b.disabled = false;
   }
 });
-$("menu").onclick = () => $("rail").classList.toggle("open");
+function setDrawer(open) {
+  const rail = $("rail");
+  rail.classList.toggle("open", open);
+  $("menu").setAttribute("aria-expanded", String(open));
+  $("shade").hidden = !open;
+  document.querySelector("main").inert = open;
+  if (open) rail.querySelector("button.on")?.focus();
+}
+$("menu").onclick = () => setDrawer(true);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("shade").hidden) {
+    setDrawer(false);
+    $("menu").focus();
+  }
+});
+matchMedia("(max-width:800px)").addEventListener("change", () =>
+  setDrawer(false),
+);
 $("refresh").onclick = () => refresh().catch(err);
 window.onhashchange = syncRoute;
 refresh().catch(err);

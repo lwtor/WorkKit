@@ -5,7 +5,7 @@ async function dispatch(a) {
   if (k == "ok" || k == "del" || k == "detach" || k == "local" || k == "remote")
     return dialogFn(k);
   if (k == "go") {
-    $("rail").classList.remove("open");
+    setDrawer(false);
     if (!available(n)) return;
     if (location.hash === "#" + n) syncRoute();
     else location.hash = n;
