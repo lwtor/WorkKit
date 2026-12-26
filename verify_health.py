@@ -27,4 +27,14 @@ with tempfile.TemporaryDirectory() as tmp:
         db.execute("update sync_events set doc=?",(json.dumps({"body":"x"*800000}),))
     assert "archive_over_limit" in check(1)["issues"]
     db.close()
-print("PASS offline doctor")
+    db=z.wk.open_db()
+    first=z.heartbeat(db,1000)
+    assert "archive_over_limit" in first["issues"]
+    with db:
+        db.execute("delete from sync_events")
+    assert z.heartbeat(db,4599)==first
+    assert z.heartbeat(db,4600)["events"]==0
+    assert z.latest_health(db)["checked"]==4600
+    assert z.heartbeat(db,500)["checked"]==500
+    db.close()
+print("PASS offline doctor and hourly snapshot")

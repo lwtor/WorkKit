@@ -97,6 +97,7 @@ if __name__=="__main__":
             dash.flows.setup(db)
             dash.flows.start(db,dict(name="测试流程",steps=["<b>待处理</b>"]))
             dash.z.setcfg(db,"vault","fixture")
+            dash.z.heartbeat(db)
             db.commit()
             db.close()
             server=dash.server(0)

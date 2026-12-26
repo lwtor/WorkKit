@@ -194,6 +194,31 @@ def inspect_health(db):
     return result
 
 
+def latest_health(db):
+    try:
+        value=json.loads(cfg(db,"health_snapshot") or "null")
+        if isinstance(value,dict) and type(value.get("checked")) is int and isinstance(value.get("issues"),list):
+            return value
+    except ValueError:
+        pass
+    return None
+
+
+def heartbeat(db, now=None):
+    now=int(time.time()) if now is None else now
+    prev=latest_health(db)
+    if prev and 0 <= now-prev["checked"] < 3600:
+        return prev
+    try:
+        report=inspect_health(db)
+    except (sqlite3.Error, ValueError, OSError):
+        report={"issues":["database_unreadable"]}
+    report["checked"]=now
+    with db:
+        setcfg(db,"health_snapshot",json.dumps(report))
+    return report
+
+
 def doctor():
     path = wk.HOME/"state.sqlite"
     try:
@@ -260,6 +285,11 @@ def main():
                     with db: setcfg(db,"update_error","")
             except Exception as exc:
                 with db: setcfg(db,"update_error",type(exc).__name__)
+        if cmd=="worker":
+            try:
+                heartbeat(db)
+            except sqlite3.Error:
+                print("WorkKit: local health snapshot unavailable",file=sys.stderr)
         if cmd=="worker" and cfg(db,"sync_pause")=="1": return
         try: tick(db)
         except Exception as exc:
