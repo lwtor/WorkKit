@@ -98,7 +98,7 @@ function localSettings() {
     )
     .join("");
   return (
-    title("当前工作台仅使用本机数据。") +
+    title("当前工作台仅使用本机数据。", btn("备份预检", "backupplan")) +
     '<div class="col">' +
     panel(
       "Codex 接入",
@@ -135,7 +135,7 @@ function devices() {
   if (data.localOnly) return localSettings();
   let d = data;
   return (
-    title("管理本机接入和自愿登记的设备") +
+    title("管理本机接入和自愿登记的设备", btn("备份预检", "backupplan")) +
     '<div class="col"><div class="split halves">' +
     panel(
       "当前设备",
@@ -285,5 +285,42 @@ function updates() {
       "更新只针对安装副本。升级或回滚后需重启管理页面服务，才能加载新版本。大版本和依赖变化需手动执行 install.py refresh。",
     ) +
     "</div>"
+  );
+}
+
+async function backupPlan() {
+  const plan = await api("backup-plan");
+  const names = {
+    "state.sqlite": "记忆、流程和工作区设置",
+    "deployments.sqlite": "单文件技能部署",
+    "packages.sqlite": "完整技能包、版本与部署",
+  };
+  dialog(
+    "备份预检",
+    note(
+      "仅读取文件大小，尚未创建备份。备份为明文，可能含旧正文、技能文件和设备配置。",
+    ) +
+      plan.files
+        .map(
+          (f) =>
+            '<article class="noteEntry"><b>' +
+            E(f.name) +
+            "</b><p>" +
+            E(names[f.name]) +
+            " · " +
+            N(f.bytes + f.wal) +
+            " 字节</p></article>",
+        )
+        .join("") +
+      "<p>主库和预写日志合计 " +
+      N(plan.estimated_bytes) +
+      " 字节，最终大小可能不同。未包含钥匙串、Hook、运行程序及未同步的目录编辑。</p>" +
+      (plan.blockers.length
+        ? note("请先处理以下问题 " + plan.blockers.join("，"))
+        : note(
+            "停止其他写入后，在终端指定工作区外的全新私有目录。将占位路径替换为实际路径。",
+          ) +
+          "<pre>python3 kit.py backup-plan 新目录\npython3 kit.py backup 新目录\npython3 kit.py verify-backup 新目录\npython3 kit.py rehearse 新目录 隔离演练目录</pre>"),
+    btn("关闭", "close"),
   );
 }

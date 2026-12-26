@@ -7,6 +7,7 @@ import sqlite3
 import tempfile
 from contextlib import closing
 from pathlib import Path
+from typing import Any
 
 from workkit_app.infrastructure.catalog import inspect_catalog
 from workkit_app.infrastructure.files import linked
@@ -36,19 +37,48 @@ def snapshot(source, dest):
     return dict(bytes=dest.stat().st_size, sha256=checksum(dest))
 
 
-def backup(home, folder):
-    if not (home / "state.sqlite").is_file():
-        raise ValueError("No WorkKit database")
-    if folder.resolve().is_relative_to(home.resolve()):
-        raise ValueError("Choose a private backup directory outside WorkKit")
-    if linked(home) or any(linked(home / name) for name in DATABASES):
-        raise ValueError("Expected local databases, not links")
+def backup_plan(home: Path, folder: Path | None = None) -> dict[str, Any]:
+    """Inspect filenames and sizes only. Never initialize a missing workspace."""
+    files = []
+    blockers = []
+    if linked(home):
+        blockers.append("linked-workspace")
+    else:
+        for name in DATABASES:
+            source = home / name
+            journal = home / (name + "-wal")
+            if any(linked(home / (name + suffix)) for suffix in ("", "-wal", "-shm", "-journal")):
+                blockers.append("linked:" + name)
+            elif source.is_file():
+                files.append(
+                    dict(
+                        name=name,
+                        bytes=source.stat().st_size,
+                        wal=journal.stat().st_size if journal.is_file() else 0,
+                    )
+                )
+            elif source.exists() or name == "state.sqlite":
+                blockers.append("not-a-file:" + name)
+    estimate = sum(f["bytes"] + f["wal"] for f in files)
+    if folder is not None:
+        if folder.exists() or linked(folder):
+            blockers.append("destination-exists")
+        if not folder.parent.is_dir():
+            blockers.append("parent-missing")
+        if folder.resolve().is_relative_to(home.resolve()):
+            blockers.append("inside-workspace")
+    return dict(files=files, estimated_bytes=estimate, encrypted=False, blockers=blockers)
+
+
+def backup(home: Path, folder: Path) -> dict[str, Any]:
+    plan = backup_plan(home, folder)
+    if plan["blockers"]:
+        raise ValueError("Backup unavailable: " + ", ".join(plan["blockers"]))
     folder.mkdir(mode=0o700)
     files = {}
-    for name in DATABASES:
-        source = home / name
-        if source.exists():
-            files[name] = snapshot(source, folder / name)
+    for entry in plan["files"]:
+        name = entry["name"]
+        files[name] = snapshot(home / name, folder / name)
     manifest = dict(format=1, files=files)
     with (folder / "manifest.json").open("x", encoding="utf8") as stream:
         json.dump(manifest, stream, indent=2)

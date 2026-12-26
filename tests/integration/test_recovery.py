@@ -51,3 +51,23 @@ def test_reject_damaged_catalog(workspace, tmp_path_factory, revisions, corrupt)
     with pytest.raises(ValueError):
         rehearse(parent / "copy", parent / "restore", workspace)
     assert not (parent / "restore").exists()
+
+
+def test_backup_plan_is_read_only(workspace, tmp_path_factory):
+    from workkit_app.infrastructure.snapshots import backup_plan
+
+    missing = workspace / "missing"
+    assert backup_plan(missing)["blockers"] == ["not-a-file:state.sqlite"]
+    assert not missing.exists()
+    dest = tmp_path_factory.mktemp("dest") / "copy"
+    with closing(sqlite3.connect(workspace / "state.sqlite")) as db:
+        db.execute("pragma journal_mode=wal")
+        db.execute("create table private_data(body)")
+        db.execute("insert into private_data values('private note')")
+        db.commit()
+        report = backup_plan(workspace, dest)
+        assert report["files"][0]["wal"] > 0 and not report["blockers"]
+        assert str(workspace) not in str(report) and "private note" not in str(report)
+        assert not dest.exists()
+        assert "inside-workspace" in backup_plan(workspace, workspace / "copy")["blockers"]
+        assert "destination-exists" in backup_plan(workspace, dest.parent)["blockers"]

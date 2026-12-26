@@ -95,6 +95,7 @@ async function dispatch(a) {
   if (k === "organize") return organizeSkill(data.skills[n]);
   if (k === "loguse") return dialogFn(k);
   if (k === "pkgdiff") return dialogFn(k, Number(n));
+  if (k === "backupplan") return backupPlan();
   if (k === "packages") return packageHistory();
   if (k == "skill") {
     const s = data.skills[n],

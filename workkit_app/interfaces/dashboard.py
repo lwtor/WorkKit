@@ -238,6 +238,7 @@ def job_worker(op):
 
 
 LOCAL_ACTIONS = {
+    "backup-plan",
     "packages",
     "package-diff",
     "flow-insights",
@@ -291,6 +292,10 @@ def action(db, d):
         from workkit_app.application.packages import preview_changes
 
         return preview_changes(wk.HOME, key, d.get("old"), d.get("new"))
+    if op == "backup-plan":
+        from workkit_app.infrastructure.snapshots import backup_plan
+
+        return backup_plan(wk.HOME)
     if op == "packages":
         from workkit_app.infrastructure.catalog import recent_packages
 

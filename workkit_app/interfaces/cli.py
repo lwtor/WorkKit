@@ -37,6 +37,7 @@ from workkit_app.application.workspace_data import (
 from workkit_app.infrastructure.snapshots import (
     DATABASES,
     backup,
+    backup_plan,
     checksum,
     rehearse,
     snapshot,
@@ -92,6 +93,7 @@ HELP = {
     "explain": "查看关键词和注入预算",
     "serve": "按行处理项目只读 JSON 请求",
     "query": "查询任务、事件或项目偏好",
+    "backup-plan": "只读查看本机数据库备份范围和目标目录限制",
     "backup": "新建明文本机数据库备份",
     "verify-backup": "核对备份文件与清单",
     "rehearse": "在新目录演练数据恢复",
@@ -221,6 +223,7 @@ def main():
     query.add_argument("op", choices=("tasks", "checkpoint", "preferences"))
     query.add_argument("query", nargs="?", default="")
     query.add_argument("--page", type=int, default=1)
+    commands.add_parser("backup-plan").add_argument("folder", type=Path, nargs="?")
     restore = commands.add_parser("rehearse")
     restore.add_argument("source", type=Path)
     restore.add_argument("target", type=Path)
@@ -240,6 +243,10 @@ def main():
         if args.command == "demo":
             demo(workkit, flows)
             return 0
+        if args.command == "backup-plan":
+            plan = backup_plan(workkit.HOME, args.folder)
+            print(json.dumps(plan, indent=2))
+            return int(bool(plan["blockers"]))
         if args.command == "rehearse":
             print(json.dumps(rehearse(args.source, args.target, workkit.HOME), indent=2))
             return 0
