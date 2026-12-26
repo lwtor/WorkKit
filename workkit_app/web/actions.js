@@ -90,6 +90,8 @@ async function dispatch(a) {
       },
     );
   }
+  if (k === "organize") return organizeSkill(data.skills[n]);
+  if (k === "loguse") return dialogFn(k);
   if (k === "packages") return packageHistory();
   if (k == "skill") {
     const s = data.skills[n],

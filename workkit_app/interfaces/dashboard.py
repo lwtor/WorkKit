@@ -14,7 +14,7 @@ from contextlib import closing
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from workkit_app.application import flows, workspace_data
+from workkit_app.application import flows, skill_profiles, workspace_data
 from workkit_app.application import sessions as wk
 from workkit_app.application.records import (
     DRAFTS,
@@ -143,6 +143,7 @@ def asset(db, key):
 
 
 def state(db):
+    profiles = skill_profiles.profiles(db)
     cfg = dict(db.execute("select key,value from sync_config"))
     assets = (
         []
@@ -193,7 +194,7 @@ def state(db):
         stats=METER.refresh(),
         job=JOB,
         hooks=hooks(),
-        skills=[dict(key=k, intro=head(p)) for k, p in skills().items()],
+        skills=[dict(key=k, intro=head(p), **profiles.get(k, {})) for k, p in skills().items()],
         ver=wk.VERSION,
         installed=bool(meta),
         updates=bool(meta and not meta.get("paused")),
@@ -244,6 +245,8 @@ LOCAL_ACTIONS = {
     "tasks",
     "explain",
     "pref-details",
+    "skill-profile",
+    "skill-use",
     "search",
     "state",
     "meter",
@@ -362,7 +365,10 @@ def action(db, d):
             threading.Thread(target=job_worker, args=(op,), daemon=True).start()
             return {"queued": True}
         with db:
-            if op in ("memory", "forget"):
+            if op in ("skill-profile", "skill-use"):
+                check(isinstance(key, str) and key in skills(), "技能已移除，请刷新")
+                skill_profiles.record(db, key, d)
+            elif op in ("memory", "forget"):
                 change_memory(db, d)
             elif op == "handoff":
                 check(d["kind"] in ("共享偏好", "共享交接", "取消共享"))

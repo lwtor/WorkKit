@@ -28,15 +28,22 @@ function results() {
       const source = x.key.split("/")[0];
       const multiple = counts.get(identity(x.key)) > 1;
       if (
-        (keep(source) || (filter === "同名" && multiple)) &&
-        match(x.key + " " + x.intro)
+        (keep(source) ||
+          (filter === "收藏" && x.favorite) ||
+          (filter === "已记录使用" && x.uses > 0) ||
+          (filter === "同名" && multiple)) &&
+        match([x.key, x.intro, x.category, ...(x.tags || [])].join(" "))
       )
         arr.push(
           listrow(
             "skill",
             x.key,
             x.intro || "暂无简介",
-            (multiple ? pill("同名", "warn") : "") +
+            (x.favorite ? pill("已收藏") : "") +
+              (x.category ? pill(x.category, "neutral") : "") +
+              (x.tags || []).map((t) => pill("#" + t, "neutral")).join("") +
+              btn("整理", "organize:" + i, "thin") +
+              (multiple ? pill("同名", "warn") : "") +
               pill(
                 source +
                   (["系统", "插件缓存"].includes(source) ? " · 只读" : ""),
@@ -95,5 +102,41 @@ async function packageHistory() {
       (content || blank("暂未导入完整技能包")) +
       "<pre>python3 kit.py package import 技能目录</pre>",
     "",
+  );
+}
+
+function organizeSkill(s) {
+  const base = { key: s.key, revision: s.revision || 0 };
+  return dialog(
+    "整理 · " + s.key,
+    note("仅保存在本机，不改动技能文件。可在技能页搜索分类和标签。") +
+      field("分类（最多 24 字）", "skillGroup", s.category || "") +
+      field(
+        "标签（逗号分隔，最多 10 个）",
+        "skillTags",
+        (s.tags || []).join("，"),
+      ) +
+      '<label><input type="checkbox" id="favorite" ' +
+      (s.favorite ? "checked" : "") +
+      "> 收藏</label>" +
+      note(
+        "手动记录 " +
+          (s.uses || 0) +
+          " 次" +
+          (s.lastUsed
+            ? "，最近 " + new Date(s.lastUsed * 1000).toLocaleString()
+            : "") +
+          "。记录使用不会运行技能或保存表单。",
+      ),
+    btn("记录一次使用", "loguse") + save(),
+    (b) =>
+      b === "loguse"
+        ? run("skill-use", base)
+        : run("skill-profile", {
+            ...base,
+            category: $("skillGroup").value,
+            tags: $("skillTags").value,
+            favorite: $("favorite").checked,
+          }),
   );
 }

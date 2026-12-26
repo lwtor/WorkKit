@@ -51,7 +51,16 @@ function render() {
       panel(
         "已发现的技能",
         '<div class="gap">' +
-          filterBar(["全部", "Codex", "Agents", "系统", "插件缓存", "同名"]) +
+          filterBar([
+            "全部",
+            "Codex",
+            "Agents",
+            "系统",
+            "插件缓存",
+            "同名",
+            "收藏",
+            "已记录使用",
+          ]) +
           "</div>",
       ),
     assets: () =>

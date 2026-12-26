@@ -74,7 +74,12 @@ HISTORY = """
         delete from preference_history where ref=old.id;
     end;
     """
-MIGRATIONS = (BASELINE, USAGE, HISTORY)
+SKILL_PROFILES = """
+    create table skill_profiles(key text primary key,category text not null default '',
+        tags text not null default '[]',favorite integer not null default 0,
+        uses integer not null default 0,last_used integer, revision integer not null default 0);
+    """
+MIGRATIONS = (BASELINE, USAGE, HISTORY, SKILL_PROFILES)
 
 
 def version(db: Connection) -> int:

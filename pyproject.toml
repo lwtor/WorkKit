@@ -25,6 +25,7 @@ python_version = "3.11"
 strict = true
 files = [
     "workkit_app/application/packages.py",
+    "workkit_app/application/skill_profiles.py",
     "workkit_app/application/distribution.py",
     "workkit_app/infrastructure/catalog.py",
     "workkit_app/infrastructure/git_source.py",
