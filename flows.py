@@ -210,6 +210,7 @@ def register(commands):
         cmd.add_argument("id")
         cmd.add_argument("revision", type=int)
         cmd.add_argument("note")
+    flow.add_parser("insights").add_argument("--page",type=int,default=1)
     flow.add_parser("list")
 
 
@@ -217,6 +218,8 @@ def run(db, args):
     setup(db)
     if args.action=="repeat":
         return repeat(db,args.id)
+    if args.action=="insights":
+        return insights(db,args.page)
     if args.action=="export":
         return export_run(db,args.id,args.file)
     if args.action == "start":
@@ -296,3 +299,45 @@ def register_templates(commands):
             cmd.add_argument("name")
         if op=="start":
             cmd.add_argument("token")
+
+
+def insights(db,page=1):
+    """Aggregate counts only. Keep different definitions with identical names apart."""
+    import hashlib
+    if type(page) is not int or not 1<=page<=100000:
+        raise ValueError("Invalid report page")
+    setup(db)
+    def identity(raw):
+        spec=json.loads(raw)
+        normalized=[spec["name"],spec.get("rules",""),validate(spec)]
+        return hashlib.sha256(json.dumps(normalized,sort_keys=True).encode()).hexdigest()
+    db.create_function("flow_identity",1,identity,deterministic=True)
+    rows=db.execute("""with grouped as (
+            select flow_identity(spec) code,state,updated,id from runs
+        ), summaries as (
+            select code,count(*) total,sum(state='completed') finished,sum(state='cancelled') cancelled,
+                   sum(state='waiting') waiting,sum(state='active') active,max(updated) last,min(id) sample
+            from grouped group by code order by last desc,code limit 11 offset ?
+        ), pauses as (
+            select g.code,l.position,count(*) times,count(distinct l.run) affected
+            from grouped g join summaries s on s.code=g.code
+            join run_log l on l.run=g.id and l.action='wait' group by g.code,l.position
+        )
+        select s.code,s.total,s.finished,s.cancelled,s.waiting,s.active,s.last,s.sample,
+               p.position,p.times,p.affected from summaries s left join pauses p on p.code=s.code
+        order by s.last desc,s.code,p.times desc,p.position""",((page-1)*10,)).fetchall()
+    groups={}
+    for code,total,completed,cancelled,waiting,active,last,sample,index,times,affected in rows:
+        values=groups.setdefault(code,([total,completed,cancelled,waiting,active,last,sample],[]))
+        if index is not None:
+            values[1].append((index,times,affected))
+    report=[]
+    for code,(stats,delays) in list(groups.items())[:10]:
+        total,completed,cancelled,waiting,active,last,sample=stats
+        spec=json.loads(db.execute("select spec from runs where id=?",(sample,)).fetchone()[0])
+        steps=validate(spec)
+        hot=[dict(step=steps[i]["id"],events=n,runs=count) for i,n,count in delays[:3]]
+        report.append(dict(name=spec["name"],version=code[:10],total=total,completed=completed,
+                           cancelled=cancelled,waiting=waiting,active=active,last=last,
+                           waits=sum(n for _,n,_ in delays),hotspots=hot))
+    return dict(page=page,more=len(groups)>10,groups=report)

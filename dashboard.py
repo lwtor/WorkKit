@@ -313,7 +313,7 @@ def job_worker(op):
 def check(condition,msg="内容已变化，请刷新后重试"):
     if not condition: raise ValueError(msg)
 
-LOCAL_ACTIONS={"lessons","promote","task-detail","tasks","search","state","meter","recount","review-page",
+LOCAL_ACTIONS={"flow-insights","lessons","promote","task-detail","tasks","search","state","meter","recount","review-page",
                "review-change","flow-detail","flow-preview","flow-start","flow-action",
                "memory","forget"}
 
@@ -331,6 +331,10 @@ def action(db,d):
         check(op in LOCAL_ACTIONS or (op=="detail" and d.get("local") is True),
               "本机模式未启用此操作")
     body=d.get("body","").strip()
+    if op=="flow-insights":
+        with db:
+            db.execute("begin")
+            return flows.insights(db,d.get("page",1))
     if op=="flow-detail":return flow_detail(db,key)
     if op=="lessons":
         with db:

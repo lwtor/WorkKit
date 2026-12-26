@@ -286,9 +286,23 @@ async function prepareRun(source,key=''){
  $('modal').scrollTop=0
 }
 let draftBack
+async function flowInsights(page=1){
+ const report=await api('flow-insights',{page})
+ const content=report.groups.map(x=>{
+  const hotspots=x.hotspots.map(h=>'<p>步骤 <code>'+E(h.step)+'</code> · '+h.runs+' 个运行中等待 '+h.events+' 次</p>').join('')
+  return '<article class="reviewGroup"><div class="between wrap"><strong>'+E(x.name)+'</strong><small>清单 '+E(x.version)+'</small></div>'+
+   '<div class="routeMeter"><progress value="'+x.completed+'" max="'+x.total+'"></progress><small>完成 '+x.completed+' / '+x.total+'</small></div>'+
+   '<p>进行中 '+x.active+' · 等待中 '+x.waiting+' · 已取消 '+x.cancelled+'</p>'+
+   '<div class="flowNote"><small>累计等待 '+x.waits+' 次</small>'+hotspots+'</div></article>'
+ }).join('')
+ const nav=(page>1?btn('上一页','insights:'+(page-1)):'')+(report.more?btn('下一页','insights:'+(page+1)):'')
+ dialog('流程复盘','<p>按清单内容分组。每次进入等待计一次，列出次数最多的三个步骤。完成数的分母包含进行中和已取消的运行。</p>'+
+  (content||blank('暂无运行记录')),nav,()=>{})
+ $('modal').scrollTop=0
+}
 function flowPage(){
  const group=(label,rows)=>panel(label,rows.map(flowEntry).join('')||blank('暂无流程'))
- return title('查看步骤与记录，手动确认推进。每组显示最近 15 项。',btn('新建流程','newrun','primary','plus'))+
+ return title('查看步骤与记录，手动确认推进。每组显示最近 15 项。',btn('流程复盘','insights:1')+btn('新建流程','newrun','primary','plus'))+
   '<div class="col">'+group('待接续',data.runs.open)+group('最近结束',data.runs.closed)+'</div>'
 }
 async function openRun(id){
@@ -339,6 +353,7 @@ let [k,n]=a.split(':')
 if(k=='close')return $('modal').close()
 if(k=='ok'||k=='del'||k=='detach'||k=='local'||k=='remote')return dialogFn(k)
 if(k=='go'){$('rail').classList.remove('open');location.hash=n;return}
+if(k=='insights')return flowInsights(+n)
 if(k=='newrun')return startDialog()
 if(k=='backdraft')return draftBack()
 if(k=='builtin'||k=='paste'||k=='repeat')return prepareRun(k,n)

@@ -181,3 +181,21 @@ for entry in catalog.values():
     assert item["state"]=="completed"
 db.close()
 print("PASS complete template walkthroughs")
+
+db=sqlite3.connect(":memory:")
+flows.setup(db)
+one=dict(name="办公",steps=["核对"])
+key=flows.start(db,one)["id"]
+for rev,act in enumerate(["wait","resume","wait","resume","done"]):
+    flows.advance(db,key,rev,act,"不显示该正文")
+copy=flows.repeat(db,key)
+flows.advance(db,copy["id"],0,"cancel","不显示该正文")
+flows.start(db,dict(name="办公",steps=["核对"],rules="不同的规则"))
+summary=flows.insights(db)
+assert len(summary["groups"])==2 and "不显示该正文" not in str(summary)
+row=next(r for r in summary["groups"] if r["total"]==2)
+assert row["completed"]==row["cancelled"]==1
+assert row["hotspots"]==[dict(step="step-1",runs=1,events=2)]
+assert row["waits"]==2 and row["waiting"]==0
+db.close()
+print("PASS procedure analysis per template revision")
