@@ -15,6 +15,7 @@ from contextlib import closing
 from pathlib import Path
 
 from workkit_app.infrastructure.files import linked_path
+from workkit_app.infrastructure.migrations import MIGRATIONS, version
 from workkit_app.manifest import LOCAL_FILES, RUNTIME_FILES
 from workkit_app.paths import ROOT as BASE
 from workkit_app.paths import codex_home
@@ -94,6 +95,8 @@ def local_guard(status=None):
     if (RUN / "updater.json").exists() or (RUN / "sync.py").exists():
         raise SystemExit("Full runtime present. Use its existing installation method.")
     path = ROOT / "state.sqlite"
+    if linked_path(ROOT, "state.sqlite"):
+        raise SystemExit("Linked workspace database")
     if path.exists():
         with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
             if db.execute(
@@ -125,6 +128,7 @@ def local_plan(prepare=False):
     files = {}
     events = {}
     blockers = []
+    compatibility = version_plan(blockers)
     if sys.version_info < (3, 11):
         blockers.append("Python 3.11+ required")
     for name in LOCAL_FILES:
@@ -150,6 +154,7 @@ def local_plan(prepare=False):
     except (ValueError, OSError, sqlite3.Error, TypeError, AttributeError):
         blockers.append("Cannot verify existing local configuration")
     return dict(
+        **compatibility,
         files=files,
         hooks={} if prepare else events,
         blockers=blockers,
@@ -231,7 +236,7 @@ def inspect_hooks():
 def file_version(directory):
     for name in ("workkit_app/__init__.py", "workkit.py", "upgrade.py"):
         path = directory / name
-        if path.is_file():
+        if not linked_path(directory, name) and path.is_file():
             match = re.search(
                 r'^VERSION\s*=\s*["\x27](\d+\.\d+\.\d+)["\x27]',
                 path.read_text(encoding="utf8"),
@@ -242,6 +247,35 @@ def file_version(directory):
     return None
 
 
+def version_plan(blockers):
+    """Refuse incompatible upgrades before either installer writes runtime files."""
+    current = target = schema = None
+    try:
+        current = file_version(RUN)
+        target = file_version(BASE)
+        if not target:
+            blockers.append("Source version is missing")
+        elif current and tuple(map(int, current.split("."))) > tuple(map(int, target.split("."))):
+            blockers.append("Installed version is newer; refusing downgrade")
+        state = ROOT / "state.sqlite"
+        if linked_path(ROOT, "state.sqlite"):
+            blockers.append("Linked workspace database")
+        elif state.exists():
+            with closing(sqlite3.connect(state.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+                schema = version(db)
+            if not 0 <= schema <= len(MIGRATIONS):
+                blockers.append("Unsupported workspace schema; use a compatible WorkKit version")
+    except (OSError, sqlite3.Error, ValueError):
+        blockers.append("Cannot read installed version or database schema")
+    return dict(
+        installed=current,
+        target=target,
+        schema=schema,
+        target_schema=len(MIGRATIONS),
+        migration_pending=schema is not None and 0 <= schema < len(MIGRATIONS),
+    )
+
+
 def full_plan(intent, prepare):
     blockers = []
     if os.getenv("WORKKIT_HOME"):
@@ -250,12 +284,7 @@ def full_plan(intent, prepare):
         blockers.append("Install Python 3.11+ and GitHub CLI")
     if not prepare and sys.platform not in ("darwin", "win32"):
         blockers.append("Scheduling requires Windows or macOS")
-    current = file_version(RUN)
-    target = file_version(BASE)
-    if not target:
-        blockers.append("Source version is missing")
-    elif current and tuple(map(int, current.split("."))) > tuple(map(int, target.split("."))):
-        blockers.append("Installed version is newer; refusing downgrade")
+    compatibility = version_plan(blockers)
     files = {}
     for name in RUNTIME_FILES:
         src = BASE / name
@@ -282,7 +311,7 @@ def full_plan(intent, prepare):
         if meta.exists() and not isinstance(json.loads(meta.read_bytes()), dict):
             raise ValueError("Invalid updater metadata")
         state = ROOT / "state.sqlite"
-        if state.exists():
+        if state.exists() and not linked_path(ROOT, "state.sqlite"):
             with closing(sqlite3.connect(state.resolve().as_uri() + "?mode=ro", uri=True)) as db:
                 if db.execute(
                     "select 1 from sqlite_master where type='table' and name='sync_config'"
@@ -301,8 +330,7 @@ def full_plan(intent, prepare):
     reuse = (RUN / ".deps").is_dir() and files.get("requirements.txt") == "unchanged"
     return dict(
         intent=intent,
-        installed=current,
-        target=target,
+        **compatibility,
         paired=paired,
         hooks=hook_status,
         dependencies="reuse" if reuse else "install",
