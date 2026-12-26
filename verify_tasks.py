@@ -64,3 +64,24 @@ with tempfile.TemporaryDirectory() as tmp:
     assert key in ask("任务列表 2")
     db.close()
 print("PASS invalid commands and light list budgets")
+import kit
+with tempfile.TemporaryDirectory() as tmp:
+    wk.HOME=Path(tmp)
+    db=wk.open_db()
+    ask("新建任务：轮换\n进度：阶段甲\n下一步：核对甲")
+    key=db.execute("select task from tasks").fetchone()[0][:12]
+    original=db.execute("select id from events where body='核对甲'").fetchone()[0]
+    ask("进度：阶段乙\n下一步：核对乙")
+    ask("进度：阶段甲\n下一步：核对甲")
+    db.close()
+    db=wk.open_db()
+    card=ask("继续任务：轮换","fresh")
+    assert "阶段甲" in card and "核对甲" in card and "阶段乙" not in card and "核对乙" not in card
+    scope=wk.directory_id(wk.HOME/"repo")
+    rows=kit.read_context(db,scope,dict(op="checkpoint",query=key))["items"]
+    assert rows[0]["id"]==original and len(rows)==4
+    db.execute("delete from events where id=?",(original,))
+    assert not db.execute("select 1 from task_activity where ref=?",(original,)).fetchone()
+    assert "核对乙" in ask("继续")
+    db.close()
+print("PASS latest task note and stable ids")

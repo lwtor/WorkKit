@@ -3,7 +3,7 @@ import uuid, tempfile, time
 import hashlib, json, os, re, sqlite3, sys
 from pathlib import Path
 
-VERSION="2.13.0"
+VERSION="2.13.1"
 HOME = Path(os.environ.get("WORKKIT_HOME", Path.home()/".workkit"))
 LIMITS = {"light":1000, "balanced":3000, "deep":8000}
 RECALL = re.compile(r"继续|恢复|接着|上次|之前|进度|交接|待办|记得|记忆|偏好|回顾|resume|recall",re.I)
@@ -23,6 +23,12 @@ def open_db():
     db.executescript("""
     pragma journal_mode=WAL;
     create table if not exists events(id integer primary key, scope text, sid text, kind text, body text, unique(scope,sid,kind,body));
+    create table if not exists task_activity(seq integer primary key autoincrement,ref integer unique not null);
+    create trigger if not exists drop_activity after delete on events begin
+        delete from task_activity where ref=old.id;
+    end;
+    create view if not exists ordered_notes as
+        select e.*,coalesce(a.seq,0) as activity from events e left join task_activity a on a.ref=e.id;
     create table if not exists folds(hidden integer primary key, kept integer not null, token text not null);
     create index if not exists fold_parent on folds(kept);
     create trigger if not exists unfold_delete after delete on events begin
@@ -54,6 +60,9 @@ def open_db():
 
 def save(db,w,s,kind,body):
     c=db.execute("insert or ignore into events(scope,sid,kind,body) values(?,?,?,?)",(w,s,kind,body))
+    if kind in ("进度","下一步","约束","决策","待办"):
+        db.execute("""insert or replace into task_activity(ref)
+            select id from events where scope=? and sid=? and kind=? and body=?""",(w,s,kind,body))
     if c.rowcount and kind=="pref":
         db.executemany("insert into terms values(?,?,?)",[(w,k,c.lastrowid) for k in keys(body)])
 
@@ -237,7 +246,7 @@ def task_lines(db,w,task):
     if row and row[0]:
         yield "任务名："+row[0]
     for kind in ("下一步","进度","约束","决策","待办"):
-        for i,b in db.execute("select id,body from events where scope=? and sid=? and kind=? order by id desc",(w,task,kind)):
+        for i,b in db.execute("select id,body from ordered_notes where scope=? and sid=? and kind=? order by activity desc,id desc",(w,task,kind)):
             yield f"{kind}#{i} {b}"
             if kind in ("进度","下一步"):
                 break

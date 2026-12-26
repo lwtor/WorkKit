@@ -140,8 +140,8 @@ def read_context(db, scope, request):
         if len(ids)!=1:
             raise ValueError("Unknown or ambiguous task")
         rows=[dict(id=i,kind=k,text=b[:600],truncated=len(b)>600) for i,k,b in db.execute(
-            """select id,kind,body from events where scope=? and sid=?
-            and kind in ('下一步','进度','约束','决策','待办') order by id desc limit 11 offset ?""",
+            """select id,kind,body from ordered_notes where scope=? and sid=?
+            and kind in ('下一步','进度','约束','决策','待办') order by activity desc,id desc limit 11 offset ?""",
             (scope,ids[0][0],offset))]
     else:
         raise ValueError("Unknown operation")

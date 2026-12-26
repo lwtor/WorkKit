@@ -67,8 +67,8 @@ def task_page(db,d):
     check(type(page) is int and 1<=page<=100000 and mode in ("活跃","归档","全部"),"无效的筛选条件")
     sql="""select t.task,coalesce(t.title,'未命名'),t.archived,t.updated,
            coalesce(p.alias,substr(t.scope,1,8)),
-           (select substr(body,1,300) from events where scope=t.scope and sid=t.task
-            and kind='下一步' order by id desc limit 1)
+           (select substr(body,1,300) from ordered_notes where scope=t.scope and sid=t.task
+            and kind='下一步' order by activity desc,id desc limit 1)
            from task_index t left join projects p on p.scope=t.scope
            where (?='全部' or t.archived=?) and
            (instr(lower(coalesce(t.title,'未命名')),lower(?))
