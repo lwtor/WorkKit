@@ -7,6 +7,7 @@ import time
 
 from workkit_app.application import flows
 from workkit_app.application import sessions as wk
+from workkit_app.infrastructure.persistence import memory_repository as mem_store
 from workkit_app.infrastructure.persistence import task_repository as task_store
 from workkit_app.paths import DATA
 
@@ -171,11 +172,7 @@ def task_detail(db, d):
 
 
 def memory_rev(db, i):
-    row = db.execute(
-        """select scope,sid,kind,body,exists(select 1 from muted_prefs where ref=events.id)
-                      from events where id=?""",
-        (i,),
-    ).fetchone()
+    row = mem_store.revision(db, i).fetchone()
     return wk.digest(json.dumps(row)) if row else None
 
 
@@ -194,40 +191,32 @@ def change_memory(db, d):
         scope = d.get("scope", "global")
         check(
             scope == "global"
-            or (
-                isinstance(scope, str)
-                and db.execute("select 1 from projects where scope=?", (scope,)).fetchone()
-            ),
+            or (isinstance(scope, str) and mem_store.project(db, scope).fetchone()),
             "请先登记项目别名",
         )
         check(
-            not db.execute(
-                "select 1 from events where scope=? and sid='policy' and kind='pref' and body=?",
-                (scope, body),
-            ).fetchone(),
+            not mem_store.has_policy(db, scope, body).fetchone(),
             "该偏好已存在，请直接编辑已有记录",
         )
         wk.save(db, scope, "policy", "pref", body)
         return
     check(type(i) is int and d.get("rev") and memory_rev(db, i) == d["rev"])
-    scope, kind, old = db.execute("select scope,kind,body from events where id=?", (i,)).fetchone()
+    scope, kind, old = mem_store.event(db, i).fetchone()
     if op == "forget":
-        db.execute("delete from terms where ref=?", (i,))
-        db.execute("delete from events where id=?", (i,))
+        mem_store.clear_terms(db, i)
+        mem_store.remove(db, i)
         return
     if old != body:
-        db.execute("update events set body=? where id=?", (body, i))
+        mem_store.edit(db, body, i)
         if kind == "pref":
-            db.execute("delete from terms where ref=?", (i,))
-            db.executemany(
-                "insert into terms values(?,?,?)", [(scope, k, i) for k in wk.keys(body)]
-            )
+            mem_store.clear_terms(db, i)
+            mem_store.add_terms(db, [(scope, k, i) for k in wk.keys(body)])
     if "muted" in d:
         check(kind == "pref" and type(d["muted"]) is bool, "仅偏好支持暂停")
         if d["muted"]:
-            db.execute("insert or ignore into muted_prefs values(?)", (i,))
+            mem_store.mute(db, i)
         else:
-            db.execute("delete from muted_prefs where ref=?", (i,))
+            mem_store.unmute(db, i)
 
 
 def search_memories(db, options, limit=25):
@@ -239,35 +228,15 @@ def search_memories(db, options, limit=25):
     check(isinstance(scope, str) and len(scope) <= 64, "范围过长")
     check(type(page) is int and 1 <= page <= 1000000, "页码错误")
     check(category in ("", "全部", "偏好", "任务"), "分类错误")
-    conditions, values = [], []
-    if category in ("偏好", "任务"):
-        conditions.append("kind='pref'" if category == "偏好" else "kind!='pref'")
-    if scope:
-        conditions.append("instr(scope,?)=1")
-        values.append("global" if scope == "全局" else scope.lower())
-    if query:
-        conditions.append("(instr(lower(body),lower(?)) or instr(kind,?))")
-        values.extend([query, query])
-    where = " where " + " and ".join(conditions) if conditions else ""
-    total = db.execute("select count(*) from events" + where, values).fetchone()[0]
-    page = min(page, max(1, (total + limit - 1) // limit))
-    sql = "select id,kind,scope,body from events" + where + " order by id desc limit ? offset ?"
+    matches, total, page = mem_store.search(db, query, scope, category, page, limit)
     rows = [
         dict(id=i, kind=k, scope="全局" if w == "global" else w[:8], body=b, rev=memory_rev(db, i))
-        for i, k, w, b in db.execute(sql, values + [limit, (page - 1) * limit])
+        for i, k, w, b in matches
     ]
     for row in rows:
         if row["kind"] == "pref":
-            row["muted"] = bool(
-                db.execute("select 1 from muted_prefs where ref=?", (row["id"],)).fetchone()
-            )
-            row["sources"] = [
-                i
-                for (i,) in db.execute(
-                    "select source from pref_sources where pref=? order by source desc limit 20",
-                    (row["id"],),
-                )
-            ]
+            row["muted"] = bool(mem_store.muted(db, row["id"]).fetchone())
+            row["sources"] = [i for (i,) in mem_store.sources(db, row["id"])]
     return dict(rows=rows, total=total, page=page, more=page * limit < total)
 
 

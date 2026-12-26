@@ -14,6 +14,7 @@ from workkit_app import VERSION as VERSION
 from workkit_app.application.tasks import resolve, task_lines
 from workkit_app.domain.context import HEADER, render, size
 from workkit_app.infrastructure.database import connect
+from workkit_app.infrastructure.persistence import memory_repository as mem_store
 from workkit_app.infrastructure.persistence import task_repository as task_store
 from workkit_app.paths import codex_home, workspace_home
 
@@ -46,17 +47,11 @@ def open_db() -> sqlite3.Connection:
 
 
 def save(db, w, s, kind, body):
-    c = db.execute(
-        "insert or ignore into events(scope,sid,kind,body) values(?,?,?,?)", (w, s, kind, body)
-    )
+    c = mem_store.save(db, w, s, kind, body)
     if kind in ("进度", "下一步", "约束", "决策", "待办"):
-        db.execute(
-            """insert or replace into task_activity(ref)
-            select id from events where scope=? and sid=? and kind=? and body=?""",
-            (w, s, kind, body),
-        )
+        mem_store.record_activity(db, w, s, kind, body)
     if c.rowcount and kind == "pref":
-        db.executemany("insert into terms values(?,?,?)", [(w, k, c.lastrowid) for k in keys(body)])
+        mem_store.add_terms(db, [(w, k, c.lastrowid) for k in keys(body)])
 
 
 TRANSFORM = re.compile(
@@ -199,23 +194,17 @@ def preference_candidates(db, w, p):
             "开始",
         }
     )[:48]:
-        for (ref,) in db.execute(
-            "select ref from terms where scope in (?, 'global') and word=? and ref not in (select hidden from inactive_prefs) order by ref desc limit 8",
-            (w, k),
-        ):
+        for (ref,) in mem_store.matching(db, w, k):
             rows.setdefault(ref, []).append(k)
     out = []
     for i in sorted(rows, key=lambda i: (len(rows[i]), i), reverse=True)[:5]:
-        body, scope = db.execute("select body,scope from events where id=?", (i,)).fetchone()
+        body, scope = mem_store.content(db, i).fetchone()
         if body != p:
             out.append(dict(id=i, scope=scope, matched=rows[i], line=f"偏好#{i} {body}"))
     if not out and re.search("偏好|记得|记忆", p):
         out.extend(
             dict(id=i, scope=w, matched=[], line=f"偏好#{i} {b}")
-            for i, b in db.execute(
-                "select id,body from events where scope=? and kind='pref' and id not in (select hidden from inactive_prefs) order by id desc limit 3",
-                (w,),
-            )
+            for i, b in mem_store.latest(db, w)
         )
     return out
 
