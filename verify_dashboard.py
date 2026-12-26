@@ -140,3 +140,31 @@ with tempfile.TemporaryDirectory() as temp:
     assert step("cancel",1,confirmed=True)["state"]=="cancelled"
     db.close()
 print("PASS dashboard flow controls")
+
+with tempfile.TemporaryDirectory() as temp:
+    wk.HOME=Path(temp)
+    db=wk.open_db()
+    web.flows.setup(db)
+    assert web.builtin_flows()=={p.stem:json.loads(p.read_bytes()) for p in Path("examples").glob("*.json")}
+    def draft(source,key="",body=""):
+        return web.action(db,dict(op="flow-preview",source=source,key=key,body=body))
+    def launch(item):
+        return web.action(db,dict(op="flow-start",key=item["token"]))["id"]
+    record=draft("builtin","weekly")
+    assert not web.flows.recent(db)
+    key=launch(record)
+    again=draft("repeat",key)
+    assert again["steps"]==record["steps"]
+    assert key!=launch(again)
+    for fn in (lambda: launch(record),lambda: draft("builtin","../other"),
+               lambda: draft("paste",body='{"name":"x","steps":["密码"]}')):
+        try:
+            fn()
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("bad draft accepted")
+    record=draft("paste",body=json.dumps(dict(name="草稿",steps=["确认"])))
+    assert web.flows.show(db,launch(record))["name"]=="草稿"
+    db.close()
+print("PASS template preview and one-use launch")

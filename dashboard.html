@@ -43,6 +43,11 @@ dialog{border:0;padding:23px;border-radius:16px;width:min(620px,95vw);max-height
 dialog h2{overflow-wrap:anywhere;min-width:0}
 .runLink{font-size:15px;padding:0;text-align:left;border:none;background:none;white-space:normal;overflow-wrap:anywhere;min-width:0;font-weight:600;justify-content:start}
 .runLink:hover{color:var(--green);background:transparent;text-decoration:underline}
+.templateGrid{display:grid;gap:10px;margin:18px 0}
+.templateChoice{justify-content:space-between;text-align:left;padding:12px 16px;background:#f7fafb}
+.templateChoice small{display:block;margin-top:3px}
+.templateChoice:hover{border-color:var(--green);background:#eefaf5}
+.flowDetails li>div{min-width:0}
 </style></head><body>
 <aside id="rail"><div class="row brand"><svg width="34" height="32" viewBox="0 0 36 32"><path d="M2 6h7l5 14L19 6h6l-8 21h-7z" fill="currentColor"/><path d="M27 6h7l-8 21h-6z" fill="#fff"/></svg>WorkKit</div><nav id="nav"></nav><footer id="foot"></footer></aside>
 <main><div class="topbar"><div class="row"><button class="mobile thin" id="menu">☰</button><span class="hide">个人工作台　 / </span><b id="crumb"></b></div><div class="row"><span class="row tight"><i class="dot"></i>本地运行</span><span class="hide">127.0.0.1</span><button id="refresh" class="thin">刷新</button></div></div><section id="content"><p>正在读取本机数据…</p></section></main>
@@ -192,9 +197,33 @@ function flowEntry(x){
   '<div class="routeMeter"><progress value="'+x.completed+'" max="'+x.total+'"></progress><small>'+x.completed+' / '+x.total+' 步</small></div>'+
   '<small>'+E(timeLabel(x.updated*1000))+'</small></div>'+btn(x.current?'处理':'查看','flow:'+x.id,'thin','arrow')+'</article>'
 }
+function startDialog(text=''){
+ const choices=data.starters.map(x=>'<button class="templateChoice" data-a="builtin:'+E(x.key)+'"><span><b>'+E(x.name)+'</b><small>'+x.count+' 步</small></span>'+ic('arrow')+'</button>').join('')
+ dialog('新建流程','<p>选择清单后先核对步骤和规则。启动只创建本机记录。</p><div class="templateGrid">'+choices+
+ '</div><details class="flowDetails" '+(text?'open':'')+'><summary>粘贴自己的 JSON 清单</summary>'+
+ '<label>清单内容<textarea id="definition" rows="8" placeholder="包含 name 和 steps 的 JSON 对象">'+E(text)+'</textarea></label>'+
+ btn('预览清单','paste','thin')+'</details>','',()=>{})
+}
+async function prepareRun(source,key=''){
+ const body=source==='paste'?$('definition').value:''
+ const x=await api('flow-preview',{source,key,body})
+ const steps=x.steps.map((s,i)=>'<li><span>'+(i+1)+'</span><div><p>'+E(s.text)+'</p>'+
+  (s.needs.length?'<small>输入 · '+E(s.needs.join('、'))+'</small>':'')+'</div></li>').join('')
+ const info='<div class="flowDialog">'+pill('启动预览 · '+x.steps.length+' 步')+
+  (x.rules?'<div class="stepFocus"><small>必读规则</small><p>'+E(x.rules)+'</p></div>':'')+
+  '<div class="flowDetails"><ol>'+steps+'</ol></div><p>新运行从第一步开始，不继承任何历史结果。预览十分钟内有效。</p></div>'
+ dialog(x.name,info,btn('返回','backdraft')+btn('确认启动','ok','primary'),async()=>{
+  const row=await api('flow-start',{key:x.token})
+  await refresh()
+  await openRun(row.id)
+ })
+ draftBack=()=>source==='repeat'?openRun(key):startDialog(body)
+ $('modal').scrollTop=0
+}
+let draftBack
 function flowPage(){
  const group=(label,rows)=>panel(label,rows.map(flowEntry).join('')||blank('暂无流程'))
- return title('查看步骤与记录，手动确认推进。每组显示最近 15 项。')+
+ return title('查看步骤与记录，手动确认推进。每组显示最近 15 项。',btn('新建流程','newrun','primary','plus'))+
   '<div class="col">'+group('待接续',data.runs.open)+group('最近结束',data.runs.closed)+'</div>'
 }
 async function openRun(id){
@@ -212,7 +241,7 @@ async function openRun(id){
   (x.current?'<label>结果或原因<textarea id="runNote" maxlength="2000" rows="3" placeholder="填写这一步的结果，或说明为何需要等待"></textarea></label><small>仅保存在本机，请勿填写敏感信息。</small>':'')+
   '<details class="flowDetails"><summary>查看命令</summary><code>kit.py flow show '+E(x.id)+'</code></details>'
  const actions=x.current?btn('取消流程','run:cancel','danger')+(x.state==='waiting'?btn('恢复','run:resume','primary'):btn('等待','run:wait')+btn('完成这一步','run:done','primary')):''
- dialog(x.name,'<div class="flowDialog">'+body+'</div>',actions,()=>{})
+ dialog(x.name,'<div class="flowDialog">'+body+'</div>',btn('复用清单','repeat:'+x.id,'link')+actions,()=>{})
  $('modal').scrollTop=0
 }
 async function submitRun(action){
@@ -245,6 +274,9 @@ let [k,n]=a.split(':')
 if(k=='close')return $('modal').close()
 if(k=='ok'||k=='del'||k=='detach'||k=='local'||k=='remote')return dialogFn(k)
 if(k=='go'){$('rail').classList.remove('open');location.hash=n;return}
+if(k=='newrun')return startDialog()
+if(k=='backdraft')return draftBack()
+if(k=='builtin'||k=='paste'||k=='repeat')return prepareRun(k,n)
 if(k=='flow')return openRun(n)
 if(k=='run')return submitRun(n)
 if(k=='recent')return taskDialog(data.recentTasks[n])

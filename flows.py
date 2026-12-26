@@ -125,19 +125,22 @@ def advance(db, key, revision, action, note):
         return show(db, key)
 
 
-def load_spec(path):
+def parse_spec(raw):
     def unique(pairs):
         value=dict(pairs)
         if len(value)!=len(pairs):
             raise ValueError("Duplicate JSON key")
         return value
-    with open(path,"rb") as stream:
-        raw=stream.read(262145)
     if len(raw)>262144:
         raise ValueError("Flow file exceeds 256 KiB")
     spec=json.loads(raw.decode("utf-8-sig"),object_pairs_hook=unique)
     validate(spec)
     return spec
+
+
+def load_spec(path):
+    with open(path,"rb") as stream:
+        return parse_spec(stream.read(262145))
 
 
 def preview(path):

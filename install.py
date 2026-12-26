@@ -4,7 +4,7 @@ import sqlite3
 from contextlib import closing
 import os,sys,subprocess,shutil,json,plistlib,datetime,argparse,tempfile
 
-RUNTIME_FILES=("dashboard.py","dashboard.html","meter.py","kit.py","skill_files.py","workspace_data.py","snapshots.py","flows.py","upgrade.py","capabilities.py","workkit.py","sync.py","setup_hooks.py","requirements.txt")
+RUNTIME_FILES=("dashboard.py","dashboard.html","starter_flows.json","meter.py","kit.py","skill_files.py","workspace_data.py","snapshots.py","flows.py","upgrade.py","capabilities.py","workkit.py","sync.py","setup_hooks.py","requirements.txt")
 BASE=Path(__file__).resolve().parent
 ROOT=Path.home()/".workkit"
 RUN=ROOT/"runtime"

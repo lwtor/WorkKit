@@ -80,6 +80,60 @@ def task_page(db,d):
     return dict(rows=rows[:15],page=page,more=len(rows)>15)
 
 
+class Drafts:
+    """Short-lived previews, serialized with other dashboard writes by LOCK."""
+    def __init__(self):
+        self.items={}
+
+    def prepare(self,db,d):
+        source=d.get("source")
+        if source=="paste":
+            body=d.get("body")
+            check(isinstance(body,str) and len(body.encode("utf8"))<=65536,"清单最多 64 KiB")
+            try:
+                spec=flows.parse_spec(body.encode("utf8"))
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"JSON 第 {exc.lineno} 行，第 {exc.colno} 列格式错误") from exc
+        elif source=="builtin":
+            catalog=builtin_flows()
+            key=d.get("key")
+            check(isinstance(key,str) and key in catalog,"请选择内置清单")
+            spec=catalog[key]
+        elif source=="repeat":
+            key=d.get("key")
+            check(isinstance(key,str),"缺少运行编号")
+            row=db.execute("select spec from runs where id=?",(key,)).fetchone()
+            check(row,"原运行不存在")
+            spec=json.loads(row[0])
+        else:
+            raise ValueError("未知清单来源")
+        steps=flows.validate(spec)
+        if source=="paste":
+            for line in [spec["name"],spec.get("rules","")]+[x["text"] for x in steps]:
+                check(not wk.PRIVATE.search(line) and not wk.SECRET.search(line),"请移除清单中的敏感信息")
+        now=time.monotonic()
+        self.items={k:v for k,v in self.items.items() if v[0]>now}
+        while len(self.items)>=16:
+            self.items.pop(next(iter(self.items)))
+        token=secrets.token_hex(24)
+        self.items[token]=(now+600,spec)
+        return dict(token=token,name=spec["name"],rules=spec.get("rules",""),steps=steps)
+
+    def launch(self,db,token):
+        check(isinstance(token,str),"需要先预览")
+        value=self.items.pop(token,None)
+        check(value and value[0]>time.monotonic(),"预览已使用或过期，请重新预览")
+        flows.setup(db)
+        return dict(id=flows.start(db,value[1])["id"])
+
+
+DRAFTS=Drafts()
+
+
+def builtin_flows():
+    return json.loads((ROOT/"starter_flows.json").read_bytes())
+
+
 def flow_detail(db,key):
     check(isinstance(key,str) and re.fullmatch("[0-9a-f]{32}",key),"无效的流程编号")
     flows.setup(db)
@@ -178,7 +232,8 @@ def state(db):
     path=ROOT/"updater.json"
     meta=json.loads(path.read_bytes()) if path.exists() else {}
     count,used=db.execute("select count(*),coalesce(sum(used),0) from turns").fetchone()
-    return dict(recentTasks=task_page(db,{})["rows"][:3],health=z.latest_health(db),runs=flows.overview(db),assets=assets,memories=recent["rows"],memoryTotal=recent["total"],shares=shares,stats=METER.refresh(),job=JOB,hooks=hooks(),
+    starters=[dict(key=k,name=v["name"],count=len(v["steps"])) for k,v in builtin_flows().items()]
+    return dict(starters=starters,recentTasks=task_page(db,{})["rows"][:3],health=z.latest_health(db),runs=flows.overview(db),assets=assets,memories=recent["rows"],memoryTotal=recent["total"],shares=shares,stats=METER.refresh(),job=JOB,hooks=hooks(),
        skills=[dict(key=k,intro=head(p)) for k,p in skills().items()],
        ver=up.VERSION,installed=bool(meta),updates=bool(meta and not meta.get("paused")),checked=meta.get("checked"),
        rollback=bool(meta.get("backup")),repo=cfg.get("vault"),last=cfg.get("success"),error=cfg.get("error"),updateError=cfg.get("update_error"),
@@ -226,6 +281,8 @@ def action(db,d):
     global JOB
     with LOCK:
         check(not JOB or JOB.get("done"),"后台操作执行中，请稍后重试")
+        if op=="flow-preview":return DRAFTS.prepare(db,d)
+        if op=="flow-start":return DRAFTS.launch(db,key)
         if op=="flow-action":return flow_action(db,d)
         if op in ("sync","update","rollback","pause","resume"):
             check((ROOT/"updater.json").exists(),"请从安装目录启动")
