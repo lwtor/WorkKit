@@ -47,7 +47,7 @@ python3 -I -B kit.py --help
 | --- | --- |
 | 查看任务、编辑记忆、继续清单 | macOS 用 `python3 -I -B ~/.workkit/runtime/dashboard.py --open` |
 | 在 Windows 启动同一工作台 | PowerShell 用 `python -I -B "$HOME\.workkit\runtime\dashboard.py" --open` |
-| 检查技能、使用模板或接入 MCP | [使用手册](docs/GUIDE.md) · [示例](examples/) |
+| 检查技能、使用模板或接入 MCP | [技能包管理](docs/PACKAGES.md) · [使用手册](docs/GUIDE.md) · [示例](examples/) |
 | 在多台设备间同步指定内容 | [完整安装与配对](BOOTSTRAP.md) · [同步与运维](docs/OPERATIONS.md) |
 
 [工作台预览](docs/PHASE2.md) · 工作台仅供本机访问。已有安装请先看[升级说明](docs/MAINTENANCE.md)。
