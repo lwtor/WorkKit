@@ -11,3 +11,11 @@ select = ["E4", "E7", "E9", "F", "I"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
+
+[tool.coverage.run]
+branch = true
+source = ["workkit_app.domain"]
+
+[tool.coverage.report]
+fail_under = 85
+show_missing = true

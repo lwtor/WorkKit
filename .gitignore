@@ -24,3 +24,8 @@ gh-path.txt
 .tokens/
 .webdeps/
 .browser-profile/
+
+.coverage*
+htmlcov/
+.mypy_cache/
+.pytest_cache/
