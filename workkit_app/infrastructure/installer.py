@@ -77,16 +77,42 @@ def agent():
 
 
 def copy(src, dest):
-    if dest.exists() and src.read_bytes() == dest.read_bytes():
-        return
+    payload = src.read_bytes()
+    if dest.exists() and payload == dest.read_bytes():
+        return None
     dest.parent.mkdir(parents=True, exist_ok=True)
+    backup = None
     if dest.exists():
-        shutil.copy2(
-            dest, dest.with_suffix(".bak-" + datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
+        backup = dest.with_suffix(
+            ".bak-"
+            + datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+            + "-"
+            + os.urandom(4).hex()
         )
-    with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False) as f:
-        f.write(src.read_bytes())
-    os.replace(f.name, dest)
+        shutil.copy2(dest, backup)
+    with tempfile.TemporaryDirectory(dir=dest.parent) as scratch:
+        temp = Path(scratch) / "copy"
+        temp.write_bytes(payload)
+        temp.chmod(0o600)
+        os.replace(temp, dest)
+    return (dest, backup, payload)
+
+
+def rollback_local(changes):
+    skipped = []
+    for dest, backup, payload in reversed(changes):
+        try:
+            if linked_path(RUN, dest.relative_to(RUN)) or dest.read_bytes() != payload:
+                skipped.append(dest.name)
+                continue
+            if backup is not None:
+                os.replace(backup, dest)
+            else:
+                dest.unlink()
+        except OSError:
+            skipped.append(dest.name)
+    if skipped:
+        raise RuntimeError("Local rollback incomplete. Inspect: " + ", ".join(skipped))
 
 
 def local_guard(status=None):
@@ -183,18 +209,28 @@ def install_local(prepare):
     if report["blockers"]:
         raise SystemExit(", ".join(report["blockers"]))
     hooks = local_guard()
-    for name in LOCAL_FILES:
-        copy(BASE / name, RUN / name)
-    subprocess.run(
-        [sys.executable, "-I", "-B", str(RUN / "kit.py"), "--help"],
-        stdout=subprocess.DEVNULL,
-        check=True,
-    )
-    if not prepare:
-        hooks.parent.mkdir(parents=True, exist_ok=True)
+    changes = []
+    try:
+        for name in LOCAL_FILES:
+            if linked_path(BASE, name) or linked_path(RUN, name):
+                raise RuntimeError("Linked file during install: " + name)
+            change = copy(BASE / name, RUN / name)
+            if change:
+                changes.append(change)
         subprocess.run(
-            [sys.executable, "-I", "-B", str(RUN / "setup_hooks.py"), "install"], check=True
+            [sys.executable, "-I", "-B", str(RUN / "kit.py"), "--help"],
+            stdout=subprocess.DEVNULL,
+            check=True,
         )
+        if not prepare:
+            local_guard()
+            hooks.parent.mkdir(parents=True, exist_ok=True)
+            subprocess.run(
+                [sys.executable, "-I", "-B", str(RUN / "setup_hooks.py"), "install"], check=True
+            )
+    except BaseException:
+        rollback_local(changes)
+        raise
     print("Local tools ready." if prepare else "Local hooks ready. Review in Codex /hooks.")
 
 
