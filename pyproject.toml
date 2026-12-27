@@ -33,6 +33,8 @@ files = [
     "workkit_app/application/review_habit.py",
     "workkit_app/infrastructure/repository_identity.py",
     "workkit_app/application/dialogue.py",
+    "workkit_app/application/repo_knowledge.py",
+    "workkit_app/infrastructure/repository_scan.py",
     "workkit_app/application/knowledge.py",
     "workkit_app/application/sessions.py",
     "workkit_app/domain",

@@ -11,7 +11,14 @@ from pathlib import Path
 from typing import Any
 
 from workkit_app import VERSION as VERSION
-from workkit_app.application import dialogue, flow_handoff, knowledge, retrospective, review_habit
+from workkit_app.application import (
+    dialogue,
+    flow_handoff,
+    knowledge,
+    repo_knowledge,
+    retrospective,
+    review_habit,
+)
 from workkit_app.application.tasks import OPEN_TASKS, resolve, task_lines
 from workkit_app.domain.context import HEADER, render, size
 from workkit_app.domain.identity import digest as digest
@@ -437,6 +444,8 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
         return {}
     w = project_scope(db, d["cwd"])
     s = digest(w + d["session_id"])
+    if e == "SessionStart":
+        repo_knowledge.refresh(db, w, d["cwd"])
     if e == "UserPromptSubmit":
         wait_peer(db, d, w)
     t = d.get("turn_id") or ""

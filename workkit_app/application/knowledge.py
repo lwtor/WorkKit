@@ -6,6 +6,7 @@ from pathlib import Path
 from sqlite3 import Connection, connect
 from typing import Any
 
+from workkit_app.application import repo_knowledge
 from workkit_app.diagnostics import ValidationError
 from workkit_app.domain.distill import distill
 from workkit_app.domain.identity import digest
@@ -208,6 +209,8 @@ def lookup(
         result.append(f"已有任务 {sid[:12]} 的{kind}记录 #{ref}（需核实现状）：{body}")
         if len(seen) >= (5 if query or overview else 2):
             break
+    if include_files and (not query or "决策" not in prompt and "约束" not in prompt):
+        result.extend(repo_knowledge.lookup(db, scope, topic, include_all))
     return result
 
 

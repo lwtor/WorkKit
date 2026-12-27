@@ -89,7 +89,11 @@ create trigger forget_sources after delete on events begin
  delete from note_sources where ref=old.id;
 end;
 """
-MIGRATIONS = (BASELINE, USAGE, HISTORY, SKILL_PROFILES, EVIDENCE)
+REPO = """
+create table repo_heads(scope text,repo text,revision text,observed integer,name text,commits text,primary key(scope,repo));
+create table repo_files(scope text,repo text,path text,blob text,kind text,summary text,primary key(scope,repo,path));
+"""
+MIGRATIONS = (BASELINE, USAGE, HISTORY, SKILL_PROFILES, EVIDENCE, REPO)
 
 
 def version(db: Connection) -> int:

@@ -109,6 +109,7 @@ def review(db, action, token, page=None):
 def project_commands(commands):
     project = commands.add_parser("project").add_subparsers(dest="operation", required=True)
     project.add_parser("list")
+    project.add_parser("index").add_argument("directory", type=Path)
     for op in ("archive", "restore"):
         project.add_parser(op).add_argument("alias")
     for op in ("exclude", "include"):
@@ -122,6 +123,12 @@ def project_commands(commands):
 
 
 def project_action(db, args, wk):
+    if args.operation == "index":
+        from workkit_app.application import repo_knowledge
+
+        return repo_knowledge.refresh(
+            db, wk.project_scope(db, args.directory), str(args.directory), explicit=True
+        )
     if args.operation == "list":
         return [
             dict(alias=a, scope=w, linked=n)
