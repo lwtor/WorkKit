@@ -2,13 +2,15 @@
 
 import re
 import time
+from pathlib import Path
+from sqlite3 import Connection
 
 from workkit_app.application import history, sessions
 from workkit_app.diagnostics import ValidationError
 from workkit_app.infrastructure.persistence import task_repository as tasks
 
 
-def field(value, label, limit):
+def field(value: object, label: str, limit: int) -> str:
     if (
         not isinstance(value, str)
         or not 1 <= len(value.strip()) <= limit
@@ -20,7 +22,7 @@ def field(value, label, limit):
     return value.strip()
 
 
-def create(db, home, request):
+def create(db: Connection, home: Path, request: dict[str, object]) -> dict[str, str]:
     title = field(request.get("title"), "任务名", 40)
     step = field(request.get("step"), "下一步", 300)
     nonce = request.get("nonce")

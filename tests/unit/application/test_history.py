@@ -87,3 +87,17 @@ def test_scan_skips_empty_and_unknown(db, workspace):
     assert db.total_changes == 0
     with pytest.raises(ValidationError):
         summaries(workspace, keys * 5)
+
+
+def test_oversized_tool_output_and_invalid_directory(workspace):
+    from workkit_app.application.history import candidates
+
+    path = workspace / "sessions/2026/12/27/demo.jsonl"
+    path.parent.mkdir(parents=True)
+    header = json.dumps(dict(type="session_meta", payload=dict(cwd="/tmp/\x00bad")))
+    prompt = json.dumps(
+        dict(type="event_msg", payload=dict(type="user_message", message="新建任务：核对数据"))
+    )
+    path.write_text(header + "\n" + "x" * (2**21) + prompt + "\n" + prompt)
+    assert discover(workspace) == []
+    assert list(candidates(path)) == [("任务", "核对数据")]

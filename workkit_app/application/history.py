@@ -2,7 +2,10 @@
 
 import json
 import re
+from collections.abc import Iterator
 from pathlib import Path
+from sqlite3 import Connection
+from typing import Any, TypedDict
 
 from workkit_app.application import sessions as wk
 from workkit_app.diagnostics import ValidationError
@@ -10,8 +13,15 @@ from workkit_app.infrastructure.files import linked_path
 from workkit_app.infrastructure.persistence import task_repository as tasks
 
 
-def discover(home):
-    rows = []
+class SessionMeta(TypedDict):
+    key: str
+    project: str
+    group: str
+    updated: int
+
+
+def discover(home: Path) -> list[tuple[SessionMeta, Path, str]]:
+    rows: list[tuple[SessionMeta, Path, str]] = []
     for file in home.glob("sessions/*/*/*/*.jsonl"):
         try:
             if linked_path(home, file.relative_to(home)) or not file.is_file():
@@ -23,13 +33,14 @@ def discover(home):
             if (
                 first["type"] != "session_meta"
                 or not isinstance(cwd, str)
+                or "\x00" in cwd
                 or not Path(cwd).is_absolute()
             ):
                 continue
             key = wk.digest(str(file))
             rows.append(
                 (
-                    dict(
+                    SessionMeta(
                         key=key,
                         project=Path(cwd).name or "/",
                         group=wk.digest(cwd)[:12],
@@ -44,68 +55,77 @@ def discover(home):
     return sorted(rows, key=lambda row: row[0]["updated"], reverse=True)
 
 
-def candidates(file):
-    seen = set()
+def short_lines(file: Path) -> Iterator[bytes]:
+    """Skip large tool results without materializing them in memory."""
+    limit = 1 << 20
     with file.open("rb") as stream:
-        for raw in stream:
-            if len(raw) > 1048576:
+        while raw := stream.readline(limit + 1):
+            if len(raw) <= limit:
+                yield raw
                 continue
-            try:
-                row = json.loads(raw)
-                p = row["payload"]
-                if (
-                    row["type"] == "response_item"
-                    and p.get("role") == "user"
-                    and p.get("type") == "message"
-                ):
-                    parts = p["content"]
-                    if len(parts) != 1 or parts[0]["type"] != "input_text":
-                        continue
-                    text = parts[0]["text"]
-                elif row["type"] == "event_msg" and p.get("type") == "user_message":
-                    text = p["message"]
-                else:
-                    continue
-            except (ValueError, TypeError, KeyError, AttributeError, IndexError):
-                continue
-            if not isinstance(text, str):
-                continue
-            text = text.strip()
+            while raw and not raw.endswith(b"\n"):
+                raw = stream.readline(limit)
+
+
+def candidates(file: Path) -> Iterator[tuple[str, str]]:
+    seen = set()
+    for raw in short_lines(file):
+        try:
+            row = json.loads(raw)
+            p = row["payload"]
             if (
-                not 4 <= len(text) <= 300
-                or any(
-                    x in text
-                    for x in (
-                        "\n",
-                        "<",
-                        ">",
-                        "不要记",
-                        "不要存",
-                        "\r",
-                        "不要保存",
-                        "只用本次",
-                        "只根据本次",
-                    )
-                )
-                or wk.PRIVATE.search(text)
-                or wk.SECRET.search(text)
+                row["type"] == "response_item"
+                and p.get("role") == "user"
+                and p.get("type") == "message"
             ):
-                continue
-            pref = wk.extract(text)
-            note = re.fullmatch(r"(约束|待办|决策|下一步|进度)[：:]\s*(.+)", text)
-            if pref:
-                kind, body = "偏好", pref[1]
-            elif note:
-                kind, body = note.groups()
+                parts = p["content"]
+                if len(parts) != 1 or parts[0]["type"] != "input_text":
+                    continue
+                text = parts[0]["text"]
+            elif row["type"] == "event_msg" and p.get("type") == "user_message":
+                text = p["message"]
             else:
-                kind, body = "任务", re.sub("^新建任务[：:] *", "", text)
-            if not body.strip() or (kind, body) in seen:
                 continue
-            seen.add((kind, body))
-            yield kind, body
+        except (ValueError, TypeError, KeyError, AttributeError, IndexError):
+            continue
+        if not isinstance(text, str):
+            continue
+        text = text.strip()
+        if (
+            not 4 <= len(text) <= 300
+            or any(
+                x in text
+                for x in (
+                    "\n",
+                    "<",
+                    ">",
+                    "不要记",
+                    "不要存",
+                    "\r",
+                    "不要保存",
+                    "只用本次",
+                    "只根据本次",
+                )
+            )
+            or wk.PRIVATE.search(text)
+            or wk.SECRET.search(text)
+        ):
+            continue
+        pref = wk.extract(text)
+        note = re.fullmatch(r"(约束|待办|决策|下一步|进度)[：:]\s*(.+)", text)
+        if pref:
+            kind, body = "偏好", pref[1]
+        elif note:
+            kind, body = note.groups()
+        else:
+            kind, body = "任务", re.sub("^新建任务[：:] *", "", text)
+        if not body.strip() or (kind, body) in seen:
+            continue
+        seen.add((kind, body))
+        yield kind, body
 
 
-def review(db, home, key, selected=None):
+def review(db: Connection, home: Path, key: str, selected: object = None) -> dict[str, Any]:
     for meta, file, cwd in discover(home):
         if meta["key"] == key:
             break
@@ -163,7 +183,7 @@ def review(db, home, key, selected=None):
     return dict(ok=True)
 
 
-def summaries(home, keys):
+def summaries(home: Path, keys: object) -> dict[str, Any]:
     """Read a bounded group on request. Never store transcript snippets."""
     if (
         not isinstance(keys, list)
