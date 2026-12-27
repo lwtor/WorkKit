@@ -456,10 +456,16 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
         if TRANSFORM.search(p) and not re.search("按.*偏好|根据.*记忆|参考.*历史", p):
             return {}
         query = re.fullmatch(
-            r"(?:请)?(?:继续|恢复|接着)(上次失败的|上次的|上次)?([^：:\n]{1,40}?)流程[。]?", p
+            r"(?:请)?(?:继续|恢复|接着)(上次失败的|昨天的|今天的|上次的|上次)?([^：:\n]{1,40}?)流程[。]?",
+            p,
         )
         if query and not PRIVATE.search(p):
-            notice = flow_handoff.suggestions(db, query[2], query[1] == "上次失败的")
+            from datetime import date, timedelta
+
+            day = None
+            if query[1] in ("昨天的", "今天的"):
+                day = (date.today() - timedelta(days=int(query[1] == "昨天的"))).isoformat()
+            notice = flow_handoff.suggestions(db, query[2], query[1] == "上次失败的", day)
             db.execute("update turns set used=? where sid=? and tid=?", (size(notice), s, t))
             return {"hookSpecificOutput": {"hookEventName": e, "additionalContext": notice}}
         if p.startswith("流程交接 "):

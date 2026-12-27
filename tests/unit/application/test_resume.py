@@ -29,3 +29,13 @@ def test_resume(db, workspace):
     result = ask("恢复上次失败的发布检查流程", 6)
     assert key in result and "隐藏" not in result
     assert flows.show(db, key)["revision"] == 1
+    yesterday = flows.start(db, dict(name="发布检查", steps=["old"]))["id"]
+    db.execute(
+        "update runs set updated=cast(strftime('%s','now','localtime','start of day','-12 hours','utc') as integer) where id=?",
+        (yesterday,),
+    )
+    db.commit()
+    result = ask("继续昨天的发布检查流程", 7)
+    assert yesterday in result and key not in result
+    result = ask("继续今天的发布检查流程", 8)
+    assert yesterday not in result and key in result

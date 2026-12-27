@@ -284,7 +284,9 @@ def insights(db: Connection, page: int = 1) -> dict[str, Any]:
     return dict(page=page, more=len(groups) > 10, groups=report)
 
 
-def search_runs(db: Connection, query: str = "", state: str = "", page: int = 1) -> dict[str, Any]:
+def search_runs(
+    db: Connection, query: str = "", state: str = "", page: int = 1, *, day: str | None = None
+) -> dict[str, Any]:
     """Search the full run archive without exposing notes, steps or rules."""
     if (
         not isinstance(query, str)
@@ -299,7 +301,7 @@ def search_runs(db: Connection, query: str = "", state: str = "", page: int = 1)
     db.create_function(
         "flow_name", 1, lambda raw: json.loads(raw)["name"].casefold(), deterministic=True
     )
-    rows = runs.search(db, query.strip().casefold(), state, (page - 1) * 15).fetchall()
+    rows = runs.search(db, query.strip().casefold(), state, (page - 1) * 15, day).fetchall()
     items = []
     for key, raw, status, pos, rev, stamp, action in rows[:15]:
         spec = json.loads(raw)

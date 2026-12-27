@@ -54,7 +54,7 @@ def preview(db: Connection, key: str, revision: int, budget: int) -> dict[str, A
     )
 
 
-def suggestions(db: Connection, title: str, failed: bool) -> str:
+def suggestions(db: Connection, title: str, failed: bool, day: str | None = None) -> str:
     """Return choices only. Never disclose step content on a name match."""
     empty = "没有匹配的未结束流程，请在工作台查看。"
     if not db.execute("select 1 from sqlite_master where type='table' and name='runs'").fetchone():
@@ -65,7 +65,7 @@ def suggestions(db: Connection, title: str, failed: bool) -> str:
     states = ("failed",) if failed else ("active", "waiting")
     choices = []
     for state in states:
-        for row in flows.search_runs(db, label, state)["rows"]:
+        for row in flows.search_runs(db, label, state, day=day)["rows"]:
             name = row["name"]
             if (
                 SECRET.search(name)
