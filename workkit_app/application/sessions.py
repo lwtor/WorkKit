@@ -428,6 +428,7 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
             active = db.execute("select active from sessions where sid=?", (s,)).fetchone()[0]
             link = task_store.bound(db, s, w).fetchone()
             msg = (d.get("last_assistant_message") or "").strip()
+            review_habit.assistant_reply(db, s, msg)
             progress = re.fullmatch(
                 r"(?:进度[：:]\s*(.{3,300})|(步骤[^\n]{2,240}完成[。！]?))", msg
             )
@@ -443,6 +444,7 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
         if not db.execute("insert or ignore into turns values(?,?,0)", (s, t)).rowcount:
             return {}
         db.execute("update sessions set active=0 where sid=?", (s,))
+        reply = review_habit.reply(db, s, p)
         if re.match(r"^(共享偏好|共享交接|取消共享)(?:\s|$)", p):
             notice = share_action(db, p)
             db.execute("update turns set used=? where sid=? and tid=?", (size(notice), s, t))
@@ -474,7 +476,9 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
             return {"hookSpecificOutput": {"hookEventName": e, "additionalContext": notice}}
         if review_habit.control(db, p):
             return {}
-        policy = extract(p)
+        if not reply and p.rstrip("。！!") in review_habit.ANSWER:
+            return {}
+        policy = ("local", reply, True) if reply else extract(p)
         if (
             not policy
             and p.startswith(("这个项目", "本项目"))
@@ -527,6 +531,8 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
                 hint = review_habit.suggest(db, w, d["cwd"], p)
                 if hint:
                     parts.insert(0, hint)
+                    if hint == review_habit.HINT:
+                        review_habit.pending(db, s, "suggested")
         context = render(parts, budget, task, int(match[1]) if match else 1)
         if task and not match and context and "非完整上下文" not in context:
             for pref in filter_prefs(

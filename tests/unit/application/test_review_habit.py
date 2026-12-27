@@ -95,3 +95,59 @@ def test_no_git_no_inference(send, monkeypatch):
     for repo in ("a", "b", "c"):
         send(repo, RULE)
     assert not send("d", REQ)
+
+
+@pytest.mark.parametrize(
+    "answer,default",
+    [("好", False), ("这次先出方案", False), ("这个项目以后都这样", True), ("不用，直接做", False)],
+)
+def test_actual_question(db, send, answer, default):
+    for name in ("a", "b"):
+        send(name, RULE)
+    assert habit.HINT in send("c", REQ)
+    sessions.handle(
+        db,
+        dict(
+            cwd="c",
+            session_id="session",
+            hook_event_name="Stop",
+            last_assistant_message="这次需要先出方案，等你确认后再实施吗？",
+        ),
+    )
+    send("c", answer)
+    assert (habit.DEFAULT in send("d", REQ)) is default
+
+
+def test_no_question_no_learning(db, send):
+    for name in ("a", "b"):
+        send(name, RULE)
+    send("c", REQ)
+    sessions.handle(
+        db,
+        dict(
+            cwd="c", session_id="session", hook_event_name="Stop", last_assistant_message="已完成。"
+        ),
+    )
+    send("c", "这个项目以后都这样")
+    assert habit.HINT in send("d", REQ)
+
+
+def test_ambiguous_or_expired(db, send, monkeypatch):
+    send("c", "以后都这样")
+    assert not db.execute("select 1 from events").fetchone()
+    for name in ("a", "b"):
+        send(name, RULE)
+    send("c", REQ)
+    sessions.handle(
+        db,
+        dict(
+            cwd="c",
+            session_id="session",
+            hook_event_name="Stop",
+            last_assistant_message="这次需要先出方案，等你确认后再实施吗？",
+        ),
+    )
+    later = habit.time.time() + 1801
+    monkeypatch.setattr(habit.time, "time", lambda: later)
+    send("c", "以后都这样")
+    assert habit.HINT in send("d", REQ)

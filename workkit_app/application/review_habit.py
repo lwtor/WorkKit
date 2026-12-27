@@ -80,3 +80,59 @@ def suggest(db: Connection, scope: str, cwd: str, prompt: str) -> str:
         return ""
     put(db, key, str(now))
     return HINT
+
+
+# A short answer is meaningful only after an actual, unambiguous assistant question.
+QUESTION = re.compile(
+    r"[^？?\n]{0,48}先(?:出|给出|提供|写)(?:技术)?方案[，,、 ]*(?:等(?:待)?你?)?确认后再(?:实施|开发|编码|落地代码|写代码)吗[？?]"
+)
+ANSWER = {
+    "以后都这样": RULE,
+    "以后都按这个流程": RULE,
+    "这个项目以后都这样": RULE,
+    "本项目以后都这样": RULE,
+    "这个项目不用": "本项目不用先出方案",
+    "这个项目以后不用": "本项目不用先出方案",
+}
+
+
+def pending(db: Connection, session: str, state: str) -> None:
+    now = int(time.time())
+    db.execute(
+        "delete from sync_config where key glob ? and cast(value as integer) < ?",
+        (PREFIX + "dialog.*", now - 1800),
+    )
+    put(db, "dialog." + session, f"{now}:{state}")
+
+
+def consume(db: Connection, session: str) -> str:
+    key = "dialog." + session
+    value = setting(db, key)
+    if value:
+        db.execute("delete from sync_config where key=?", (PREFIX + key,))
+    stamp, _, state = value.partition(":")
+    return (
+        state
+        if stamp.isdecimal() and len(stamp) < 13 and 0 <= int(time.time()) - int(stamp) <= 1800
+        else ""
+    )
+
+
+def assistant_reply(db: Connection, session: str, message: str) -> None:
+    if (
+        setting(db, "dialog." + session).endswith(":suggested")
+        and consume(db, session) == "suggested"
+    ):
+        if QUESTION.fullmatch(message) and not re.search(
+            "不用|不需要|不要|是否不|还是|或|例如|假设", message
+        ):
+            pending(db, session, "asked")
+
+
+def reply(db: Connection, session: str, prompt: str) -> str:
+    if consume(db, session) != "asked" or setting(db, "off"):
+        return ""
+    answer = prompt.rstrip("。！!")
+    if answer in ("别再问了", "别再问我了", "以后别问了"):
+        put(db, "off", "1")
+    return ANSWER.get(answer, "")
