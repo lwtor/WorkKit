@@ -59,3 +59,25 @@ def root_for(cwd: str) -> Path | None:
     except (OSError, RuntimeError, ValueError):
         pass
     return None
+
+
+def main_checkout(root: Path) -> Path:
+    """Only accept linked worktrees verified in both directions by Git's local metadata."""
+    marker = root / ".git"
+    try:
+        if not marker.is_file() or marker.is_symlink() or marker.stat().st_size > 4096:
+            return root
+        raw = marker.read_text().strip()
+        if not raw.startswith("gitdir: "):
+            return root
+        entry = (root / raw[8:]).resolve(strict=True)
+        if entry.parent.name != "worktrees" or entry.parent.parent.name != ".git":
+            return root
+        back = entry / "gitdir"
+        if back.is_symlink() or back.stat().st_size > 4096:
+            return root
+        if (entry / back.read_text().strip()).resolve(strict=True) == marker:
+            return entry.parent.parent.parent
+    except (OSError, RuntimeError, ValueError):
+        pass
+    return root

@@ -109,6 +109,10 @@ def review(db, action, token, page=None):
 def project_commands(commands):
     project = commands.add_parser("project").add_subparsers(dest="operation", required=True)
     project.add_parser("list")
+    for op in ("archive", "restore"):
+        project.add_parser(op).add_argument("alias")
+    for op in ("exclude", "include"):
+        project.add_parser(op).add_argument("directory", type=Path)
     for action in ("create", "preview", "link", "unlink"):
         cmd = project.add_parser(action)
         cmd.add_argument("alias")
@@ -126,6 +130,22 @@ def project_action(db, args, wk):
             left join project_links l on p.scope=l.scope group by p.alias order by p.alias"""
             )
         ]
+    if args.operation in ("exclude", "include", "archive", "restore"):
+        with db:
+            if args.operation in ("archive", "restore"):
+                result = db.execute(
+                    "select scope from projects where alias=?", (args.alias,)
+                ).fetchone()
+                if not result:
+                    raise ValueError("Unknown project")
+                key = "local.archived." + result[0]
+            else:
+                key = "local.exclude." + wk.directory_id(args.directory)
+            if args.operation in ("exclude", "archive"):
+                db.execute("insert or replace into sync_config values(?, '1')", (key,))
+            else:
+                db.execute("delete from sync_config where key=?", (key,))
+        return dict(operation=args.operation, updated=True)
     alias = args.alias
     if not re.fullmatch(r"[a-z0-9一-龥_-]{1,40}", alias):
         raise ValueError("Use a short lowercase project alias")

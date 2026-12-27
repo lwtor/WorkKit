@@ -232,10 +232,13 @@ def accumulate(db: Connection, scope: str, prompt: str) -> bool:
 
 
 def summary(db: Connection) -> dict[str, Any]:
-    total, projects = db.execute("""select count(*),count(distinct scope) from events
-       where kind='项目知识' and sid like 'auto:%'""").fetchone()
-    rows = db.execute("""select id,scope,body,sid from events where kind='项目知识'
-        and sid like 'auto:%' order by id desc limit 3""")
+    visible = """kind='项目知识' and sid like 'auto:%' and not exists (select 1 from sync_config where key in ('local.exclude.'||scope,'local.archived.'||scope))"""
+    total, projects = db.execute(
+        "select count(*),count(distinct scope) from events where " + visible
+    ).fetchone()
+    rows = db.execute(
+        "select id,scope,body,sid from events where " + visible + " order by id desc limit 3"
+    )
     return dict(
         total=total,
         projects=projects,

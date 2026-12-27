@@ -18,6 +18,12 @@ def workspace_index(
     db: Connection, home: Path
 ) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
     """Resolve directories once per snapshot. Explicit aliases take precedence."""
+    hidden = {
+        k.split(".", 2)[-1]
+        for (k,) in db.execute(
+            "select key from sync_config where key glob 'local.exclude.*' or key glob 'local.archived.*'"
+        )
+    }
     catalog = registered(home)
     aliases: dict[str, str] = {}
     for name, path in catalog or []:
@@ -35,6 +41,8 @@ def workspace_index(
         if cwd not in scopes:
             scopes[cwd] = wk.project_scope(db, cwd)
         scope = scopes[cwd]
+        if scope in hidden or wk.directory_id(cwd) in hidden:
+            continue
         if catalog is None:
             aliases.setdefault(scope, meta["project"])
         if cwd not in roots:
@@ -56,7 +64,9 @@ def workspace_index(
             "select key,value from sync_config where key glob ?", (PREFIX + "*",)
         )
     }
-    names = {scope: labels.get(scope, name) for scope, name in aliases.items()}
+    names = {
+        scope: labels.get(scope, name) for scope, name in aliases.items() if scope not in hidden
+    }
     counts = Counter(names.values())
     projects = [
         dict(scope=scope, name=name if counts[name] == 1 else f"{name} · {scope[:8]}")

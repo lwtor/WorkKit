@@ -21,6 +21,7 @@ from workkit_app.domain.recall import opposites, query_terms, ranking
 from workkit_app.infrastructure.database import connect
 from workkit_app.infrastructure.persistence import memory_repository as mem_store
 from workkit_app.infrastructure.persistence import task_repository as task_store
+from workkit_app.infrastructure.repository_identity import main_checkout, root_for
 from workkit_app.paths import codex_home, workspace_home
 
 HOME = workspace_home()
@@ -401,8 +402,28 @@ def directory_id(path: str | Path) -> str:
 
 def project_scope(db: sqlite3.Connection, path: str | Path) -> str:
     key = directory_id(path)
-    row = db.execute("select scope from project_links where directory=?", (key,)).fetchone()
-    return str(row[0]) if row else key
+
+    def registered_scope(candidate: str) -> str | None:
+        row = db.execute(
+            "select scope from project_links where directory=? union all select scope from projects where scope=? limit 1",
+            (candidate, candidate),
+        ).fetchone()
+        return str(row[0]) if row else None
+
+    direct = registered_scope(key)
+    if direct:
+        return direct
+    root = root_for(str(path))
+    if root is None:
+        return key
+    # Preserve existing independent workspaces instead of silently hiding prior records.
+    if db.execute("select 1 from events where scope=? limit 1", (key,)).fetchone():
+        return key
+    return (
+        registered_scope(directory_id(root))
+        or registered_scope(directory_id(main_checkout(root)))
+        or key
+    )
 
 
 def context_budget(db: sqlite3.Connection) -> int:
