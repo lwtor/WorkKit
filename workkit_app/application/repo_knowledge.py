@@ -1,6 +1,7 @@
 """Incremental, project-bound evidence from Git commits."""
 
 import json
+import re
 import subprocess
 import time
 from sqlite3 import Connection
@@ -24,12 +25,14 @@ def refresh(db: Connection, scope: str, cwd: str, *, explicit: bool = False) -> 
         row = db.execute(
             "select revision from repo_heads where scope=? and repo=?", (scope, repo)
         ).fetchone()
-        if row and row[0] == rev:
+        marker = "local.index2." + scope + "." + repo
+        current = db.execute("select 1 from sync_config where key=?", (marker,)).fetchone()
+        if current and row and row[0] == rev:
             return dict(revision=rev[:10], changed=0)
         old = dict(
             db.execute("select path,blob from repo_files where scope=? and repo=?", (scope, repo))
         )
-        blobs, changes, commits = scan(root, rev, old)
+        blobs, changes, commits = scan(root, rev, old if current else {})
         removed = old.keys() - blobs.keys()
         with db:
             db.execute("begin immediate")
@@ -40,6 +43,7 @@ def refresh(db: Connection, scope: str, cwd: str, *, explicit: bool = False) -> 
                 != row
             ):
                 return dict(skipped="其他会话已更新")
+            db.execute("insert or ignore into sync_config values(?,?)", (marker, "1"))
             db.executemany(
                 "delete from repo_files where scope=? and repo=? and path=?",
                 [(scope, repo, path) for path in removed],
@@ -87,6 +91,15 @@ def lookup(db: Connection, scope: str, query: str, overview: bool = False) -> li
         (scope,),
     ):
         common = terms_in & terms(path + " " + summary)
+        if kind == "知识":
+            title = summary.split(" · ")[0]
+            hit = terms_in & terms(title)
+            if hit or (overview and "项目架构" in title):
+                priority = (
+                    100 if overview and "项目架构" in title else 40 + len(hit) * 4 + len(common)
+                )
+                results.append((priority, f"项目导读 {rev[:8]} · {path}：{summary}"))
+                continue
         score = len(common) + sum(3 for t in common if t in path.lower())
         if overview and path in ("README.md", "docs/ARCHITECTURE.md", "requirements.txt"):
             score += 30
@@ -114,10 +127,25 @@ def catalog(db: Connection, scope: str) -> dict[str, Any]:
         )
     ]
     files = [
-        dict(path=path, kind=kind, summary=summary)
-        for path, kind, summary in db.execute(
-            "select path,kind,summary from repo_files where scope=? order by path limit 4000",
+        dict(path=path, kind=kind, summary=summary, repo=repo)
+        for path, kind, summary, repo in db.execute(
+            "select path,kind,summary,repo from repo_files where scope=? order by kind='知识' desc,path limit 4000",
             (scope,),
         )
     ]
-    return dict(heads=heads, files=files)
+    by_path = {(f["repo"], f["path"]): f["summary"] for f in files}
+    guides = []
+    for file in files:
+        if file["kind"] != "知识":
+            continue
+        title, body, refs = file["summary"].split(" · ", 2)
+        links = []
+        for ref in refs.removeprefix("入口：").split():
+            path, _, symbol = ref.partition("#")
+            match = re.search(
+                r"(?:^| · )" + re.escape(symbol) + r":(\d+)(?: · |$)",
+                by_path.get((file["repo"], path), ""),
+            )
+            links.append(f"{path}:{match[1]} · {symbol}" if match else ref + "（待核对）")
+        guides.append(dict(title=title, body=body, links=links, path=file["path"]))
+    return dict(heads=heads, files=files, guides=guides)

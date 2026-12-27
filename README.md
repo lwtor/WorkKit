@@ -66,3 +66,5 @@ python3 -I -B kit.py --help
 [工作台预览](docs/PHASE2.md) · 工作台仅供本机访问。已有安装请先看[升级说明](docs/MAINTENANCE.md)。
 
 [架构与开发](docs/ARCHITECTURE.md) · [版本规范](docs/VERSIONING.md) · [路线图与参考项目](docs/ROADMAP.md)
+
+开发接续见[当前进度与下一步](docs/HANDOFF.md)，项目导读见[知识库](docs/knowledge)。

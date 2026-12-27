@@ -45,15 +45,27 @@ def describe(path: str, text: str) -> tuple[str, str]:
     file = Path(path)
     values: list[str] = []
     kind = "源码"
+    if path.startswith("docs/knowledge/") and file.suffix == ".md":
+        lines = [line.strip().lstrip("# ") for line in text.splitlines() if line.strip()]
+        if (
+            len(lines) == 3
+            and lines[2].startswith("入口：")
+            and all(clean(x) for x in lines)
+            and sum(map(len, lines)) <= 1200
+        ):
+            return "知识", " · ".join(lines)
     if file.suffix == ".py":
         try:
             tree = ast.parse(text)
             values = [
-                node.name
+                f"{node.name}:{node.lineno}"
                 for node in tree.body
                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
                 and not node.name.startswith("_")
             ]
+            intro = (ast.get_docstring(tree) or "").split("\n")[0][:140]
+            if clean(intro):
+                values.insert(0, intro)
         except (SyntaxError, ValueError, RecursionError):
             pass
         tables = re.findall(r"create table (?:if not exists )?(\w+)", text, re.I)
@@ -110,7 +122,7 @@ def describe(path: str, text: str) -> tuple[str, str]:
         )
     if path.startswith(("tests/", "test/")) or file.name.startswith("verify"):
         kind = "验证"
-    return kind, " · ".join(v for v in dict.fromkeys(values) if clean(v))[:380]
+    return kind, " · ".join(v for v in dict.fromkeys(values) if clean(v))[:1800]
 
 
 def scan(

@@ -1,4 +1,4 @@
-let projectTab = "notes",
+let projectTab = "repo",
   projectNotes = [];
 function projectView() {
   const stats = (s) => data.projectInfo?.[s] || {};
@@ -14,7 +14,7 @@ function projectView() {
     taskScope = "";
     return (
       header +
-      btn("返回项目", "pkTab:notes") +
+      btn("返回项目", "pkTab:repo") +
       filterBar(["活跃", "归档", "全部"])
     );
   }
@@ -29,8 +29,8 @@ function projectView() {
     )
     .join("");
   const tabs = [
-    ["notes", "知识库", info.notes],
-    ["repo", "仓库", info.files],
+    ["repo", "知识库", info.files],
+    ["notes", "需求与决策", info.notes],
     ["sessions", "会话", sessions.length],
     ["tasks", "任务", info.tasks],
   ]
@@ -111,13 +111,23 @@ async function loadProject() {
               `<details class="pkCard"><summary>近期提交 · ${E(h.name)} @ ${E(h.revision)}</summary>${h.commits.map((c) => `<p>${E(c)}</p>`).join("")}</details>`,
           )
           .join("") +
-        '<input id="pkFiles" aria-label="搜索仓库" placeholder="搜索路径、标题或代码符号"><div id="pkPaths"></div>';
+        '<input id="pkFiles" aria-label="搜索仓库" placeholder="搜索功能、模块、路径或函数名"><div id="pkGuides"></div><div id="pkPaths"></div>';
       const files = $("pkFiles");
       files.oninput = () => {
-        const hits = result.files.filter((f) =>
-          (f.path + " " + f.summary)
-            .toLowerCase()
-            .includes(files.value.trim().toLowerCase()),
+        const words = files.value.trim().toLowerCase().split(/\s+/);
+        const matches = (text) =>
+          words.every((word) => text.toLowerCase().includes(word));
+        const guides = result.guides.filter((g) =>
+          matches([g.title, g.body, ...g.links].join(" ")),
+        );
+        $("pkGuides").innerHTML = guides
+          .map(
+            (g) =>
+              `<article class="pkCard"><h3>${E(g.title)}</h3><p>${E(g.body)}</p><details><summary>源码入口 · ${g.links.length}</summary>${g.links.map((x) => `<p><code>${E(x)}</code></p>`).join("")}<small>${E(g.path)}</small></details></article>`,
+          )
+          .join("");
+        const hits = result.files.filter(
+          (f) => f.kind !== "知识" && matches(f.path + " " + f.summary),
         );
         $("pkPaths").innerHTML =
           `<small>匹配 ${hits.length} 个文件 · 最多显示 50 个</small>` +
@@ -159,7 +169,7 @@ async function projectAction(key, n) {
   if (key === "pkSelect" || key === "pkTab") {
     if (key === "pkSelect") {
       taskScope = n;
-      projectTab = "notes";
+      projectTab = "repo";
     } else projectTab = n;
     taskPage = 1;
     filter = q = "";

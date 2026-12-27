@@ -164,7 +164,7 @@ function syncRoute() {
   taskPage = memPage = 1;
   taskScope = page() === "tasks" ? pendingTaskScope : "";
   projectTab =
-    pendingTaskScope === "*" ? "all" : pendingTaskScope ? "tasks" : "notes";
+    pendingTaskScope === "*" ? "all" : pendingTaskScope ? "tasks" : "repo";
   if (projectTab === "all") taskScope = "";
   pendingTaskScope = "";
   memScope = filter = q = "";

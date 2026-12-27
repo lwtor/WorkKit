@@ -224,7 +224,7 @@ def lookup(
         if len(seen) >= (5 if query or overview else 2):
             break
     if include_files and (not query or "决策" not in prompt and "约束" not in prompt):
-        result.extend(repo_knowledge.lookup(db, scope, topic, include_all))
+        result[:0] = repo_knowledge.lookup(db, scope, topic, include_all)
     return result
 
 
