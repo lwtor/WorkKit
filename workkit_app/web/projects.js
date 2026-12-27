@@ -117,9 +117,9 @@ async function loadProject() {
         const words = files.value.trim().toLowerCase().split(/\s+/);
         const matches = (text) =>
           words.every((word) => text.toLowerCase().includes(word));
-        const guides = result.guides.filter((g) =>
-          matches([g.title, g.body, ...g.links].join(" ")),
-        );
+        const guides = result.guides
+          .filter((g) => matches([g.title, g.body, ...g.links].join(" ")))
+          .sort((a, b) => Number(matches(b.title)) - Number(matches(a.title)));
         $("pkGuides").innerHTML = guides
           .map(
             (g) =>
