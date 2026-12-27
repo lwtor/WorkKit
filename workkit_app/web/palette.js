@@ -63,6 +63,12 @@ function openPalette() {
   async function lookup(term, id) {
     const hit = (value) => String(value).toLowerCase().includes(term);
     const items = [
+      ...(data.sessions.length
+        ? [
+            ["快捷操作", "新建任务", () => dispatch("createtask")],
+            ["快捷操作", "整理历史会话", () => dispatch("scan")],
+          ]
+        : []),
       ["快捷操作", "新增本机偏好", () => dispatch("newmem")],
       ["快捷操作", "提示语示例", () => dispatch("prompts")],
       ["快捷操作", "新建流程", () => dispatch("newrun")],
@@ -71,6 +77,18 @@ function openPalette() {
         .map((k) => ["页面", pages[k][0], () => dispatch("go:" + k)]),
     ].filter((x) => hit(x[1]));
     if (!term) return show(items);
+    const seen = new Set();
+    for (const s of data.sessions) {
+      if (seen.has(s.group)) continue;
+      seen.add(s.group);
+      const name = displayProject(s.scope, s.project);
+      if (hit(name) || hit(s.project))
+        items.push([
+          "项目任务",
+          name,
+          () => dispatch("projectTasks:" + s.group),
+        ]);
+    }
     try {
       const [tasks, mem, archive] = await Promise.all([
         api("tasks", { query: term, mode: "全部" }),

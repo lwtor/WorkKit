@@ -314,16 +314,7 @@ const {
   }
   async function flowHandoff(action) {
     if (action === "handoffcopy") {
-      const field = $("flowCommand");
-      try {
-        await navigator.clipboard.writeText(field.value);
-        toast("已复制，请在目标会话确认后发送");
-      } catch {
-        field.focus();
-        field.select();
-        toast("请手动复制已选内容");
-      }
-      return;
+      return copyVisible($("flowCommand"), "已复制，请在目标会话确认后发送");
     }
     const target = $("handoffPreview");
     const row = await api("flow-handoff", {

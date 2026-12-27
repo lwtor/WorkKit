@@ -149,17 +149,7 @@ const {
   }
   async function copyTask(summary = false) {
     const node = $(summary ? "taskSummary" : "taskCommand");
-    try {
-      await navigator.clipboard.writeText(node.textContent);
-      toast(summary ? "工作摘要已复制" : "已复制任务指令");
-    } catch {
-      const range = document.createRange();
-      range.selectNodeContents(node);
-      const selection = getSelection();
-      selection.removeAllRanges();
-      selection.addRange(range);
-      $("error").textContent = "已选中内容，请手动复制";
-    }
+    return copyVisible(node, summary ? "工作摘要已复制" : "已复制任务指令");
   }
   let taskTimer,
     taskRequest = 0;

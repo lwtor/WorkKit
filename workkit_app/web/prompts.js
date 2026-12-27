@@ -40,17 +40,7 @@ function promptGuide() {
         .join("") +
       '</select></label><label>消息预览<textarea id="promptText" rows="3" readonly></textarea></label><p id="promptHint"></p>',
     save("复制提示语"),
-    async () => {
-      const field = $("promptText");
-      try {
-        await navigator.clipboard.writeText(field.value);
-        toast("已复制，请在 Codex 中确认后发送");
-      } catch {
-        field.focus();
-        field.select();
-        toast("已选中提示语，请手动复制");
-      }
-    },
+    () => copyVisible($("promptText"), "已复制，请在 Codex 中确认后发送"),
   );
   const select = $("promptKind");
   select.onchange = () => {
@@ -61,4 +51,62 @@ function promptGuide() {
   };
   select.onchange();
   select.focus();
+}
+
+async function copyVisible(node, message) {
+  const value = node.value ?? node.textContent;
+  try {
+    await navigator.clipboard.writeText(value);
+    if (node.isConnected) toast(message);
+  } catch {
+    if (!node.isConnected) return;
+    if (typeof node.select === "function") {
+      node.focus();
+      node.select();
+    } else {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const selection = getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+    toast("已选中内容，请手动复制");
+  }
+}
+
+function skillPrompt(skill) {
+  const source = skill.key.split("/")[0];
+  const name = skill.key.split("/").at(-1).split("@")[0];
+  const valid = /^[a-zA-Z0-9._-]{1,100}$/.test(name);
+  const label = valid ? name : "我选择的技能";
+  dialog(
+    "写提示语 · " + name,
+    note(
+      (source === "插件缓存"
+        ? "这是插件缓存，当前会话可能无法调用。"
+        : "请先确认技能来源可信。") +
+        "只生成文字，不会执行技能或记录使用次数。",
+    ) +
+      '<p class="gap">' +
+      E(skill.intro || "可先查看详情了解用途。") +
+      "</p>" +
+      '<label>想完成什么？<textarea id="skillGoal" maxlength="600" rows="3" placeholder="例如：把本周提交记录整理成一页周报"></textarea></label>' +
+      '<label>发送前预览<textarea readonly id="skillPreview" rows="5"></textarea></label>',
+    save("复制提示语"),
+    () => copyVisible($("skillPreview"), "已复制，请在目标会话确认后发送"),
+  );
+  const goal = $("skillGoal");
+  goal.oninput = () => {
+    const task = goal.value.trim();
+    $("skillPreview").value = task
+      ? "请先确认当前会话能否使用「" +
+        label +
+        "」。如果可用，请用它完成以下任务。如果不可用，请说明缺少什么。\n" +
+        task
+      : "请检查当前会话能否使用「" +
+        label +
+        "」，说明它适合解决的问题，并给我一个使用示例。";
+    $("feedback").textContent = "";
+  };
+  goal.oninput();
 }

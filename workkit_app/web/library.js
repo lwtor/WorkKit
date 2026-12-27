@@ -45,6 +45,7 @@ function results() {
             (x.favorite ? pill("已收藏") : "") +
               (x.category ? pill(x.category, "neutral") : "") +
               (x.tags || []).map((t) => pill("#" + t, "neutral")).join("") +
+              btn("写提示语", "skillprompt:" + i, "primary") +
               btn("检查", "skillcheck:" + i, "thin") +
               btn("整理", "organize:" + i, "thin") +
               (multiple ? pill("同名", "warn") : "") +

@@ -47,7 +47,7 @@ function render() {
       ),
     skills: () =>
       title(
-        "按来源查找技能。同名提示仅比较名称，插件缓存不代表已启用。",
+        "选择技能，点「写提示语」描述目标，复制到 Codex。插件缓存不代表已启用。",
         btn("批量收藏", "bulkfav") + btn("技能包版本", "packages"),
       ) +
       panel(

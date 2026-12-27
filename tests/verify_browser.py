@@ -96,6 +96,11 @@ def check(port, smoke=False):
             click("packages")
             page.get_by_text("暂未导入完整技能包").wait_for()
             page.keyboard.press("Escape")
+            click("skillprompt:0")
+            page.fill("#skillGoal", "核对版本说明")
+            prompt = page.input_value("#skillPreview")
+            assert "example" in prompt and "核对版本说明" in prompt and "fixture" not in prompt
+            page.keyboard.press("Escape")
             click("skillcheck:0")
             page.locator("#modal").get_by_text("缺少元数据区", exact=False).wait_for()
             page.keyboard.press("Escape")

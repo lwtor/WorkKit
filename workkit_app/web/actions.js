@@ -128,6 +128,7 @@ async function dispatch(a) {
   if (k === "pkgdiff") return dialogFn(k, Number(n));
   if (k === "backupplan") return backupPlan();
   if (k === "packages") return packageHistory();
+  if (k === "skillprompt") return skillPrompt(data.skills[n]);
   if (k == "skill") {
     const s = data.skills[n],
       x = await api("detail", { local: true, key: s.key }),
