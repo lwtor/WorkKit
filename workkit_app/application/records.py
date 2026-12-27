@@ -310,6 +310,7 @@ def search_memories(db: Connection, options: dict[str, Any], limit: int = 25) ->
             "偏好",
             "已暂停",
             "长期未注入",
+            "项目知识",
             "任务",
             "进度",
             "下一步",

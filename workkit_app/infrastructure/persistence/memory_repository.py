@@ -134,8 +134,10 @@ def search(
     conditions: list[str] = []
     values: list[str] = []
     if category in ("偏好", "任务"):
-        conditions.append("kind='pref'" if category == "偏好" else "kind!='pref'")
-    elif category in ("进度", "下一步", "约束", "决策", "待办"):
+        conditions.append(
+            "kind='pref'" if category == "偏好" else "kind not in ('pref','项目知识')"
+        )
+    elif category in ("项目知识", "进度", "下一步", "约束", "决策", "待办"):
         conditions.append("kind=?")
         values.append(category)
     elif category == "已暂停":

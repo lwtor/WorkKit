@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from workkit_app import VERSION as VERSION
-from workkit_app.application import flow_handoff, review_habit
+from workkit_app.application import flow_handoff, knowledge, review_habit
 from workkit_app.application.tasks import OPEN_TASKS, resolve, task_lines
 from workkit_app.domain.context import HEADER, render, size
 from workkit_app.domain.identity import digest as digest
@@ -499,6 +499,10 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
             return {}
         if "不要保存" in p or "不要记录" in p or PRIVATE.search(p):
             return {}
+        notice = knowledge.record(db, w, p)
+        if notice:
+            db.execute("update turns set used=? where sid=? and tid=?", (size(notice), s, t))
+            return {"hookSpecificOutput": {"hookEventName": e, "additionalContext": notice}}
         records = re.findall(r"^(约束|待办|进度|下一步|决策)[：:][ \t]*(.+)$", p, re.M)
         match = PAGE.search(p)
         task = None
@@ -528,6 +532,11 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
             )
             task = None
             if not (PRIVATE.search(p) or TRANSFORM.search(p) or records):
+                evidence = knowledge.lookup(db, w, d["cwd"], p)
+                if knowledge.BRIEF.search(p) or knowledge.LOOKUP.fullmatch(p):
+                    parts = evidence + parts
+                else:
+                    parts.extend(evidence)
                 hint = review_habit.suggest(db, w, d["cwd"], p)
                 if hint:
                     parts.insert(0, hint)

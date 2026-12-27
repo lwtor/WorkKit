@@ -1,0 +1,180 @@
+"""Read-only project brief from current files and scoped, active task evidence."""
+
+import re
+from pathlib import Path
+from sqlite3 import Connection
+
+from workkit_app.domain.identity import digest
+from workkit_app.domain.privacy import PRIVATE, SECRET
+from workkit_app.domain.recall import query_terms
+from workkit_app.infrastructure.repository_identity import root_for
+
+BRIEF = re.compile(
+    r"(?:项目概览|项目知识库|项目知识|项目架构|项目技术栈|项目用的什么技术|(?:介绍|了解|熟悉|梳理|总结|分析|看看)(?:一下|下)?(?:这个|当前|本)?项目|这个项目.{0,8}技术栈)"
+)
+LOOKUP = re.compile(
+    r"(?:查找|搜索|查询|查看|回顾)?(?:项目知识库?|项目决策|项目约束|技术决策|项目经验)[：:\s]*(.*)"
+)
+DEVELOP = re.compile(r"重构|开发|实现|修复|改造|优化|设计|迁移|调整|排查|升级|为什么|为何")
+MARKERS = {
+    "pyproject.toml": "Python",
+    "requirements.txt": "Python",
+    "package.json": "Node.js 生态",
+    "Cargo.toml": "Rust",
+    "go.mod": "Go",
+    "pom.xml": "Maven",
+    "build.gradle": "Gradle",
+    "build.gradle.kts": "Gradle Kotlin DSL",
+    "pubspec.yaml": "Dart",
+    "Package.swift": "Swift",
+    "CMakeLists.txt": "CMake",
+    "Gemfile": "Ruby",
+    "composer.json": "PHP",
+    "Dockerfile": "Docker",
+}
+GUIDES = (
+    "README.md",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/GUIDE.md",
+    "docs/ARCHITECTURE.md",
+    "docs/VERSIONING.md",
+    "verify_all.py",
+    "Makefile",
+    "gradlew",
+)
+
+
+def present(root: Path, name: str) -> bool:
+    try:
+        path = root / name
+        return not path.parent.is_symlink() and not path.is_symlink() and path.is_file()
+    except OSError:
+        return False
+
+
+def brief(cwd: str) -> list[str]:
+    root = root_for(cwd) or Path(cwd)
+    files = [f"{label}（{file}）" for file, label in MARKERS.items() if present(root, file)]
+    guides = [file for file in GUIDES if present(root, file)]
+    lines = []
+    if files:
+        lines.append("当前目录或仓库根目录发现的构建线索：" + "、".join(files))
+    if guides:
+        lines.append("可核对的文档及工具入口：" + "、".join(guides))
+    return lines
+
+
+FACT = re.compile(r"记下项目知识[：:]\s*(.{4,240})")
+CORRECT = re.compile(r"更正项目知识[ #]*(\d{1,18})[-－]([a-f0-9]{8})[：:]\s*(.{4,240})")
+
+
+def record(db: Connection, scope: str, prompt: str) -> str:
+    correction = CORRECT.fullmatch(prompt)
+    new = FACT.fullmatch(prompt)
+    if correction:
+        body = correction[3].strip()
+    elif new:
+        body = new[1].strip()
+    else:
+        return ""
+    if (
+        len(body) < 4
+        or PRIVATE.search(body)
+        or SECRET.search(body)
+        or not body.isprintable()
+        or body.endswith(("?", "？"))
+    ):
+        return "未写入项目知识。请使用明确、简短且不含敏感信息的陈述。"
+    if correction:
+        row = db.execute(
+            "select body from events where id=? and scope=? and kind='项目知识'",
+            (correction[1], scope),
+        ).fetchone()
+        if not row or digest(row[0])[:8] != correction[2]:
+            return "未更改：记录已变化或不属于当前项目，请先查询项目知识库。"
+        if db.execute(
+            "select 1 from events where scope=? and kind='项目知识' and body=? and id!=?",
+            (scope, body, correction[1]),
+        ).fetchone():
+            return "未更改：当前项目已有相同知识。"
+        db.execute("update events set body=? where id=?", (body, correction[1]))
+    db.execute(
+        "insert or ignore into events(scope,sid,kind,body) values(?,'knowledge','项目知识',?)",
+        (scope, body),
+    )
+    ref = db.execute(
+        "select id from events where scope=? and kind='项目知识' and body=?", (scope, body)
+    ).fetchone()[0]
+    return f"已保存到当前项目知识库 #{ref}-{digest(body)[:8]}。"
+
+
+def lookup(db: Connection, scope: str, cwd: str, prompt: str) -> list[str]:
+    if len(prompt) > 300 or "\n" in prompt or PRIVATE.search(prompt) or SECRET.search(prompt):
+        return []
+    query = LOOKUP.fullmatch(prompt)
+    overview = bool(BRIEF.search(prompt)) and not query
+    if not query and not overview and not DEVELOP.search(prompt):
+        return []
+    topic = query[1].strip("。！？? ") if query else prompt
+    include_all = overview or bool(query and not topic)
+    result = brief(cwd) if include_all and BRIEF.search(prompt) else []
+    terms = set(query_terms(topic)) - {
+        "项目",
+        "开发",
+        "实现",
+        "优化",
+        "重构",
+        "设计",
+        "技术",
+        "修改",
+        "修复",
+        "改造",
+        "调整",
+        "升级",
+        "迁移",
+    }
+    if not terms and not include_all:
+        return result
+    if "决策" not in prompt and "约束" not in prompt:
+        facts = db.execute(
+            "select id,body from events where scope=? and kind='项目知识' order by id desc limit 160",
+            (scope,),
+        )
+        ranked = []
+        for ref, body in facts:
+            if PRIVATE.search(body) or SECRET.search(body) or not body.isprintable():
+                continue
+            score = len(terms.intersection(query_terms(body)))
+            if include_all or score:
+                ranked.append((score, ref, body))
+        for _, ref, body in sorted(ranked, reverse=True)[: 5 if include_all or query else 2]:
+            result.append(f"用户记录的项目知识 #{ref}-{digest(body)[:8]}：{body}")
+    rows = db.execute(
+        """select e.id,e.sid,e.kind,e.body from events e
+        join task_index t on e.scope=t.scope and e.sid=t.task
+        where e.scope=? and t.archived=0 and e.kind in ('决策','约束')
+        and length(e.body) between 4 and 240 order by e.id desc limit 160""",
+        (scope,),
+    )
+    candidates = []
+    for ref, sid, kind, body in rows:
+        if PRIVATE.search(body) or SECRET.search(body) or not body.isprintable():
+            continue
+        if ("项目约束" in prompt and kind != "约束") or ("决策" in prompt and kind != "决策"):
+            continue
+        matched = terms.intersection(query_terms(body))
+        if include_all or (
+            matched
+            and (query or len(matched) >= 2 or any(x.isascii() and len(x) > 2 for x in matched))
+        ):
+            candidates.append((len(matched), ref, sid, kind, body))
+    seen = set()
+    for _, ref, sid, kind, body in sorted(candidates, reverse=True):
+        if body in seen:
+            continue
+        seen.add(body)
+        result.append(f"已有任务 {sid[:12]} 的{kind}记录 #{ref}（需核实现状）：{body}")
+        if len(seen) >= (5 if query or overview else 2):
+            break
+    return result
