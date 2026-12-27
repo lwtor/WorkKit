@@ -18,6 +18,8 @@ from workkit_app.application import (
     flow_handoff,
     flows,
     knowledge,
+    lifecycle,
+    retrospective,
     skill_profiles,
     task_editor,
     workspace_data,
@@ -246,6 +248,9 @@ def job_worker(op):
 
 
 LOCAL_ACTIONS = {
+    "knowledge-evidence",
+    "knowledge-change",
+    "knowledge-list",
     "distill-preview",
     "project-label",
     "history-scan",
@@ -300,6 +305,17 @@ def action(db, d):
             "本机模式未启用此操作",
         )
     body = d.get("body", "").strip()
+    if op == "knowledge-evidence":
+        check(isinstance(d.get("scope"), str) and isinstance(key, str), "条目无效")
+        return dict(text=retrospective.original(db, d["scope"], key, CODEX, wk.project_scope))
+    if op == "knowledge-change":
+        return lifecycle.change(db, d)
+    if op == "knowledge-list":
+        check(
+            isinstance(d.get("scope"), str) and project_names.known_scope(db, CODEX, d["scope"]),
+            "项目已变化",
+        )
+        return dict(items=lifecycle.entries(db, d["scope"]))
     if op == "distill-preview":
         return knowledge.preview(d.get("sample"), d.get("question"))
     if op == "skill-check":

@@ -157,7 +157,7 @@ def lookup(
     if not terms and not include_all:
         return result
     facts = db.execute(
-        "select id,body,sid from events where scope=? and kind='项目知识' order by id desc limit 160",
+        "select id,body,sid from events where scope=? and kind='项目知识' and id in (select ref from knowledge_status where active=1) order by id desc limit 160",
         (scope,),
     )
     ranked = []
@@ -235,7 +235,7 @@ def accumulate(db: Connection, scope: str, prompt: str) -> bool:
 
 
 def summary(db: Connection) -> dict[str, Any]:
-    visible = """kind='项目知识' and sid like 'auto:%' and not exists (select 1 from sync_config where key in ('local.exclude.'||scope,'local.archived.'||scope))"""
+    visible = """id in (select ref from knowledge_status where active=1) and kind='项目知识' and sid like 'auto:%' and not exists (select 1 from sync_config where key in ('local.exclude.'||scope,'local.archived.'||scope))"""
     total, projects = db.execute(
         "select count(*),count(distinct scope) from events where " + visible
     ).fetchone()

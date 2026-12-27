@@ -69,3 +69,36 @@ def evidence(
         except OSError:
             continue
     return found
+
+
+def original(
+    db: Connection, scope: str, source: str, home: Path, resolve: Callable[[Connection, str], str]
+) -> str:
+    """Resolve a citation again at click time; never expose a different scope's transcript."""
+    if not db.execute(
+        "select 1 from note_sources where scope=? and source=? and origin='会话复盘'",
+        (scope, source),
+    ).fetchone():
+        return ""
+    end = time.monotonic() + 1.5
+    for meta, file, cwd in discover(home):
+        if time.monotonic() > end or resolve(db, cwd) != scope:
+            continue
+        try:
+            for text in user_messages(file):
+                if time.monotonic() > end:
+                    return ""
+                if (
+                    not 8 <= len(text.strip()) <= 650
+                    or SECRET.search(text)
+                    or PRIVATE.search(text)
+                    or SKIP.search(text)
+                ):
+                    continue
+                for part in re.split(r"[。\n]", text):
+                    piece = part.strip()
+                    if digest(meta["key"] + "|" + piece)[:10] == source:
+                        return piece
+        except OSError:
+            continue
+    return ""

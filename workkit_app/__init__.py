@@ -1,3 +1,3 @@
 """WorkKit public version, usable without optional dependencies."""
 
-VERSION = "2.44.0"
+VERSION = "2.45.0"

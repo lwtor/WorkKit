@@ -1,6 +1,8 @@
 """SQLite memory queries. The calling use case owns the transaction."""
 
+import re
 import sqlite3
+import unicodedata
 
 
 def clear_terms(db: sqlite3.Connection, ref: int) -> sqlite3.Cursor:
@@ -196,11 +198,34 @@ def pin_knowledge(db: sqlite3.Connection, ref: int) -> None:
 
 def upsert_fact(db: sqlite3.Connection, scope: str, field: str, value: str) -> None:
     body = f"{field}：{value}"
+
+    def normalized(text: str) -> str:
+        return re.sub(r"[\s。！!]+", "", unicodedata.normalize("NFKC", text)).casefold()
+
     auto = "auto:" + field
+    for existing, source in db.execute(
+        "select body,sid from events where scope=? and kind='项目知识'", (scope,)
+    ):
+        if normalized(existing) == normalized(body):
+            return
+        if source.startswith(("manual:", "auto:")) and normalized(
+            source.split(":", 1)[1]
+        ) == normalized(field):
+            field = source.split(":", 1)[1]
+            auto = "auto:" + field
+            body = field + "：" + value
+            break
     prior = db.execute(
         "select id,body,sid from events where scope=? and kind='项目知识' and sid in (?,?)",
         (scope, auto, "manual:" + field),
     ).fetchone()
+    if (
+        prior
+        and db.execute(
+            "select 1 from knowledge_status where ref=? and active=0", (prior[0],)
+        ).fetchone()
+    ):
+        return
     if prior and (prior[2] != auto or prior[1] == body or prior[1].startswith(body + "（")):
         return
     if db.execute(

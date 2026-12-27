@@ -93,7 +93,28 @@ REPO = """
 create table repo_heads(scope text,repo text,revision text,observed integer,name text,commits text,primary key(scope,repo));
 create table repo_files(scope text,repo text,path text,blob text,kind text,summary text,primary key(scope,repo,path));
 """
-MIGRATIONS = (BASELINE, USAGE, HISTORY, SKILL_PROFILES, EVIDENCE, REPO)
+LIFECYCLE = """
+create table knowledge_status(ref integer primary key,active integer not null default 1,modified integer not null,seq integer not null default 1);
+create table knowledge_history(ref integer,version integer,body text,replaced integer,primary key(ref,version));
+insert into knowledge_status(ref,modified) select id,coalesce((select max(observed) from note_sources where ref=e.id),0) from events e where kind='项目知识';
+create trigger knowledge_new after insert on events when new.kind='项目知识' begin
+ insert into knowledge_status(ref,modified) values(new.id,cast(strftime('%s','now') as integer));
+end;
+create trigger knowledge_change after update of body on events when old.kind='项目知识' and old.body!=new.body begin
+ insert into knowledge_history select old.id,seq,old.body,cast(strftime('%s','now') as integer) from knowledge_status where ref=old.id;
+ update knowledge_status set modified=cast(strftime('%s','now') as integer),seq=seq+1 where ref=old.id;
+end;
+create trigger knowledge_remove after delete on events when old.kind='项目知识' begin
+ delete from knowledge_history where ref=old.id;
+ delete from knowledge_status where ref=old.id;
+end;
+create table repo_history(scope text,repo text,revision text,observed integer,name text,commits text,primary key(scope,repo,revision));
+create trigger record_repo after insert on repo_heads begin
+ insert or ignore into repo_history values(new.scope,new.repo,new.revision,new.observed,new.name,new.commits);
+end;
+insert into repo_history select * from repo_heads;
+"""
+MIGRATIONS = (BASELINE, USAGE, HISTORY, SKILL_PROFILES, EVIDENCE, REPO, LIFECYCLE)
 
 
 def version(db: Connection) -> int:

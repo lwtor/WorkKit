@@ -23,6 +23,7 @@ WEB_SCRIPTS = (
 )
 
 LOCAL_FILES = (
+    "workkit_app/application/lifecycle.py",
     "workkit_app/application/repo_knowledge.py",
     "workkit_app/infrastructure/repository_scan.py",
     "workkit_app/application/retrospective.py",
