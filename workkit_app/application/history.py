@@ -20,39 +20,55 @@ class SessionMeta(TypedDict):
     updated: int
 
 
-def discover(home: Path) -> list[tuple[SessionMeta, Path, str]]:
-    rows: list[tuple[SessionMeta, Path, str]] = []
-    for file in home.glob("sessions/*/*/*/*.jsonl"):
-        try:
-            if linked_path(home, file.relative_to(home)) or not file.is_file():
-                continue
-            stat = file.stat()
-            with file.open("rb") as stream:
-                first = json.loads(stream.readline(2**20))
-            cwd = first["payload"]["cwd"]
-            if (
-                first["type"] != "session_meta"
-                or not isinstance(cwd, str)
-                or "\x00" in cwd
-                or not Path(cwd).is_absolute()
-            ):
-                continue
-            key = wk.digest(str(file))
-            rows.append(
-                (
-                    SessionMeta(
-                        key=key,
-                        project=Path(cwd).name or "/",
-                        group=wk.digest(cwd)[:12],
-                        updated=int(stat.st_mtime),
-                    ),
-                    file,
-                    cwd,
-                )
-            )
-        except (ValueError, TypeError, KeyError, OSError):
-            continue
-    return sorted(rows, key=lambda row: row[0]["updated"], reverse=True)
+SessionRow = tuple[SessionMeta, Path, str]
+# Only paths from the latest complete discovery, never bodies or project labels.
+# Replace as a whole so concurrent requests see a consistent snapshot.
+_index: tuple[Path | None, dict[str, Path]] = (None, {})
+
+
+def read_header(home: Path, file: Path) -> SessionRow | None:
+    try:
+        if linked_path(home, file.relative_to(home)) or not file.is_file():
+            return None
+        stat = file.stat()
+        with file.open("rb") as stream:
+            first = json.loads(stream.readline(2**20))
+        cwd = first["payload"]["cwd"]
+        if (
+            first["type"] != "session_meta"
+            or not isinstance(cwd, str)
+            or "\x00" in cwd
+            or not Path(cwd).is_absolute()
+        ):
+            return None
+        meta = SessionMeta(
+            key=wk.digest(str(file)),
+            project=Path(cwd).name or "/",
+            group=wk.digest(cwd)[:12],
+            updated=int(stat.st_mtime),
+        )
+        return meta, file, cwd
+    except (ValueError, TypeError, KeyError, OSError, RecursionError):
+        return None
+
+
+def discover(home: Path) -> list[SessionRow]:
+    global _index
+    rows = [row for file in home.glob("sessions/*/*/*/*.jsonl") if (row := read_header(home, file))]
+    rows.sort(key=lambda row: (row[0]["updated"], row[0]["key"]), reverse=True)
+    _index = (home, {m["key"]: p for m, p, _ in rows})
+    return rows
+
+
+def lookup(home: Path, keys: list[str]) -> Iterator[SessionRow]:
+    indexed_home, index = _index
+    if indexed_home != home:
+        yield from (r for r in discover(home) if r[0]["key"] in keys)
+        return
+    for key in dict.fromkeys(keys):
+        path = index.get(key)
+        if path and (row := read_header(home, path)) and row[0]["key"] == key:
+            yield row
 
 
 def short_lines(file: Path) -> Iterator[bytes]:
@@ -126,7 +142,9 @@ def candidates(file: Path) -> Iterator[tuple[str, str]]:
 
 
 def review(db: Connection, home: Path, key: str, selected: object = None) -> dict[str, Any]:
-    for meta, file, cwd in discover(home):
+    if not isinstance(key, str):
+        raise ValidationError("无效的会话编号")
+    for meta, file, cwd in lookup(home, [key]):
         if meta["key"] == key:
             break
     else:
@@ -191,7 +209,7 @@ def summaries(home: Path, keys: object) -> dict[str, Any]:
         or not all(isinstance(k, str) for k in keys)
     ):
         raise ValidationError("请选择 1 至 8 个会话")
-    available = {m["key"]: (m, p) for m, p, _ in discover(home)}
+    available = {m["key"]: (m, p) for m, p, _ in lookup(home, keys)}
     rows = []
     skipped = 0
     for key in dict.fromkeys(keys):

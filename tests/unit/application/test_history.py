@@ -124,3 +124,31 @@ def test_discovered_preference_scopes(db, workspace):
         records.change_memory(db, payload | dict(scope="unknown"), codex=workspace)
     db.execute("insert into projects values('alias',?)", (scope,))
     assert dict(scope=scope, name="alias") in history.workspace_index(db, workspace)[1]
+
+
+def test_index_rechecks_headers_and_links(workspace, monkeypatch):
+    from workkit_app.application import history
+
+    folder = workspace / "sessions/2026/12/27"
+    folder.mkdir(parents=True)
+    header = json.dumps(dict(type="session_meta", payload=dict(cwd="/tmp/sample"))) + "\n"
+    for n in range(12):
+        (folder / f"{n}.jsonl").write_text(header)
+    rows = discover(workspace)
+    key, path, _ = rows[0]
+    calls = []
+    original = history.read_header
+
+    def count(home, file):
+        calls.append(file)
+        return original(home, file)
+
+    monkeypatch.setattr(history, "read_header", count)
+    assert history.summaries(workspace, [key["key"]]) == dict(rows=[], skipped=0)
+    assert calls == [path]
+    path.write_text(header.replace("sample", "changed"))
+    assert next(history.lookup(workspace, [key["key"]]))[0]["project"] == "changed"
+    path.unlink()
+    path.symlink_to(rows[1][1])
+    assert history.summaries(workspace, [key["key"]])["skipped"] == 1
+    assert not list(history.lookup(workspace / "other", [key["key"]]))
