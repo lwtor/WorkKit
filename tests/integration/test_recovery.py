@@ -158,14 +158,28 @@ def test_daily_backup_does_not_remove_or_replace(db, workspace, tmp_path_factory
     from workkit_app.infrastructure.snapshots import daily_backup
 
     parent = tmp_path_factory.mktemp("daily")
-    old = parent / "workkit-2001-01-01"
+    initial = daily_backup(workspace, parent)
+    assert initial["created"]
+    old = parent / (initial["folder"][:-10] + "2001-01-01")
     backup(workspace, old)
     (parent / "workkit-2001-01-02").mkdir()
     first = daily_backup(workspace, parent)
-    assert first["created"] and first["verified"] and first["review"] == [old.name]
+    assert not first["created"] and first["verified"] and first["review"] == [old.name]
     assert old.is_dir() and not daily_backup(workspace, parent)["created"]
     manifest = parent / first["folder"] / "manifest.json"
     manifest.write_text("invalid")
     with pytest.raises(ValueError):
         daily_backup(workspace, parent)
     assert manifest.read_text() == "invalid"
+
+
+def test_daily_backup_separates_workspaces(db, workspace, tmp_path_factory):
+    from workkit_app.infrastructure.database import connect
+    from workkit_app.infrastructure.snapshots import daily_backup
+
+    parent = tmp_path_factory.mktemp("daily-shared")
+    other = tmp_path_factory.mktemp("second")
+    first = daily_backup(workspace, parent)
+    with closing(connect(other)):
+        second = daily_backup(other, parent)
+    assert second["created"] and second["folder"] != first["folder"]

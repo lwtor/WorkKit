@@ -245,17 +245,19 @@ def daily_backup(home: Path, parent: Path, keep: int = 7) -> dict[str, Any]:
     ):
         raise ValueError("Choose a private directory outside WorkKit and keep 1 to 3650 days")
     today = date.today()
-    target = parent / ("workkit-" + today.isoformat())
+    identity = hashlib.sha256(os.fsencode(os.path.normcase(str(home.resolve())))).hexdigest()[:16]
+    prefix = f"workkit-{identity}-"
+    target = parent / (prefix + today.isoformat())
     created = not target.exists()
     if created:
         backup(home, target)
     report = rehearse(target, None, home)
     review = []
-    for entry in parent.glob("workkit-????-??-??"):
+    for entry in parent.glob(prefix + "????-??-??"):
         if linked(entry) or not entry.is_dir():
             continue
         try:
-            day = date.fromisoformat(entry.name[8:])
+            day = date.fromisoformat(entry.name[len(prefix) :])
             if (today - day).days < keep:
                 continue
             verify_backup(entry)
