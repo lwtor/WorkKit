@@ -126,6 +126,7 @@ const {
         "<p>复制后在对应项目的 Codex 会话里发送。" +
         (x.archived ? "重开后再按编号恢复。" : "") +
         "</p>" +
+        taskSkillSuggestions(x) +
         (notes || blank("暂无任务记录")),
       paging,
       () => {},

@@ -243,3 +243,55 @@ async function checkSkill(skill) {
     btn("关闭", "close"),
   );
 }
+
+function taskSkillSuggestions(task) {
+  const input = [task.title, ...task.notes.map((n) => n.body)]
+    .join(" ")
+    .toLowerCase();
+  const words = new Set(input.match(/[a-z0-9]{2,}/g) || []);
+  const matches = data.skills
+    .flatMap((s, index) => {
+      if (s.key.startsWith("插件缓存/")) return [];
+      const names = s.key.split("/").at(-1).split(/[-_]/);
+      const labels = [...(s.tags || []), s.category, ...names].filter(
+        (x) => x && x.length >= 2,
+      );
+      const terms = [
+        ...new Set(
+          labels.filter((t) =>
+            /^[a-z0-9]+$/i.test(t)
+              ? words.has(t.toLowerCase())
+              : input.includes(t.toLowerCase()),
+          ),
+        ),
+      ];
+      return terms.length ? [{ s, index, terms }] : [];
+    })
+    .sort(
+      (a, b) =>
+        b.terms.length - a.terms.length ||
+        Number(!!b.s.favorite) - Number(!!a.s.favorite),
+    )
+    .slice(0, 3);
+  if (!matches.length) return "";
+  return (
+    '<details class="flowDetails" id="suggestions"><summary>相关技能 · ' +
+    matches.length +
+    "</summary>" +
+    matches
+      .map(
+        ({ s, index, terms }) =>
+          "<p>" +
+          E(s.key) +
+          " · 匹配 " +
+          E(terms.join("、")) +
+          " " +
+          btn("检查", "skillcheck:" + index, "thin") +
+          " " +
+          btn("查看", "skill:" + index, "thin") +
+          "</p>",
+      )
+      .join("") +
+    "</details>"
+  );
+}
