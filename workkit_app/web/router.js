@@ -19,12 +19,13 @@ function render() {
         '<div class="gap">' +
           (filter === "跨设备"
             ? ""
-            : '<input class="search" id="scope" aria-label="筛选项目范围" list="scopes" placeholder="全局、项目或范围编号前缀" maxlength="64" value="' +
+            : '<input class="search" id="scope" aria-label="筛选项目范围" list="scopes" placeholder="选择工作目录、全局或输入范围编号" maxlength="64" value="' +
               E(memScope) +
               '"><datalist id="scopes"><option value="全局"></option>' +
               data.projects
                 .map(
-                  (p) => `<option value="${E(p.scope)}">${E(p.name)}</option>`,
+                  (p) =>
+                    `<option value="${E(p.name)}">${E(p.scope.slice(0, 8))}</option>`,
                 )
                 .join("") +
               "</datalist>") +

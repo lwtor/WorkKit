@@ -4,10 +4,11 @@ import json
 import re
 import secrets
 import time
+from pathlib import Path
 from sqlite3 import Connection
 from typing import Any
 
-from workkit_app.application import flows
+from workkit_app.application import flows, history
 from workkit_app.application import sessions as wk
 from workkit_app.diagnostics import RevisionConflict, ValidationError
 from workkit_app.domain.recall import opposites
@@ -212,7 +213,7 @@ def preference_details(db: Connection, d: dict[str, Any]) -> dict[str, Any]:
     return dict(conflicts=conflicts, history=history)
 
 
-def change_memory(db: Connection, d: dict[str, Any]) -> None:
+def change_memory(db: Connection, d: dict[str, Any], *, codex: Path | None = None) -> None:
     op = d["op"]
     body = d.get("body", "").strip()
     if op == "memory":
@@ -227,9 +228,15 @@ def change_memory(db: Connection, d: dict[str, Any]) -> None:
         scope = d.get("scope", "global")
         if not (
             scope == "global"
-            or (isinstance(scope, str) and mem_store.project(db, scope).fetchone())
+            or (
+                isinstance(scope, str)
+                and (
+                    mem_store.project(db, scope).fetchone()
+                    or (codex is not None and history.known_scope(db, codex, scope))
+                )
+            )
         ):
-            raise ValidationError("请先登记项目别名")
+            raise ValidationError("项目未找到，请刷新后重新选择")
         check(
             not mem_store.has_policy(db, scope, body).fetchone(),
             "该偏好已存在，请直接编辑已有记录",

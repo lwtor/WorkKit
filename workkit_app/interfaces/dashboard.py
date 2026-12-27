@@ -177,15 +177,10 @@ def state(db):
     active = db.execute("select count(*) from task_index where archived=0").fetchone()[0]
     if LOCAL_ONLY:
         cfg = {"mode": cfg.get("mode", "balanced")}
-    projects = [
-        dict(name=n, scope=w)
-        for n, w in db.execute("select alias,scope from projects order by alias")
-    ]
+    sessions, projects = archive.workspace_index(db, CODEX)
     return dict(
         projects=projects,
-        sessions=[
-            dict(m, scope=wk.project_scope(db, cwd)) for m, _, cwd in archive.discover(CODEX)
-        ],
+        sessions=sessions,
         localOnly=LOCAL_ONLY,
         activeCount=active,
         starters=starters,
@@ -356,11 +351,7 @@ def action(db, d):
     if op == "explain":
         scope, mode, query = d.get("scope", "global"), d.get("mode", "balanced"), d.get("query")
         check(
-            isinstance(scope, str)
-            and (
-                scope == "global"
-                or db.execute("select 1 from projects where scope=?", (scope,)).fetchone()
-            ),
+            isinstance(scope, str) and (scope == "global" or archive.known_scope(db, CODEX, scope)),
             "未知项目",
         )
         check(
@@ -421,7 +412,7 @@ def action(db, d):
                 check(isinstance(key, str) and key in skills(), "技能已移除，请刷新")
                 skill_profiles.record(db, key, d)
             elif op in ("memory", "forget"):
-                change_memory(db, d)
+                change_memory(db, d, codex=CODEX)
             elif op == "handoff":
                 check(d["kind"] in ("共享偏好", "共享交接", "取消共享"))
                 check(re.fullmatch(r"[\w.-]{1,40}", key))

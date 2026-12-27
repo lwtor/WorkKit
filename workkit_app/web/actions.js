@@ -291,7 +291,11 @@ async function editMemory(m) {
         "> 暂停这条偏好的召回</label>"
       : "";
   const details =
-    note("保存到本机 WorkKit，不会同步到私库。") +
+    note(
+      m.id
+        ? "保存到本机 WorkKit，不会同步到私库。"
+        : "只对某个项目有效？请先选择工作目录。本机全局偏好可能在所有项目中召回。",
+    ) +
     scope +
     origin +
     (m.since

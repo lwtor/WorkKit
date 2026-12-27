@@ -101,3 +101,26 @@ def test_oversized_tool_output_and_invalid_directory(workspace):
     path.write_text(header + "\n" + "x" * (2**21) + prompt + "\n" + prompt)
     assert discover(workspace) == []
     assert list(candidates(path)) == [("任务", "核对数据")]
+
+
+def test_discovered_preference_scopes(db, workspace):
+    from workkit_app.application import history, records, sessions
+
+    folder = workspace / "sessions/2026/12/27"
+    folder.mkdir(parents=True)
+    for n in range(2):
+        (folder / f"{n}.jsonl").write_text(
+            json.dumps(dict(type="session_meta", payload=dict(cwd=f"/tmp/{n}/same")))
+        )
+    rows, projects = history.workspace_index(db, workspace)
+    assert len({p["name"] for p in projects}) == 2
+    scope = rows[0]["scope"]
+    payload = dict(op="memory", scope=scope, body="周报优先列出成果")
+    with db:
+        records.change_memory(db, payload, codex=workspace)
+    assert sessions.preferences(db, scope, "周报")
+    assert not sessions.preferences(db, rows[1]["scope"], "周报")
+    with pytest.raises(ValidationError), db:
+        records.change_memory(db, payload | dict(scope="unknown"), codex=workspace)
+    db.execute("insert into projects values('alias',?)", (scope,))
+    assert dict(scope=scope, name="alias") in history.workspace_index(db, workspace)[1]

@@ -183,7 +183,9 @@ const {
                 query: q,
                 category: filter,
                 page: memPage,
-                scope: memScope,
+                scope:
+                  data.projects.find((p) => p.name === memScope)?.scope ||
+                  memScope,
               });
         if (id !== searchId || box !== $("results")) return;
         memRows = result.rows;
