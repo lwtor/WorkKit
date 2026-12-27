@@ -3,6 +3,7 @@
 import os
 import re
 import subprocess
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from workkit_app.domain.identity import digest
@@ -44,3 +45,17 @@ def repository_key(cwd: str) -> str | None:
         return fingerprint(lines[0]) if len(lines) == 1 else None
     except (OSError, ValueError, subprocess.SubprocessError):
         return None
+
+
+def root_for(cwd: str) -> Path | None:
+    """Find the closest checkout without following a worktree's .git pointer."""
+    try:
+        here = Path(cwd).resolve(strict=True)
+        if here.is_dir():
+            for directory in (here, *here.parents):
+                marker = directory / ".git"
+                if marker.is_dir() or marker.is_file():
+                    return directory
+    except (OSError, RuntimeError, ValueError):
+        pass
+    return None

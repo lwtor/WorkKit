@@ -3,10 +3,11 @@
 import json
 from collections.abc import Iterator
 from pathlib import Path
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 from workkit_app.domain.identity import digest
 from workkit_app.infrastructure.files import linked_path
+from workkit_app.infrastructure.repository_identity import fingerprint
 
 
 class SessionMeta(TypedDict):
@@ -14,6 +15,7 @@ class SessionMeta(TypedDict):
     project: str
     group: str
     updated: int
+    repository: NotRequired[str]
 
 
 SessionRow = tuple[SessionMeta, Path, str]
@@ -43,6 +45,10 @@ def read_header(home: Path, file: Path) -> SessionRow | None:
             group=digest(cwd)[:12],
             updated=int(stat.st_mtime),
         )
+        git = first["payload"].get("git")
+        remote = git.get("repository_url") if isinstance(git, dict) else None
+        if isinstance(remote, str) and len(remote) <= 2048 and (repo := fingerprint(remote)):
+            meta["repository"] = repo
         return meta, file, cwd
     except (ValueError, TypeError, KeyError, OSError, RecursionError):
         return None

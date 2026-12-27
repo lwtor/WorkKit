@@ -15,6 +15,7 @@ async function dispatch(a) {
     pendingTaskScope = project.scope;
     return dispatch("go:tasks");
   }
+  if (k === "repoScan") return scanSessions("", n);
   if (k === "scan") return scanSessions(n);
   if (k === "pickpast") return previewPast({ key: n }, true);
   if (k === "backscan") return renderScan();

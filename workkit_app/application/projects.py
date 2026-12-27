@@ -7,6 +7,7 @@ from typing import Any
 
 from workkit_app.application import sessions as wk
 from workkit_app.diagnostics import ValidationError
+from workkit_app.infrastructure.repository_identity import root_for
 from workkit_app.infrastructure.transcripts import discover
 
 PREFIX = "local.project.label."
@@ -21,12 +22,26 @@ def workspace_index(
     }
     scopes: dict[str, str] = {}
     sessions: list[dict[str, Any]] = []
+    roots: dict[str, str] = {}
+    origins: dict[str, set[str]] = {}
     for meta, _, cwd in discover(home):
         if cwd not in scopes:
             scopes[cwd] = wk.project_scope(db, cwd)
         scope = scopes[cwd]
         aliases.setdefault(scope, meta["project"])
-        sessions.append(dict(meta, scope=scope))
+        if cwd not in roots:
+            root = root_for(cwd)
+            roots[cwd] = wk.directory_id(root) if root else ""
+        checkout = roots[cwd]
+        if checkout and "repository" in meta:
+            origins.setdefault(checkout, set()).add(meta["repository"])
+        sessions.append(dict(meta, scope=scope, checkout=checkout))
+    for row in sessions:
+        root_id = row.pop("checkout")
+        if root_id and "repository" not in row:
+            matches = origins.get(root_id, set())
+            if len(matches) <= 1:
+                row["repository"] = next(iter(matches), "local-" + root_id)
     labels = {
         k[len(PREFIX) :]: v
         for k, v in db.execute(

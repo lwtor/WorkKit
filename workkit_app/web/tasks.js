@@ -192,6 +192,18 @@ const {
   }
   function taskView() {
     const group = data.sessions.find((s) => s.scope === taskScope)?.group;
+    const repositories = new Set(
+      data.sessions
+        .filter((s) => s.scope === taskScope && s.repository)
+        .map((s) => s.repository),
+    );
+    const repo = repositories.size === 1 ? [...repositories][0] : null;
+    const related = repo
+      ? data.sessions.filter((s) => s.repository === repo)
+      : [];
+    const across = related.some((s) => s.group !== group)
+      ? btn("同仓库会话（" + related.length + "）", "repoScan:" + repo, "link")
+      : "";
     const suffix = group ? ":" + group : "";
     const chooser = data.projects.length
       ? '<label>工作目录<select id="taskScope"><option value="">全部项目</option>' +
@@ -220,7 +232,7 @@ const {
       ) +
       panel(
         "我的任务",
-        chooser + filterBar(["活跃", "归档", "全部"]),
+        chooser + across + filterBar(["活跃", "归档", "全部"]),
         taskScope ? btn("修改显示名", "projectLabel", "link") : "",
       )
     );

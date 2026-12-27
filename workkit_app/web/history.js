@@ -158,9 +158,11 @@ async function previewPast(s, fromScan = false) {
 }
 
 let scanResult;
-async function scanSessions(group) {
+async function scanSessions(group, repository) {
   const keys = data.sessions
-    .filter((s) => !group || s.group === group)
+    .filter((s) =>
+      repository ? s.repository === repository : !group || s.group === group,
+    )
     .map((s) => s.key);
   dialog(
     "整理历史会话",
