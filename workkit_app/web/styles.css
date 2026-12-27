@@ -1252,3 +1252,169 @@ kbd {
 #distillResult {
   overflow-wrap: anywhere;
 }
+.pk {
+  display: grid;
+  grid-template-columns: 208px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.pkList,
+.pkHero,
+.pkCard {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.pkList {
+  padding: 10px;
+  max-height: 74vh;
+  overflow: auto;
+}
+.pk input {
+  width: 100%;
+  margin-bottom: 10px;
+}
+.pk button[hidden],
+.pk #taskScope {
+  display: none;
+}
+.pkList button,
+.pkTabs button {
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--muted);
+  border-radius: 9px;
+}
+.pkList button {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 8px;
+  margin: 3px 0;
+}
+.pkList b {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  background: var(--soft);
+  border-radius: 8px;
+  color: var(--accent);
+}
+.pkList span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pkList button:hover,
+.pkTabs button:hover {
+  background: var(--soft);
+}
+.pkList button[aria-pressed="true"] {
+  background: var(--mint);
+  color: var(--accent);
+}
+.pkList button[aria-pressed="true"] b {
+  color: white;
+  background: #087568;
+}
+.pkMain {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pkHero {
+  padding: 22px 24px 0;
+  margin-bottom: 16px;
+  background: linear-gradient(115deg, var(--mint), var(--surface) 70%);
+}
+.pkHero h2 {
+  font-size: 25px;
+}
+.pkTabs {
+  display: flex;
+  margin-top: 19px;
+  gap: 18px;
+}
+.pkTabs button {
+  border-radius: 0;
+  padding: 10px 4px 14px;
+  border-bottom: 3px solid transparent;
+}
+.pkTabs button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.pkTabs small,
+.pkCard h3 small {
+  color: var(--accent);
+  background: var(--mint);
+  padding: 3px 7px;
+  border-radius: 6px;
+}
+.pkCard {
+  padding: 16px 21px 10px;
+  margin: 10px 0;
+}
+.pkCard h3 {
+  font-size: 16px;
+}
+.pkCard h3 small {
+  margin-right: 10px;
+  font-size: 12px;
+}
+.pkCard p,
+#pkQuote {
+  margin: 10px 0;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pkCard summary,
+.pk summary {
+  cursor: pointer;
+  padding-bottom: 6px;
+}
+#pkQuote:not(:empty) {
+  background: var(--soft);
+  padding: 14px;
+  border-left: 3px solid var(--accent);
+}
+@media (max-width: 960px) {
+  .pk {
+    display: block;
+  }
+  .pkList {
+    display: none;
+  }
+  .pk #taskScope {
+    display: block;
+    width: 100%;
+    margin-bottom: 12px;
+  }
+  .pkHero {
+    padding: 14px 12px 0;
+  }
+  .pkCard {
+    padding: 14px;
+  }
+  .pkTabs {
+    gap: 2px;
+    justify-content: space-between;
+  }
+  .pkTabs button {
+    min-width: 0;
+    white-space: normal;
+    padding: 8px 2px;
+    font-size: 13px;
+  }
+  .pkTabs small {
+    display: block;
+  }
+  .pk .between {
+    flex-wrap: wrap;
+  }
+}

@@ -19,6 +19,7 @@ from workkit_app.application import (
     flows,
     knowledge,
     lifecycle,
+    repo_knowledge,
     retrospective,
     skill_profiles,
     task_editor,
@@ -190,6 +191,7 @@ def state(db):
     sessions, projects = project_names.workspace_index(db, CODEX)
     return dict(
         projects=projects,
+        projectInfo=repo_knowledge.overview(db),
         sessions=sessions,
         localOnly=LOCAL_ONLY,
         activeCount=active,
@@ -251,6 +253,7 @@ LOCAL_ACTIONS = {
     "knowledge-evidence",
     "knowledge-change",
     "knowledge-list",
+    "repo-list",
     "distill-preview",
     "project-label",
     "history-scan",
@@ -310,11 +313,13 @@ def action(db, d):
         return dict(text=retrospective.original(db, d["scope"], key, CODEX, wk.project_scope))
     if op == "knowledge-change":
         return lifecycle.change(db, d)
-    if op == "knowledge-list":
+    if op in ("knowledge-list", "repo-list"):
         check(
             isinstance(d.get("scope"), str) and project_names.known_scope(db, CODEX, d["scope"]),
             "项目已变化",
         )
+        if op == "repo-list":
+            return repo_knowledge.catalog(db, d["scope"])
         return dict(items=lifecycle.entries(db, d["scope"]))
     if op == "distill-preview":
         return knowledge.preview(d.get("sample"), d.get("question"))

@@ -58,7 +58,7 @@ const {
       panel(
         "继续工作",
         work || workEmpty,
-        btn("任务列表", "go:tasks", "link", "arrow"),
+        btn("任务列表", "allTasks", "link", "arrow"),
       ) +
       panel(
         "待接续流程",
@@ -190,56 +190,7 @@ const {
       }
     }, 120);
   }
-  function taskView() {
-    const group = data.sessions.find((s) => s.scope === taskScope)?.group;
-    const repositories = new Set(
-      data.sessions
-        .filter((s) => s.scope === taskScope && s.repository)
-        .map((s) => s.repository),
-    );
-    const repo = repositories.size === 1 ? [...repositories][0] : null;
-    const related = repo
-      ? data.sessions.filter((s) => s.repository === repo)
-      : [];
-    const across = related.some((s) => s.group !== group)
-      ? btn("同仓库会话（" + related.length + "）", "repoScan:" + repo, "link")
-      : "";
-    const suffix = group ? ":" + group : "";
-    const target = taskScope ? ":project-" + taskScope : "";
-    const chooser = data.projects.length
-      ? '<label>项目<select id="taskScope"><option value="">全部项目</option>' +
-        data.projects
-          .map(
-            (p) =>
-              '<option value="' +
-              E(p.scope) +
-              '" ' +
-              (taskScope === p.scope ? "selected" : "") +
-              ">" +
-              E(p.name) +
-              "</option>",
-          )
-          .join("") +
-        "</select></label>"
-      : "";
-
-    return (
-      title(
-        "按项目主目录查看任务。其他工作目录可在历史会话中查看。",
-        data.projects.length
-          ? (data.sessions.length && (!taskScope || group)
-              ? btn("整理历史会话", "scan" + suffix)
-              : "") + btn("新建任务", "createtask" + target, "primary")
-          : btn("查看创建方法", "prompts"),
-      ) +
-      panel(
-        "我的任务",
-        chooser + across + filterBar(["活跃", "归档", "全部"]),
-        taskScope ? btn("修改显示名", "projectLabel", "link") : "",
-      )
-    );
-  }
-
+  const taskView = projectView;
   const taskCommandFor = (row) =>
     (row.archived ? "重开任务 " : "恢复任务 ") + row.id;
   async function quickTask(index, home) {

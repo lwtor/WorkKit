@@ -93,3 +93,31 @@ def lookup(db: Connection, scope: str, query: str, overview: bool = False) -> li
         if score >= 2 or any(t.isascii() for t in common):
             results.append((score, f"仓库依据 {rev[:8]} · {path}：{summary[:190]}"))
     return [line for _, line in sorted(results, reverse=True)[:3]]
+
+
+def overview(db: Connection) -> dict[str, dict[str, int]]:
+    info: dict[str, dict[str, int]] = {}
+    for scope, kind, total in db.execute("""
+    select scope,'notes',count(*) from events join knowledge_status on ref=events.id where active=1 and kind='项目知识' group by scope
+    union all select scope,'files',count(*) from repo_files group by scope
+    union all select scope,'tasks',count(*) from task_index where archived=0 group by scope
+    """):
+        info.setdefault(scope, {})[kind] = total
+    return info
+
+
+def catalog(db: Connection, scope: str) -> dict[str, Any]:
+    heads = [
+        dict(name=name, revision=revision[:8], commits=json.loads(commits))
+        for name, revision, commits in db.execute(
+            "select name,revision,commits from repo_heads where scope=?", (scope,)
+        )
+    ]
+    files = [
+        dict(path=path, kind=kind, summary=summary)
+        for path, kind, summary in db.execute(
+            "select path,kind,summary from repo_files where scope=? order by path limit 4000",
+            (scope,),
+        )
+    ]
+    return dict(heads=heads, files=files)

@@ -1,5 +1,6 @@
 async function dispatch(a) {
   let [k, n] = a.split(":");
+  if (k.startsWith("pk")) return projectAction(k, n);
   if (k === "distillDemo") return openDistillDemo();
   if (k === "distillRun") return runDistillDemo();
   if (k === "distillExample") return chooseDistillExample(n);
@@ -13,6 +14,10 @@ async function dispatch(a) {
   if (k === "flowSummary")
     return copyVisible($("flowSummary"), "已复制当前步骤摘要");
   if (k === "projectLabel") return editProjectLabel();
+  if (k === "allTasks") {
+    pendingTaskScope = "*";
+    return dispatch("go:tasks");
+  }
   if (k === "projectTasks") {
     const project =
       data.projects.find((p) => "project-" + p.scope === n) ||

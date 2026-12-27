@@ -88,8 +88,9 @@ function render() {
   };
   $("content").innerHTML =
     (data.job.op && !data.job.done ? note("后台操作进行中，请稍候…") : "") +
-    sectionLinks(page()) +
+    (page() === "tasks" ? "" : sectionLinks(page())) +
     bodies[page()]();
+  if (page() === "tasks") loadProject();
   results();
   if ($("q"))
     $("q").oninput = (e) => {
@@ -99,9 +100,7 @@ function render() {
     };
   if ($("taskScope"))
     $("taskScope").onchange = (e) => {
-      taskScope = e.target.value;
-      taskPage = 1;
-      render();
+      return projectAction("pkSelect", e.target.value);
     };
   if ($("scope"))
     $("scope").oninput = (e) => {
@@ -164,6 +163,9 @@ function syncRoute() {
   if ($("modal").open) $("modal").close();
   taskPage = memPage = 1;
   taskScope = page() === "tasks" ? pendingTaskScope : "";
+  projectTab =
+    pendingTaskScope === "*" ? "all" : pendingTaskScope ? "tasks" : "notes";
+  if (projectTab === "all") taskScope = "";
   pendingTaskScope = "";
   memScope = filter = q = "";
   render();

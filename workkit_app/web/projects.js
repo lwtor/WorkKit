@@ -1,0 +1,218 @@
+let projectTab = "notes",
+  projectNotes = [];
+function projectView() {
+  const stats = (s) => data.projectInfo?.[s] || {};
+  const projects = [...data.projects].sort(
+    (a, b) => (stats(b.scope).notes || 0) - (stats(a.scope).notes || 0),
+  );
+  const selected = projects.find((p) => p.scope === taskScope) || projects[0];
+  const header = title(
+    "查看项目决策、代码入口和相关会话。",
+    btn("流程记录", "go:flows", "link") + btn("全部任务", "pkTab:all"),
+  );
+  if (projectTab === "all") {
+    taskScope = "";
+    return (
+      header +
+      btn("返回项目", "pkTab:notes") +
+      filterBar(["活跃", "归档", "全部"])
+    );
+  }
+  if (!selected) return header + btn("查看创建方法", "prompts");
+  taskScope = selected.scope;
+  const sessions = data.sessions.filter((s) => s.scope === taskScope);
+  const info = stats(taskScope);
+  const list = projects
+    .map(
+      (p) =>
+        `<button data-a="pkSelect:${E(p.scope)}" aria-pressed="${p === selected}"><b>${E(Array.from(p.name)[0]?.toUpperCase() || "·")}</b><span>${E(p.name)}</span></button>`,
+    )
+    .join("");
+  const tabs = [
+    ["notes", "知识库", info.notes],
+    ["repo", "仓库", info.files],
+    ["sessions", "会话", sessions.length],
+    ["tasks", "任务", info.tasks],
+  ]
+    .map(
+      ([key, label, count]) =>
+        `<button aria-pressed="${projectTab === key}" data-a="pkTab:${key}">${label} <small>${count || 0}</small></button>`,
+    )
+    .join("");
+  const group = sessions[0]?.group;
+  const repo = sessions[0]?.repository;
+  const related =
+    repo &&
+    sessions.every((s) => s.repository === repo) &&
+    data.sessions.some((s) => s.repository === repo && s.group !== group);
+  let body = '<div id="projectBody" aria-live="polite">正在读取项目…</div>';
+  if (projectTab === "tasks") body = filterBar(["活跃", "归档", "全部"]);
+  if (projectTab === "sessions")
+    body =
+      (group ? btn("整理历史会话", "scan:" + group) : "") +
+      (related ? btn("同仓库会话", "repoScan:" + repo, "link") : "") +
+      (sessions
+        .map(
+          (s) =>
+            `<div class="between kv">${E(timeLabel(s.updated * 1000))}${btn("预览", "past:" + data.sessions.indexOf(s), "thin")}</div>`,
+        )
+        .join("") || "暂无关联会话");
+  return (
+    header +
+    `<div class="pk"><div class="pkList"><input id="pkFind" aria-label="筛选项目" placeholder="搜索 ${projects.length} 个项目">${list}</div><select id="taskScope" aria-label="选择项目">${projects.map((p) => `<option value="${E(p.scope)}" ${selected === p ? "selected" : ""}>${E(p.name)}</option>`).join("")}</select>
+<div class="pkMain"><div class="pkHero"><div class="between"><h2>${E(selected.name)}</h2><div class="row wrap">${btn("修改显示名", "projectLabel", "link")}${btn("新建任务", "createtask:project-" + taskScope, "primary")}</div></div><div class="pkTabs">${tabs}</div></div>${body}</div></div>`
+  );
+}
+function noteCard(item, index) {
+  const [topic, ...parts] = item.body.split("：");
+  const [category, ...name] = topic.split("·");
+  const heading = parts.length && name.length;
+  const tags = [
+    item.origin,
+    "#" + item.id,
+    "v" + item.version,
+    timeLabel(item.at * 1000),
+    item.stale ? "超过 90 天，建议复核" : "",
+    item.similar.length ? "相近条目 #" + item.similar.join("、#") : "",
+  ].filter(Boolean);
+  return `<article class="pkCard"><h3><small>${E(heading ? category : "项目知识")}</small>${E(heading ? name.join("·") : "条目 #" + item.id)}</h3><p>${E(heading ? parts.join("：") : item.body)}</p><div class="between"><small>${E(tags.join(" · "))}</small>${btn("依据与版本", "pkDetail:" + index, "link")}</div></article>`;
+}
+async function loadProject() {
+  const search = $("pkFind");
+  if (search)
+    search.oninput = () =>
+      search.parentNode
+        .querySelectorAll("button")
+        .forEach(
+          (b) =>
+            (b.hidden = !b
+              .querySelector("span")
+              .textContent.toLowerCase()
+              .includes(search.value.trim().toLowerCase())),
+        );
+  const box = $("projectBody");
+  if (!box) return;
+  try {
+    const repo = projectTab === "repo";
+    const result = await api(repo ? "repo-list" : "knowledge-list", {
+      scope: taskScope,
+    });
+    if (box !== $("projectBody")) return;
+    if (repo) {
+      if (!result.heads.length) {
+        box.textContent =
+          "尚未建立索引。在已登记的 Git 仓库开启 Codex 会话后，WorkKit 会读取已提交的文件。";
+        return;
+      }
+      box.innerHTML =
+        result.heads
+          .map(
+            (h) =>
+              `<details class="pkCard"><summary>近期提交 · ${E(h.name)} @ ${E(h.revision)}</summary>${h.commits.map((c) => `<p>${E(c)}</p>`).join("")}</details>`,
+          )
+          .join("") +
+        '<input id="pkFiles" aria-label="搜索仓库" placeholder="搜索路径、标题或代码符号"><div id="pkPaths"></div>';
+      const files = $("pkFiles");
+      files.oninput = () => {
+        const hits = result.files.filter((f) =>
+          (f.path + " " + f.summary)
+            .toLowerCase()
+            .includes(files.value.trim().toLowerCase()),
+        );
+        $("pkPaths").innerHTML =
+          `<small>匹配 ${hits.length} 个文件 · 最多显示 50 个</small>` +
+          hits
+            .slice(0, 50)
+            .map(
+              (f) =>
+                `<details class="pkCard"><summary>${E(f.path)}</summary><p>${E(f.summary || f.kind)}</p></details>`,
+            )
+            .join("");
+      };
+      files.oninput();
+      return;
+    }
+    projectNotes = result.items;
+    const cards = (active) =>
+      projectNotes
+        .map((r, i) => (r.active === active ? noteCard(r, i) : ""))
+        .join("");
+    const retired = cards(false);
+    box.innerHTML = `<div class="between"><strong>项目知识</strong>${btn("如何积累知识？", "pkHelp", "link")}</div>${cards(true) || "<p>暂无生效的知识。可以在该项目的 Codex 会话发送「复盘项目历史」。</p>"}${retired ? "<details><summary>已停用</summary>" + retired + "</details>" : ""}`;
+  } catch (e) {
+    box.textContent = e.message;
+  }
+}
+async function projectAction(key, n) {
+  if (key === "pkSelect" || key === "pkTab") {
+    if (key === "pkSelect") {
+      taskScope = n;
+      projectTab = "notes";
+    } else projectTab = n;
+    taskPage = 1;
+    filter = q = "";
+    return render();
+  }
+  if (key === "pkHelp")
+    return dialog(
+      "如何积累知识？",
+      "启用 WorkKit 钩子后，在项目中正常开发即可。要补充过去的决策，在对应 Codex 会话发送「复盘项目历史」。可在「依据与版本」核对复盘原话，停用后不再召回。",
+      "",
+    );
+  const [index, version] = n.split("-");
+  const item = projectNotes[index],
+    scope = taskScope;
+  if (key === "pkDetail") {
+    const evidence = item.sources
+      .map((s, j) =>
+        s.origin === "会话复盘"
+          ? btn("查看原话 " + (j + 1), "pkSource:" + index + "-" + j)
+          : E(s.origin),
+      )
+      .join(" ");
+    dialog(
+      "知识 #" + item.id + " · v" + item.version,
+      `<p>${E(item.body)}</p><div class="gap">${evidence || "没有可回溯的会话原文"}</div><div id="pkQuote"></div>` +
+        item.history
+          .map(
+            (h) =>
+              `<p class="gap">v${h.version} · ${E(h.body)}${btn("恢复此版本", "pkRestore:" + index + "-" + h.version, "link")}</p>`,
+          )
+          .join(""),
+      btn(item.active ? "停用" : "重新启用", "pkToggle:" + index),
+    );
+    return;
+  }
+  if (key === "pkSource") {
+    const el = $("pkQuote");
+    el.textContent = "正在核对来源…";
+    const res = await api("knowledge-evidence", {
+      scope,
+      key: item.sources[version].source,
+    });
+    el.textContent = res.text || "当前未找到对应的原话";
+    return;
+  }
+  if (!["pkRestore", "pkToggle"].includes(key)) return;
+  const action =
+    key === "pkRestore" ? "restore" : item.active ? "retire" : "resume";
+  if (
+    !(await askConfirmation(
+      {
+        restore: "恢复该版本并保留当前版本记录？",
+        retire: "停用后该知识不再被召回，确认停用？",
+        resume: "重新启用此条知识？",
+      }[action],
+    ))
+  )
+    return;
+  await api("knowledge-change", {
+    id: item.id,
+    scope,
+    action,
+    version: Number(version),
+    rev: item.rev,
+  });
+  $("modal").close();
+  await refresh();
+}

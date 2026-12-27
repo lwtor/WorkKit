@@ -53,6 +53,7 @@ def evidence(
                     piece = piece.strip()
                     if (
                         not 8 <= len(piece) <= 160
+                        or re.search(r"[?？]|只依据已有知识|禁止调用工具", piece)
                         or not DURABLE.search(piece)
                         or not piece.isprintable()
                     ):
