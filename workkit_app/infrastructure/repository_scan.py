@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 from workkit_app.domain.privacy import PRIVATE, SECRET
+from workkit_app.infrastructure.source_graph import Graph, extract
 
 
 def git(root: Path, *args: str, stdin: bytes = b"", timeout: float = 1.2) -> bytes:
@@ -126,7 +127,7 @@ def describe(path: str, text: str) -> tuple[str, str]:
 
 
 def scan(
-    root: Path, rev: str, old: dict[str, str]
+    root: Path, rev: str, old: dict[str, str], graph: Graph | None = None
 ) -> tuple[dict[str, str], dict[str, tuple[str, str]], list[str]]:
     blobs: dict[str, str] = {}
     changes: dict[str, tuple[str, str]] = {}
@@ -183,7 +184,20 @@ def scan(
                 raise ValueError("Git 对象不完整")
             offset = end + 1
             length = int(info[2])
-            changes[path] = describe(path, raw[offset : offset + length].decode(errors="replace"))
+            text = raw[offset : offset + length].decode(errors="replace")
+            file_kind, summary = describe(path, text)
+            if graph is not None:
+                graph.pop(path, None)
+                if file_kind == "源码" and (node := extract(path, text)):
+                    graph[path] = node
+                    if not path.endswith(".py"):
+                        summary = (
+                            " · ".join(f"{name}:{line}" for name, line in node["symbols"].items())[
+                                :1800
+                            ]
+                            or summary
+                        )
+            changes[path] = file_kind, summary
             offset += length + 1
     commits = [
         s[:110]

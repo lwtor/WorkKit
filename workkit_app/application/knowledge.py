@@ -133,7 +133,7 @@ def lookup(
         return []
     query = LOOKUP.fullmatch(prompt)
     overview = bool(BRIEF.search(prompt)) and not query
-    question = bool(re.search("怎么|多久|几天|哪天|如何|多少|[?？]", prompt))
+    question = bool(re.search("调用|引用|导入|依赖|怎么|多久|几天|哪天|如何|多少|[?？]", prompt))
     if not query and not overview and not question and not DEVELOP.search(prompt):
         return []
     topic = query[1].strip("。！？? ") if query else prompt

@@ -11,6 +11,7 @@ from workkit_app.domain.identity import digest
 from workkit_app.domain.recall import query_terms, terms
 from workkit_app.infrastructure.repository_identity import repository_key, root_for
 from workkit_app.infrastructure.repository_scan import git, scan
+from workkit_app.infrastructure.source_graph import edges
 
 
 def refresh(db: Connection, scope: str, cwd: str, *, explicit: bool = False) -> dict[str, Any]:
@@ -25,15 +26,18 @@ def refresh(db: Connection, scope: str, cwd: str, *, explicit: bool = False) -> 
         row = db.execute(
             "select revision from repo_heads where scope=? and repo=?", (scope, repo)
         ).fetchone()
-        marker = "local.index2." + scope + "." + repo
-        current = db.execute("select 1 from sync_config where key=?", (marker,)).fetchone()
+        marker = "local.graph1." + scope + "." + repo
+        current = db.execute("select value from sync_config where key=?", (marker,)).fetchone()
         if current and row and row[0] == rev:
             return dict(revision=rev[:10], changed=0)
         old = dict(
             db.execute("select path,blob from repo_files where scope=? and repo=?", (scope, repo))
         )
-        blobs, changes, commits = scan(root, rev, old if current else {})
+        graph = json.loads(current[0]) if current else {}
+        blobs, changes, commits = scan(root, rev, old if current else {}, graph)
         removed = old.keys() - blobs.keys()
+        for path in removed:
+            graph.pop(path, None)
         with db:
             db.execute("begin immediate")
             if (
@@ -43,7 +47,9 @@ def refresh(db: Connection, scope: str, cwd: str, *, explicit: bool = False) -> 
                 != row
             ):
                 return dict(skipped="其他会话已更新")
-            db.execute("insert or ignore into sync_config values(?,?)", (marker, "1"))
+            db.execute(
+                "insert or replace into sync_config values(?,?)", (marker, json.dumps(graph))
+            )
             db.executemany(
                 "delete from repo_files where scope=? and repo=? and path=?",
                 [(scope, repo, path) for path in removed],
@@ -71,6 +77,17 @@ def refresh(db: Connection, scope: str, cwd: str, *, explicit: bool = False) -> 
         return dict(error=type(exc).__name__)
 
 
+def relations(db: Connection, scope: str) -> list[str]:
+    return [
+        edge
+        for (raw,) in db.execute(
+            "select value from sync_config join repo_heads on key='local.graph1.'||scope||'.'||repo where scope=?",
+            (scope,),
+        )
+        for edge in edges(json.loads(raw))
+    ][:5000]
+
+
 def lookup(db: Connection, scope: str, query: str, overview: bool = False) -> list[str]:
     terms_in = set(query_terms(query)) - {
         "开发",
@@ -85,6 +102,14 @@ def lookup(db: Connection, scope: str, query: str, overview: bool = False) -> li
         "实现",
     }
     results = []
+    if re.search("调用|引用|导入|依赖|caller", query, re.I):
+        tokens = re.findall(r"[a-zA-Z_]\w*", query, re.ASCII)
+        for edge in relations(db, scope):
+            if any(
+                re.search(r"(?<![a-zA-Z_])" + re.escape(t) + r"(?![a-zA-Z_])", edge, re.I)
+                for t in tokens
+            ):
+                results.append((120 if any(edge.endswith(" · " + t) for t in tokens) else 90, edge))
     for path, kind, summary, rev in db.execute(
         """select f.path,f.kind,f.summary,h.revision from repo_files f join repo_heads h using(scope,repo)
        where f.scope=? and f.summary!='' order by f.path limit 4000""",
@@ -148,4 +173,4 @@ def catalog(db: Connection, scope: str) -> dict[str, Any]:
             )
             links.append(f"{path}:{match[1]} · {symbol}" if match else ref + "（待核对）")
         guides.append(dict(title=title, body=body, links=links, path=file["path"]))
-    return dict(heads=heads, files=files, guides=guides)
+    return dict(heads=heads, files=files, guides=guides, relations=relations(db, scope))

@@ -111,12 +111,19 @@ async function loadProject() {
               `<details class="pkCard"><summary>近期提交 · ${E(h.name)} @ ${E(h.revision)}</summary>${h.commits.map((c) => `<p>${E(c)}</p>`).join("")}</details>`,
           )
           .join("") +
-        '<input id="pkFiles" aria-label="搜索仓库" placeholder="搜索功能、模块、路径或函数名"><div id="pkGuides"></div><div id="pkPaths"></div>';
+        '<input id="pkFiles" aria-label="搜索仓库" placeholder="搜索功能、模块、路径或函数名"><div id="pkEdges"></div><div id="pkGuides"></div><div id="pkPaths"></div>';
       const files = $("pkFiles");
       files.oninput = () => {
         const words = files.value.trim().toLowerCase().split(/\s+/);
         const matches = (text) =>
           words.every((word) => text.toLowerCase().includes(word));
+        const edges = result.relations.filter(matches);
+        $("pkEdges").innerHTML = edges.length
+          ? `<details class="pkCard" ${files.value.trim() ? "open" : ""}><summary>模块依赖与静态调用 · ${edges.length}</summary><small>左侧引用右侧 · 最多展示 40 条，未验证运行时路径</small>${edges
+              .slice(0, 40)
+              .map((e) => `<p><code>${E(e)}</code></p>`)
+              .join("")}</details>`
+          : "";
         const guides = result.guides
           .filter((g) => matches([g.title, g.body, ...g.links].join(" ")))
           .sort((a, b) => Number(matches(b.title)) - Number(matches(a.title)));
