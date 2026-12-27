@@ -9,6 +9,9 @@ from collections.abc import Iterator
 
 from workkit_app.infrastructure.persistence import task_repository as task_store
 
+OPEN_TASKS = re.compile(
+    r"(?:请|帮我)?(?:列出|查看|显示)(?:最近)?(?:还)?(?:未完成|没有完成)的?(?:任务|工作)[。？]?"
+)
 PICK = re.compile(r"恢复任务\s+([0-9a-f]{8,64})", re.I)
 
 
@@ -44,6 +47,8 @@ def resolve(
     task_store.import_legacy(db, w)
     link = task_store.bound(db, s, w).fetchone()
     first = p.splitlines()[0]
+    if OPEN_TASKS.fullmatch(p):
+        return None, task_choices(db, w)
     listing = re.fullmatch(r"(任务列表|归档列表)(?: +([1-9][0-9]{0,4}))?", first)
     if listing and p == first:
         return None, task_choices(
@@ -62,6 +67,15 @@ def resolve(
         return None, ("已归档 " if archive else "已重开，请恢复任务 ") + task[:12]
     pick = PICK.fullmatch(first)
     named = re.fullmatch(r"(?:恢复|继续)任务[：:] *(.+)", first)
+    if (
+        not named
+        and not pick
+        and first == p
+        and not re.fullmatch(r"请?(?:继续|恢复|接着)(?:上次|之前|当前)?的?任务。?", p)
+    ):
+        named = re.fullmatch(
+            r"(?:请)?(?:继续|恢复|接着)(?:上次的|上次那个)?([^：:\n]{1,40}?)的?任务[。]?", p
+        )
     if first.startswith(("任务列表", "归档列表", "归档任务", "重开任务")):
         return None, "任务命令格式有误。请单独输入列表和页码，或任务操作和编号。"
     if (

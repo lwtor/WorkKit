@@ -52,3 +52,37 @@ def preview(db: Connection, key: str, revision: int, budget: int) -> dict[str, A
     return dict(
         command=f"流程交接 {key} v{revision}", context=context, used=size(context), budget=budget
     )
+
+
+def suggestions(db: Connection, title: str, failed: bool) -> str:
+    """Return choices only. Never disclose step content on a name match."""
+    empty = "没有匹配的未结束流程，请在工作台查看。"
+    if not db.execute("select 1 from sqlite_master where type='table' and name='runs'").fetchone():
+        return empty
+    label = title.strip()
+    if not label:
+        return empty
+    states = ("failed",) if failed else ("active", "waiting")
+    choices = []
+    for state in states:
+        for row in flows.search_runs(db, label, state)["rows"]:
+            name = row["name"]
+            if (
+                SECRET.search(name)
+                or PRIVATE.search(name)
+                or label.casefold() not in name.casefold()
+            ):
+                continue
+            choices.append(
+                (
+                    row["updated"],
+                    f"{json.dumps(name[:30], ensure_ascii=False)} · 流程交接 {row['id']} v{row['revision']}",
+                )
+            )
+    if not choices:
+        return empty
+    lines = ["以下是本机流程候选。请用户核对项目后单独发送交接指令，勿自动执行。"]
+    for _, line in sorted(choices, reverse=True)[:4]:
+        if size("\n".join([*lines, line])) <= 950:
+            lines.append(line)
+    return "\n".join(lines)

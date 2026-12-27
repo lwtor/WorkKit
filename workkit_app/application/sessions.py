@@ -13,7 +13,7 @@ from typing import Any
 
 from workkit_app import VERSION as VERSION
 from workkit_app.application import flow_handoff
-from workkit_app.application.tasks import resolve, task_lines
+from workkit_app.application.tasks import OPEN_TASKS, resolve, task_lines
 from workkit_app.domain.context import HEADER, render, size
 from workkit_app.domain.privacy import PRIVATE as PRIVATE
 from workkit_app.domain.privacy import SECRET as SECRET
@@ -455,6 +455,13 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
             return {}
         if TRANSFORM.search(p) and not re.search("按.*偏好|根据.*记忆|参考.*历史", p):
             return {}
+        query = re.fullmatch(
+            r"(?:请)?(?:继续|恢复|接着)(上次失败的|上次的|上次)?([^：:\n]{1,40}?)流程[。]?", p
+        )
+        if query and not PRIVATE.search(p):
+            notice = flow_handoff.suggestions(db, query[2], query[1] == "上次失败的")
+            db.execute("update turns set used=? where sid=? and tid=?", (size(notice), s, t))
+            return {"hookSpecificOutput": {"hookEventName": e, "additionalContext": notice}}
         if p.startswith("流程交接 "):
             command = flow_handoff.COMMAND.fullmatch(p)
             if not command:
@@ -485,6 +492,7 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
             records
             or match
             or RECALL.search(p)
+            or OPEN_TASKS.fullmatch(p)
             or p.startswith(("新建任务", "任务列表", "归档任务", "重开任务", "归档列表"))
         ):
             task, task_notice = resolve(db, w, s, p, bool(records))
