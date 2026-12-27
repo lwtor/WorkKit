@@ -316,3 +316,23 @@ def search_runs(db: Connection, query: str = "", state: str = "", page: int = 1)
             )
         )
     return dict(page=page, more=len(rows) > 15, rows=items)
+
+
+def gate(
+    db: Connection, key: str, revision: int, dependency: str, expected: str, apply: bool = False
+) -> dict[str, Any]:
+    """Evaluate one explicit equality check. The normal revision guard protects writes."""
+    check_text(expected, 2000)
+    item = context(db, key)
+    if item["revision"] != revision:
+        raise RevisionConflict("Stale revision, read flow show again")
+    if item["state"] != "active" or dependency not in item["inputs"]:
+        raise ValueError("Choose a declared input of the active step")
+    passed = item["inputs"][dependency] == expected
+    action = "done" if passed else "wait"
+    if apply:
+        note = "条件检查通过" if passed else "条件不满足，请人工核对"
+        item = advance(db, key, revision, action, note)
+    return dict(
+        id=key, revision=item["revision"], state=item["state"], action=action, applied=apply
+    )

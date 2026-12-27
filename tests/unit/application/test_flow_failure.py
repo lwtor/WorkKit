@@ -73,3 +73,22 @@ def test_failures_separate_from_normal_waits(db):
     assert (group["waits"], group["failures"], group["retries"]) == (4, 3, 1)
     assert group["failure_steps"] == [dict(step="step-1", failures=3, retries=1)]
     assert "private failure note" not in str(group)
+
+
+def test_gate_preview_wait_and_approval(db):
+    flows.setup(db)
+    key = flows.start(
+        db, dict(name="验收", steps=["检查", dict(id="check", text="判断", needs=["step-1"])])
+    )["id"]
+    flows.advance(db, key, 0, "done", "PASS")
+    before = db.total_changes
+    assert flows.gate(db, key, 1, "step-1", "PASS")["action"] == "done"
+    with pytest.raises(ValueError):
+        flows.gate(db, key, 1, "other", "PASS", True)
+    assert db.total_changes == before
+    assert flows.gate(db, key, 1, "step-1", "pass", True)["state"] == "waiting"
+    with pytest.raises(RevisionConflict):
+        flows.gate(db, key, 1, "step-1", "PASS", True)
+    flows.advance(db, key, 2, "resume", "reviewed")
+    result = flows.gate(db, key, 3, "step-1", "PASS", True)
+    assert result["state"] == "completed" and "PASS" not in str(result)

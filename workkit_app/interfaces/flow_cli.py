@@ -4,6 +4,7 @@ from workkit_app.application.flows import (
     advance,
     context,
     export_run,
+    gate,
     insights,
     load_spec,
     recent,
@@ -32,6 +33,12 @@ def register(commands):
         cmd.add_argument("revision", type=int)
         cmd.add_argument("note")
     flow.add_parser("insights").add_argument("--page", type=int, default=1)
+    check = flow.add_parser("gate", help="按前序步骤的输出预览条件判断，--apply 后才推进")
+    check.add_argument("id")
+    check.add_argument("revision", type=int)
+    check.add_argument("dependency")
+    check.add_argument("expected")
+    check.add_argument("--apply", action="store_true")
     flow.add_parser("list")
     search = flow.add_parser("search")
     search.add_argument("query", nargs="?", default="")
@@ -43,6 +50,8 @@ def register(commands):
 
 def run(db, args):
     setup(db)
+    if args.action == "gate":
+        return gate(db, args.id, args.revision, args.dependency, args.expected, args.apply)
     if args.action == "repeat":
         return repeat(db, args.id)
     if args.action == "insights":
