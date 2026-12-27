@@ -1,5 +1,11 @@
 async function dispatch(a) {
   let [k, n] = a.split(":");
+  if (k === "uncheckpast")
+    return $("modal")
+      .querySelectorAll("select")
+      .forEach((x) => (x.value = ""));
+  if (k === "past") return previewPast(data.sessions[n]);
+  if (k === "archive") return showArchive(n);
   if (k === "explain") return recallDialog();
   if (k === "prompts") return promptGuide();
   if (k === "clear") return syncRoute();

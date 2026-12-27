@@ -278,6 +278,7 @@ const {
           btn("流程复盘", "insights:1") +
           btn("新建流程", "newrun", "primary", "plus"),
       ) +
+      templatePanel() +
       '<div class="col"><div class="tabs">' +
       ["全部", ...Object.values(flowStates)]
         .map((v) =>

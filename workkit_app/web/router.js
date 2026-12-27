@@ -64,17 +64,19 @@ function render() {
           "</div>",
       ),
     assets: () =>
-      title(
-        "已登记的 Markdown 能力随私库同步，不执行附带脚本。",
-        btn("从 Skills 导入", "go:skills") +
-          btn("添加能力", "newasset", "primary", "plus"),
-      ) +
-      panel(
-        "共享能力",
-        '<div class="gap">' +
-          filterBar(["全部", "Skill", "个人规则", "工作流程"]) +
-          "</div>",
-      ),
+      data.localOnly
+        ? localLibrary()
+        : title(
+            "已登记的 Markdown 能力随私库同步，不执行附带脚本。",
+            btn("从 Skills 导入", "go:skills") +
+              btn("添加能力", "newasset", "primary", "plus"),
+          ) +
+          panel(
+            "共享能力",
+            '<div class="gap">' +
+              filterBar(["全部", "Skill", "个人规则", "工作流程"]) +
+              "</div>",
+          ),
     tokens,
     devices,
     sync: syncPage,

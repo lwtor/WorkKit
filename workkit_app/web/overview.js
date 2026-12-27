@@ -177,6 +177,7 @@ function home() {
   return (
     welcome(d) +
     '<div class="col">' +
+    archivePanel() +
     firstSteps() +
     resumePanel() +
     '<div class="cards">' +
@@ -285,5 +286,141 @@ function firstSteps() {
       btn("试用流程模板", "newrun") +
       btn("新增本机偏好", "newmem") +
       "</div>",
+  );
+}
+function pastRows(group, limit) {
+  return data.sessions
+    .map((s, i) => ({ s, i }))
+    .filter(({ s }) => !group || group === s.group)
+    .slice(0, limit)
+    .map(
+      ({ s, i }) =>
+        '<div class="between kv"><span style="overflow-wrap:anywhere">' +
+        E(s.project) +
+        "<br><small>" +
+        E(timeLabel(s.updated * 1000)) +
+        "</small></span>" +
+        btn("预览", "past:" + i, "thin") +
+        "</div>",
+    )
+    .join("");
+}
+function archivePanel() {
+  const groups = new Map();
+  for (const s of data.sessions) {
+    if (!groups.has(s.group)) groups.set(s.group, { ...s, count: 0 });
+    groups.get(s.group).count++;
+  }
+  const hooks = ["SessionStart", "UserPromptSubmit", "Stop"].filter(
+    (k) => data.hooks[k] > 0,
+  ).length;
+  return (
+    '<div class="split resumeGrid">' +
+    panel(
+      "最近项目 · " + groups.size,
+      Array.from(groups.values())
+        .slice(0, 4)
+        .map(
+          (s) =>
+            '<div class="between kv"><span style="overflow-wrap:anywhere">' +
+            E(s.project) +
+            "</span>" +
+            btn(s.count + " 条会话", "archive:" + s.group, "thin") +
+            "</div>",
+        )
+        .join("") || blank("未发现本机 Codex 会话"),
+      btn("钩子配置 " + hooks + "/3", "go:devices", "link"),
+    ) +
+    panel(
+      "最近会话",
+      pastRows(null, 4) ||
+        note("在 Codex 开始会话后刷新。历史内容需手动选择导入。"),
+      btn("全部 " + data.sessions.length, "archive", "link"),
+    ) +
+    "</div>" +
+    skillShortcuts()
+  );
+}
+function showArchive(group) {
+  dialog(
+    "历史会话",
+    note("按文件更新时间排列。预览不会写入任务或偏好。") + pastRows(group),
+    "",
+  );
+}
+async function previewPast(s) {
+  const r = await api("history-preview", { key: s.key });
+  dialog(
+    "会话预览 · " + r.project,
+    note(
+      "仅显示部分短消息。可手动分类，任务标题取前 40 字。首次导入进度需选一个标题。偏好只对该项目生效，可能用于后续会话，请核对敏感内容。",
+    ) +
+      (r.items
+        .map(
+          (x) =>
+            '<label class="item" style="display:block;overflow-wrap:anywhere">' +
+            E(x.kind + " · " + x.body) +
+            '<select aria-label="导入为"><option value="">不导入</option>' +
+            Object.entries(x.choices)
+              .map(
+                ([kind, value]) =>
+                  '<option value="' + E(value) + '">' + E(kind) + "</option>",
+              )
+              .join("") +
+            "</select></label>",
+        )
+        .join("") || blank("没有符合条件的用户短消息")),
+    btn("返回列表", "archive") +
+      (r.items.length
+        ? btn("清空选择", "uncheckpast") + save("确认导入所选")
+        : ""),
+    () =>
+      run("history-import", {
+        key: s.key,
+        selected: Array.from(
+          $("modal").querySelectorAll("select"),
+          (x) => x.value,
+        ).filter(Boolean),
+      }),
+  );
+}
+function templatePanel() {
+  return panel(
+    "内置模板",
+    '<div class="row wrap gap">' +
+      data.starters
+        .map((x) =>
+          btn(x.name + " · " + x.count + " 步", "builtin:" + x.key, "thin"),
+        )
+        .join("") +
+      "</div>",
+  );
+}
+function skillShortcuts() {
+  const recent = data.skills
+    .map((s, i) => ({ s, i }))
+    .filter(({ s }) => s.favorite || s.uses)
+    .sort((a, b) => (b.s.uses || 0) - (a.s.uses || 0));
+  return panel(
+    "收藏与常用技能",
+    '<div class="row wrap gap">' +
+      (recent
+        .slice(0, 6)
+        .map(({ s, i }) => btn(s.key.split("/").pop(), "skill:" + i, "thin"))
+        .join("") || note("收藏技能或记录使用后，可从这里快速打开。")) +
+      "</div>",
+    btn("浏览技能 · " + data.skills.length, "go:skills", "link"),
+  );
+}
+function localLibrary() {
+  return (
+    title("本机能力库可直接使用，无需配对。") +
+    skillShortcuts() +
+    templatePanel() +
+    panel(
+      "个人偏好",
+      btn("查看记忆 · " + data.memoryTotal, "go:memory") +
+        btn("新增本机偏好", "newmem"),
+    )
   );
 }

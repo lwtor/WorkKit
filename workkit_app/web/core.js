@@ -122,7 +122,7 @@ const sections = [
 ];
 const available = (key) =>
   Object.hasOwn(pages, key) &&
-  (!data?.localOnly || !["sync", "updates", "assets"].includes(key));
+  (!data?.localOnly || !["sync", "updates"].includes(key));
 const page = () =>
   available(location.hash.slice(1)) ? location.hash.slice(1) : "home";
 const timeLabel = (ms) =>

@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 import tempfile
@@ -202,10 +203,10 @@ def check(port, smoke=False):
             page.locator('[data-a="run:done"]').wait_for()
             page.locator("#modal [data-a=close]").click()
             click("newrun")
-            click("builtin:weekly")
+            page.click('#modal [data-a="builtin:weekly"]')
             page.locator("#modal").get_by_text("确认启动").wait_for()
             click("backdraft")
-            click("builtin:handoff")
+            page.click('#modal [data-a="builtin:handoff"]')
             page.locator("#modal [data-a=ok]").click()
             page.locator("#runNote").wait_for()
             assert "项目交接" in page.locator("#modal h2").inner_text()
@@ -353,6 +354,15 @@ def check_local(dash):
         import_folder(db, folder)
         (folder / "notes.txt").write_text("<b>change</b>")
         import_folder(db, folder)
+    log = dash.CODEX / "sessions/2026/12/27/demo.jsonl"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text(
+        json.dumps(dict(type="session_meta", payload=dict(cwd="/tmp/demo")))
+        + "\n"
+        + json.dumps(
+            dict(type="event_msg", payload=dict(type="user_message", message="新建任务：检查首页"))
+        )
+    )
     dash.LOCAL_ONLY = True
     dash.roots = lambda: {}
     dash.METER.started = True
@@ -371,6 +381,10 @@ def check_local(dash):
             page.get_by_text("仅本机工作台", exact=False).wait_for()
             assert page.url.endswith("#home")
             page.get_by_text("初次使用", exact=True).wait_for()
+            page.click('[data-a="past:0"]')
+            page.get_by_text("任务 · 检查首页", exact=False).wait_for()
+            assert page.locator("#modal select").input_value() == ""
+            page.click('#modal [data-a="close"]')
             page.click('[data-a="prompts"]')
             assert "共享" not in page.locator("#promptKind").inner_text()
             page.keyboard.press("Escape")
@@ -383,7 +397,7 @@ def check_local(dash):
             assert not page.locator(
                 '[data-a="go:sync"],[data-a="sync"],[data-a="newasset"]'
             ).count()
-            for route in ("memory", "tasks", "flows", "skills", "devices", "tokens"):
+            for route in ("memory", "tasks", "flows", "skills", "assets", "devices", "tokens"):
                 page.evaluate("r=>location.hash=r", route)
                 page.wait_for_timeout(200)
                 assert page.evaluate("document.body.scrollWidth<=innerWidth"), route

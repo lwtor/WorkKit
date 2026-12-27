@@ -1,0 +1,163 @@
+"""Local transcript discovery and explicit, revision-bound imports."""
+
+import json
+import re
+from pathlib import Path
+
+from workkit_app.application import sessions as wk
+from workkit_app.diagnostics import ValidationError
+from workkit_app.infrastructure.files import linked_path
+from workkit_app.infrastructure.persistence import task_repository as tasks
+
+
+def discover(home):
+    rows = []
+    for file in home.glob("sessions/*/*/*/*.jsonl"):
+        try:
+            if linked_path(home, file.relative_to(home)) or not file.is_file():
+                continue
+            stat = file.stat()
+            with file.open("rb") as stream:
+                first = json.loads(stream.readline(2**20))
+            cwd = first["payload"]["cwd"]
+            if (
+                first["type"] != "session_meta"
+                or not isinstance(cwd, str)
+                or not Path(cwd).is_absolute()
+            ):
+                continue
+            key = wk.digest(str(file))
+            rows.append(
+                (
+                    dict(
+                        key=key,
+                        project=Path(cwd).name or "/",
+                        group=wk.digest(cwd)[:12],
+                        updated=int(stat.st_mtime),
+                    ),
+                    file,
+                    cwd,
+                )
+            )
+        except (ValueError, TypeError, KeyError, OSError):
+            continue
+    return sorted(rows, key=lambda row: row[0]["updated"], reverse=True)
+
+
+def candidates(file):
+    seen = set()
+    with file.open("rb") as stream:
+        for raw in stream:
+            if len(raw) > 1048576:
+                continue
+            try:
+                row = json.loads(raw)
+                p = row["payload"]
+                if (
+                    row["type"] == "response_item"
+                    and p.get("role") == "user"
+                    and p.get("type") == "message"
+                ):
+                    parts = p["content"]
+                    if len(parts) != 1 or parts[0]["type"] != "input_text":
+                        continue
+                    text = parts[0]["text"]
+                elif row["type"] == "event_msg" and p.get("type") == "user_message":
+                    text = p["message"]
+                else:
+                    continue
+            except (ValueError, TypeError, KeyError, AttributeError, IndexError):
+                continue
+            if not isinstance(text, str):
+                continue
+            text = text.strip()
+            if (
+                not 4 <= len(text) <= 300
+                or any(
+                    x in text
+                    for x in (
+                        "\n",
+                        "<",
+                        ">",
+                        "不要记",
+                        "不要存",
+                        "\r",
+                        "不要保存",
+                        "只用本次",
+                        "只根据本次",
+                    )
+                )
+                or wk.PRIVATE.search(text)
+                or wk.SECRET.search(text)
+            ):
+                continue
+            pref = wk.extract(text)
+            note = re.fullmatch(r"(约束|待办|决策|下一步|进度)[：:]\s*(.+)", text)
+            if pref:
+                kind, body = "偏好", pref[1]
+            elif note:
+                kind, body = note.groups()
+            else:
+                kind, body = "任务", re.sub("^新建任务[：:] *", "", text)
+            if not body.strip() or (kind, body) in seen:
+                continue
+            seen.add((kind, body))
+            yield kind, body
+
+
+def review(db, home, key, selected=None):
+    for meta, file, cwd in discover(home):
+        if meta["key"] == key:
+            break
+    else:
+        raise ValidationError("找不到会话，请刷新")
+    scope = wk.project_scope(db, cwd)
+    task = wk.digest("history:" + key + scope)[:32]
+    items = {}
+    preview = []
+    for kind, body in candidates(file):
+        token = wk.digest(json.dumps([scope, key, kind, body]))
+        choices = {}
+        for target in dict.fromkeys([kind, "任务", "进度", "下一步", "偏好"]):
+            choice = token if target == kind else token + ":" + target
+            choices[target] = choice
+            items[choice] = dict(kind=target, body=body[:40] if target == "任务" else body)
+        preview.append(dict(token=token, kind=kind, body=body, choices=choices))
+    if selected is None:
+        return dict(project=meta["project"], items=preview)
+    if (
+        not isinstance(selected, list)
+        or not 1 <= len(selected) <= 100
+        or not all(isinstance(t, str) and t in items for t in selected)
+    ):
+        raise ValidationError("请选择 1 至 100 条有效记录，内容变化后请重新预览")
+    rows = [items[t] for t in dict.fromkeys(selected)]
+    titles = [r["body"] for r in rows if r["kind"] == "任务"]
+    if len(titles) > 1:
+        raise ValidationError("每个会话只能选择一个任务标题")
+    db.execute("begin immediate")
+    if wk.project_scope(db, cwd) != scope:
+        raise ValidationError("项目映射已变化，请重新预览")
+    existing = tasks.title(db, scope, task).fetchone()
+    if titles and existing and existing[0] != titles[0]:
+        raise ValidationError("已有任务，请取消勾选新标题")
+    if any(r["kind"] != "偏好" for r in rows):
+        if not existing and not titles:
+            raise ValidationError("请为进度等记录选一个任务标题")
+        if not existing:
+            tasks.ensure(db, scope, task)
+            tasks.set_title(db, scope, task, titles[0])
+            tasks.touch(db, scope, task, meta["updated"] * 10**9)
+    for r in rows:
+        kind = r["kind"]
+        if kind == "偏好":
+            wk.save(db, scope, "policy", "pref", r["body"])
+        elif (
+            kind != "任务"
+            and not db.execute(
+                "select 1 from events where scope=? and sid=? and kind=? and body=?",
+                (scope, task, kind, r["body"]),
+            ).fetchone()
+        ):
+            wk.save(db, scope, task, kind, r["body"])
+    return dict(ok=True)

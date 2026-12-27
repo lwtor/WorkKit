@@ -15,6 +15,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 from workkit_app.application import flow_handoff, flows, skill_profiles, workspace_data
+from workkit_app.application import history as archive
 from workkit_app.application import sessions as wk
 from workkit_app.application.records import (
     DRAFTS,
@@ -182,6 +183,7 @@ def state(db):
     ]
     return dict(
         projects=projects,
+        sessions=[m for m, _, _ in archive.discover(CODEX)],
         localOnly=LOCAL_ONLY,
         activeCount=active,
         starters=starters,
@@ -238,6 +240,8 @@ def job_worker(op):
 
 
 LOCAL_ACTIONS = {
+    "history-preview",
+    "history-import",
     "backup-plan",
     "packages",
     "package-diff",
@@ -293,6 +297,11 @@ def action(db, d):
         from workkit_app.application.packages import preview_changes
 
         return preview_changes(wk.HOME, key, d.get("old"), d.get("new"))
+    if op == "history-preview":
+        return archive.review(db, CODEX, key)
+    if op == "history-import":
+        with db:
+            return archive.review(db, CODEX, key, d.get("selected") or [])
     if op == "backup-plan":
         from workkit_app.infrastructure.snapshots import backup_plan
 
