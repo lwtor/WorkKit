@@ -374,6 +374,28 @@ def check_local(dash):
             dict(type="event_msg", payload=dict(type="user_message", message="新建任务：检查首页"))
         )
     )
+    from datetime import datetime, timedelta
+
+    with log.open("a") as stream:
+        stream.write("\n")
+        for age, value in ((0, 15), (10, 30)):
+            stream.write(
+                json.dumps(
+                    dict(
+                        timestamp=(datetime.now().astimezone() - timedelta(days=age)).isoformat(),
+                        type="event_msg",
+                        payload=dict(
+                            type="token_count",
+                            info=dict(
+                                total_token_usage=dict(total_tokens=value),
+                                last_token_usage=dict(input_tokens=value, output_tokens=2),
+                            ),
+                        ),
+                    )
+                )
+                + "\n"
+            )
+    dash.METER = dash.Meter(dash.CODEX)
     dash.LOCAL_ONLY = True
     dash.roots = lambda: {}
     dash.METER.started = True
@@ -461,6 +483,12 @@ def check_local(dash):
                 page.wait_for_timeout(200)
                 assert page.evaluate("document.body.scrollWidth<=innerWidth"), route
                 assert not page.locator('[data-a="newshare"],[data-a="register"]').count()
+            page.locator(".usageItem").get_by_text("17 Token", exact=False).wait_for()
+            page.select_option("#range", "30")
+            page.locator(".usageItem").get_by_text("49 Token", exact=False).wait_for()
+            page.locator(".usageItem").get_by_role("button", name="查看会话").click()
+            page.locator("#modal").get_by_text("历史会话", exact=True).wait_for()
+            page.keyboard.press("Escape")
             page.evaluate("location.hash='home'")
             page.get_by_role("button", name="查看任务", exact=True).click()
             page.wait_for_selector('[data-a="task:0"]')

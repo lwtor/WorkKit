@@ -1218,3 +1218,13 @@ kbd {
   border-color: var(--accent);
   background: var(--soft);
 }
+
+.usageItem {
+  margin-top: 16px;
+  overflow-wrap: anywhere;
+}
+.usageItem progress {
+  width: 100%;
+  height: 9px;
+  accent-color: var(--accent);
+}

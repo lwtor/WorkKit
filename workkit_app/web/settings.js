@@ -45,6 +45,7 @@ function tokens() {
         ) +
         kv("已读日志文件", s.files || 0) +
         kv("读取失败", s.errors || 0) +
+        kv("跳过的异常记录", s.invalid || 0) +
         kv("统计时间", date(s.updated)) +
         '<p class="gap">' +
         (s.exactEncoder
@@ -56,6 +57,7 @@ function tokens() {
     note(
       "输入已包含缓存，输出已包含推理。插件正文是请求的一部分，不要重复相加。按会话累计量变化过滤重复快照，不等于账单。",
     ) +
+    projectUsage(a, total) +
     panel(
       "每日明细",
       '<div style="overflow:auto"><table style="width:100%;text-align:right;white-space:nowrap;border-spacing:12px"><thead><tr><th>日期</th><th>模型调用</th><th>输入</th><th>缓存输入</th><th>输出</th><th>合计</th></tr></thead><tbody>' +
@@ -324,5 +326,63 @@ async function backupPlan() {
           ) +
           "<pre>python3 kit.py backup-plan 新目录\npython3 kit.py backup 新目录\npython3 kit.py verify-backup 新目录\npython3 kit.py rehearse 新目录 --check-only</pre>"),
     btn("关闭", "close"),
+  );
+}
+
+function projectUsage(rows, total) {
+  const included = new Set(rows.map((d) => d.day));
+  const dirs = new Map(data.sessions.map((s) => [s.group, s]));
+  const groups = (data.stats.projects || [])
+    .map(({ group, days }) => {
+      const period = days.filter((d) => included.has(d.day));
+      const sum = (k) => period.reduce((n, d) => n + (d[k] || 0), 0);
+      const session = dirs.get(group);
+      return {
+        group,
+        name: session
+          ? displayProject(session.scope, session.project)
+          : "未识别目录",
+        tokens: sum("input") + sum("output"),
+        cached: sum("cached"),
+        calls: sum("calls"),
+      };
+    })
+    .filter((p) => p.calls)
+    .sort((a, b) => b.tokens - a.tokens);
+  if (!groups.length) return "";
+  return panel(
+    "按工作目录查看用量",
+    "<p>近 " +
+      days +
+      " 天 · 输入与输出合计，包含缓存。</p>" +
+      groups
+        .map((p) => {
+          const percent = total ? (100 * p.tokens) / total : 0;
+          const name = groups.some((g) => g !== p && g.name === p.name)
+            ? p.name + " · " + p.group.slice(0, 6)
+            : p.name;
+          return (
+            '<div class="usageItem"><div class="between wrap"><b>' +
+            E(name) +
+            "</b><strong>" +
+            N(p.tokens) +
+            " Token · " +
+            percent.toFixed(1) +
+            '%</strong></div><progress aria-label="' +
+            E(name) +
+            ' 用量占比" value="' +
+            percent +
+            '" max="100"></progress><div class="between wrap"><small>' +
+            N(p.calls) +
+            " 次调用 · 缓存输入 " +
+            N(p.cached) +
+            "</small>" +
+            (dirs.has(p.group)
+              ? btn("查看会话", "archive:" + p.group, "link")
+              : "") +
+            "</div></div>"
+          );
+        })
+        .join(""),
   );
 }

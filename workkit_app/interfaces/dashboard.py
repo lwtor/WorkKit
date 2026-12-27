@@ -377,8 +377,7 @@ def action(db, d):
     if op == "meter":
         return METER.refresh()
     if op == "recount":
-        METER.last = -100
-        METER.refresh()
+        METER.refresh(rebuild=True)
         return {"ok": True}
     global JOB
     with LOCK:
