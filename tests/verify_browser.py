@@ -411,6 +411,17 @@ def check_local(dash):
             page.get_by_role("button", name="保存并查看接续指令").click()
             page.locator("#modal").get_by_text("核对项目清单", exact=False).first.wait_for()
             assert page.locator("#taskCommand").inner_text().startswith("恢复任务 ")
+            page.click('[data-a="editTask:note"]')
+            page.fill("#taskNote", "跟进下一项")
+            page.keyboard.press("Escape")
+            page.locator("#decision button[value=no]").click()
+            assert page.locator("#taskNote").input_value() == "跟进下一项"
+            page.click("#modal [data-a=ok]")
+            page.locator("#modal").get_by_text("跟进下一项", exact=False).first.wait_for()
+            for operation, next_action in (("archive", "reopen"), ("reopen", "archive")):
+                page.click(f'[data-a="editTask:{operation}"]')
+                page.click("#accept")
+                page.wait_for_selector(f'[data-a="editTask:{next_action}"]')
             page.keyboard.press("Escape")
             for route in ("memory", "tasks", "flows", "skills", "assets", "devices", "tokens"):
                 page.evaluate("r=>location.hash=r", route)

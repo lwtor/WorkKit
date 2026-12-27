@@ -1,6 +1,13 @@
 async function dispatch(a) {
   let [k, n] = a.split(":");
   if (k === "createtask") return createTaskDialog(n);
+  if (k === "editTask") return dialogFn(n);
+  if (
+    k === "close" &&
+    unsavedTask() &&
+    !(await askConfirmation("放弃未保存的任务内容？"))
+  )
+    return;
   if (k === "scan") return scanSessions(n);
   if (k === "pickpast") return previewPast({ key: n }, true);
   if (k === "backscan") return renderScan();

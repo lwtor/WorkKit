@@ -128,8 +128,12 @@ const {
         "</p>" +
         taskSkillSuggestions(x) +
         (notes || blank("暂无任务记录")),
-      paging,
-      () => {},
+      paging +
+        (x.archived
+          ? btn("重新打开任务", "editTask:reopen")
+          : btn("归档任务", "editTask:archive") +
+            btn("记录进度或下一步", "editTask:note", "primary")),
+      (action) => editTask(row, x, action),
     );
   }
   async function copyTask() {
@@ -173,8 +177,12 @@ const {
           (rows.join("") ||
             (q || filter
               ? blank("没有匹配的任务") + btn("清除筛选", "clear")
-              : blank("在 Codex 中发送「新建任务：周报」，再刷新这里。") +
-                btn("查看接入设置", "go:devices")));
+              : data.sessions.length
+                ? blank(
+                    "还没有活跃任务。点上方「新建任务」，写下要做的事和下一步。",
+                  )
+                : blank("在 Codex 中发送「新建任务：周报」，再刷新这里。") +
+                  btn("查看接入设置", "go:devices")));
       } catch (e) {
         if (id === taskRequest) box.textContent = e.message;
       }
@@ -273,4 +281,51 @@ function createTaskDialog(group) {
       if ($("modal").open && owner === $("taskTitle")) await taskDialog(row);
     },
   );
+}
+
+function unsavedTask() {
+  return (
+    $("modal").open &&
+    ["taskTitle", "taskStep", "taskNote"].some((id) => $(id)?.value.trim())
+  );
+}
+
+async function editTask(row, detail, action) {
+  const submit = async (fields = {}) => {
+    const owner = $("dialogTitle");
+    await api("task-change", {
+      scope: row.scope,
+      task: row.task,
+      revision: detail.revision,
+      action,
+      ...fields,
+    });
+    await refresh();
+    if ($("modal").open && owner === $("dialogTitle")) await taskDialog(row);
+  };
+  if (action === "note") {
+    dialog(
+      "记录工作 · " + detail.title,
+      note(
+        "保存后会保留历史记录。下次恢复任务时，优先提供最新的下一步和进度。",
+      ) +
+        '<label>记录类型<select id="taskKind">' +
+        ["下一步", "进度", "约束", "决策", "待办"]
+          .map((k) => "<option>" + k + "</option>")
+          .join("") +
+        "</select></label>" +
+        '<label>内容<input id="taskNote" maxlength="300" placeholder="例如：核对最后一组测试结果"></label>',
+      save("保存记录"),
+      () => submit({ kind: $("taskKind").value, note: $("taskNote").value }),
+    );
+    return;
+  }
+  if (
+    await askConfirmation(
+      action === "archive"
+        ? "归档此任务并解除当前会话关联？所有记录都会保留，可从归档列表重新打开。"
+        : "将此任务重新放回活跃列表？",
+    )
+  )
+    await submit();
 }

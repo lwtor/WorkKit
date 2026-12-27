@@ -51,3 +51,33 @@ def create(db: Connection, home: Path, request: dict[str, object]) -> dict[str, 
         ):
             raise ValidationError("该请求已保存，请重新打开新建任务窗口")
     return dict(scope=scope, task=task)
+
+
+def change(db: Connection, request: dict[str, object]) -> dict[str, bool]:
+    scope, task = request.get("scope"), request.get("task")
+    action = request.get("action")
+    if (
+        not isinstance(scope, str)
+        or not isinstance(task, str)
+        or action not in ("archive", "reopen", "note")
+    ):
+        raise ValidationError("无效的任务操作")
+    with db:
+        db.execute("begin immediate")
+        version = tasks.revision(db, scope, task)
+        if not version or version != request.get("revision"):
+            raise ValidationError("任务已更新，请重新打开详情再操作")
+        active = bool(tasks.active(db, scope, task).fetchone())
+        if active == (action == "reopen"):
+            raise ValidationError("请核对任务归档状态")
+        if action == "note":
+            kind = request.get("kind")
+            if not isinstance(kind, str) or kind not in ("下一步", "进度", "约束", "决策", "待办"):
+                raise ValidationError("无效的记录类型")
+            sessions.save(db, scope, task, kind, field(request.get("note"), kind, 300))
+            tasks.touch(db, scope, task, time.time_ns())
+        else:
+            tasks.set_archived(db, scope, task, action == "archive", time.time_ns())
+            if action == "archive":
+                tasks.unbind(db, task)
+    return dict(ok=True)

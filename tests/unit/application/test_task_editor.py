@@ -43,3 +43,34 @@ def test_create_and_resume(db, workspace):
     assert "核对实际数据" not in str(
         sessions.handle(db, event | dict(cwd=str(workspace / "other")))
     )
+
+
+def test_edit_and_archive(db, workspace):
+    from workkit_app.application.records import task_detail
+
+    sessions.handle(
+        db,
+        dict(
+            cwd=str(workspace),
+            session_id="one",
+            hook_event_name="UserPromptSubmit",
+            prompt="新建任务：整理周报",
+        ),
+    )
+    scope, task = db.execute("select scope,task from tasks").fetchone()
+
+    def request(action):
+        d = dict(scope=scope, task=task)
+        return dict(**d, action=action, revision=task_detail(db, d)["revision"])
+
+    stale = request("archive")
+    task_editor.change(db, dict(**request("note"), kind="进度", note="正文完成"))
+    with pytest.raises(ValidationError):
+        task_editor.change(db, stale)
+    task_editor.change(db, request("archive"))
+    assert not db.execute("select * from bindings").fetchall()
+    with pytest.raises(ValidationError):
+        task_editor.change(db, dict(**request("note"), kind="下一步", note="不允许写入"))
+    task_editor.change(db, request("reopen"))
+    result = task_detail(db, request("note"))
+    assert not result["archived"] and result["notes"][0]["body"] == "正文完成"

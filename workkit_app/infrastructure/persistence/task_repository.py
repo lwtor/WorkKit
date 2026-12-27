@@ -160,3 +160,13 @@ def updated_between(db: sqlite3.Connection, scope: str, start: int, end: int) ->
         order by updated desc,task limit 6""",
         (scope, start, end),
     )
+
+
+def revision(db: sqlite3.Connection, scope: str, task: str) -> str | None:
+    row = db.execute(
+        """select t.updated,t.archived,count(n.id),coalesce(max(n.activity),0)
+        from task_index t left join ordered_notes n on t.scope=n.scope and t.task=n.sid
+        where t.scope=? and t.task=? group by t.scope,t.task""",
+        (scope, task),
+    ).fetchone()
+    return ":".join(map(str, row)) if row else None

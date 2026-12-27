@@ -184,6 +184,7 @@ def task_detail(db: Connection, d: dict[str, Any]) -> dict[str, Any]:
     return dict(
         id=task[:12],
         title=row[0],
+        revision=task_store.revision(db, scope, task),
         archived=bool(row[1]),
         project=row[2],
         notes=notes[:10],

@@ -252,6 +252,7 @@ LOCAL_ACTIONS = {
     "flow-search",
     "lessons",
     "promote",
+    "task-change",
     "task-create",
     "task-detail",
     "tasks",
@@ -340,8 +341,12 @@ def action(db, d):
             return workspace_data.review_page(db, d.get("mode"), d.get("page"))
     if op == "task-create":
         return task_editor.create(db, CODEX, d)
+    if op == "task-change":
+        return task_editor.change(db, d)
     if op == "task-detail":
-        return task_detail(db, d)
+        with db:
+            db.execute("begin")
+            return task_detail(db, d)
     if op == "tasks":
         return task_page(db, d)
     if op == "pref-details":

@@ -309,7 +309,7 @@ function unsavedSkill() {
   );
 }
 $("modal").addEventListener("cancel", (e) => {
-  if (unsavedSkill()) {
+  if (unsavedSkill() || unsavedTask()) {
     e.preventDefault();
     dispatch("close").catch(err);
   }
