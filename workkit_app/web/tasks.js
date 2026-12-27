@@ -15,7 +15,7 @@ const {
       '<div class="resumeBody"><div class="row wrap"><b>' +
       E(r.title) +
       "</b>" +
-      pill(r.project, "neutral") +
+      pill(displayProject(r.scope, r.project), "neutral") +
       "</div>" +
       '<p class="taskNext">' +
       E(r.next || "还没有下一步记录") +
@@ -112,7 +112,7 @@ const {
     dialog(
       x.title,
       '<div class="between">' +
-        pill(x.project) +
+        pill(displayProject(row.scope, x.project)) +
         "<small>" +
         (x.archived ? "已归档" : "活跃") +
         " · 第 " +
@@ -185,7 +185,8 @@ const {
       title(
         "保存后，在任务旁复制接续指令，粘贴到同一工作目录的 Codex 会话中。",
         data.sessions.length
-          ? btn("从历史会话创建任务", "scan", "primary")
+          ? btn("整理历史会话", "scan") +
+              btn("新建任务", "createtask", "primary")
           : btn("查看创建方法", "prompts"),
       ) + panel("我的任务", filterBar(["活跃", "归档", "全部"]))
     );
@@ -217,3 +218,59 @@ const {
     taskNotes,
   };
 })();
+
+function displayProject(scope, fallback) {
+  return (
+    data.projects.find((p) => p.scope === scope)?.name ||
+    data.sessions.find((s) => s.scope === scope)?.project ||
+    fallback
+  );
+}
+
+function createTaskDialog(group) {
+  const projects = [
+    ...new Map(data.sessions.map((s) => [s.group, s])).values(),
+  ];
+  const nonce = crypto.randomUUID().replaceAll("-", "");
+  const options = projects
+    .map(
+      (s) =>
+        '<option value="' +
+        E(s.group) +
+        '" ' +
+        (s.group === group ? "selected" : "") +
+        ">" +
+        E(s.project) +
+        (projects.some((p) => p.group !== s.group && p.project === s.project)
+          ? " · " + E(s.group.slice(0, 6))
+          : "") +
+        "</option>",
+    )
+    .join("");
+  dialog(
+    "新建任务",
+    note(
+      "保存到本机后，可把恢复指令复制到这个工作目录的 Codex 会话。请勿填写密码或密钥。",
+    ) +
+      '<label>工作目录<select id="taskProject"><option value="">选择一个项目</option>' +
+      options +
+      "</select></label>" +
+      '<label>任务名称<input id="taskTitle" maxlength="40" placeholder="例如：整理周报"></label>' +
+      '<label>下一步<input id="taskStep" maxlength="300" placeholder="例如：核对本周已合并的改动"></label>',
+    save("保存并查看接续指令"),
+    async () => {
+      const project = projects.find((s) => s.group === $("taskProject").value);
+      if (!project) throw Error("请选择工作目录");
+      const owner = $("taskTitle");
+      const row = await api("task-create", {
+        nonce,
+        scope: project.scope,
+        group: project.group,
+        title: owner.value,
+        step: $("taskStep").value,
+      });
+      await refresh();
+      if ($("modal").open && owner === $("taskTitle")) await taskDialog(row);
+    },
+  );
+}

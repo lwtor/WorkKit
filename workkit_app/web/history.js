@@ -35,7 +35,10 @@ function archivePanel() {
             '<div class="between kv"><span style="overflow-wrap:anywhere">' +
             E(s.project) +
             "</span>" +
+            '<div class="row wrap">' +
             btn(s.count + " 条会话", "archive:" + s.group, "thin") +
+            btn("建任务", "createtask:" + s.group, "link") +
+            "</div>" +
             "</div>",
         )
         .join("") || blank("未发现本机 Codex 会话"),
@@ -106,7 +109,7 @@ function firstSteps() {
       (count
         ? "找到 <b>" +
           count +
-          " 个 Codex 会话</b>。先选一段对话，把想继续做的事保存为任务。下次打开「项目任务」，复制接续指令到原项目即可。"
+          " 个 Codex 会话</b>。点上方「新建任务」，选择工作目录，写下要做的事和下一步。也可以从旧对话中选择消息。保存后把接续指令发到同一目录的 Codex 会话。"
         : "在 Codex 中发送「新建任务：整理周报」，然后发送「下一步：核对本周数据」。回到这里刷新，即可复制接续指令。") +
       '</div><div class="row wrap gap">' +
       (count ? btn("从历史会话创建任务", "scan", "primary") : "") +

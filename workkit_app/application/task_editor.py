@@ -1,0 +1,51 @@
+"""Explicit dashboard task creation for discovered project directories."""
+
+import re
+import time
+
+from workkit_app.application import history, sessions
+from workkit_app.diagnostics import ValidationError
+from workkit_app.infrastructure.persistence import task_repository as tasks
+
+
+def field(value, label, limit):
+    if (
+        not isinstance(value, str)
+        or not 1 <= len(value.strip()) <= limit
+        or any(ord(c) < 32 for c in value)
+    ):
+        raise ValidationError(f"{label}需为 1 至 {limit} 字的单行文字")
+    if sessions.SECRET.search(value) or sessions.PRIVATE.search(value):
+        raise ValidationError(f"{label}可能包含敏感信息，请检查")
+    return value.strip()
+
+
+def create(db, home, request):
+    title = field(request.get("title"), "任务名", 40)
+    step = field(request.get("step"), "下一步", 300)
+    nonce = request.get("nonce")
+    if not isinstance(nonce, str) or not re.fullmatch("[0-9a-f]{32}", nonce):
+        raise ValidationError("请重新打开新建任务窗口")
+    for meta, _, cwd in history.discover(home):
+        if meta["group"] == request.get("group"):
+            break
+    else:
+        raise ValidationError("找不到该目录，请刷新后重新选择")
+    with db:
+        db.execute("begin immediate")
+        scope = sessions.project_scope(db, cwd)
+        if scope != request.get("scope"):
+            raise ValidationError("项目已重新关联，请刷新后重新选择")
+        task = sessions.digest("dashboard:" + scope + nonce)[:32]
+        existing = tasks.title(db, scope, task).fetchone()
+        if not existing:
+            tasks.ensure(db, scope, task)
+            tasks.set_title(db, scope, task, title)
+            sessions.save(db, scope, task, "下一步", step)
+            tasks.touch(db, scope, task, time.time_ns())
+        elif (
+            existing[0] != title
+            or next(iter(tasks.notes(db, scope, task, "下一步")), (None, None))[1] != step
+        ):
+            raise ValidationError("该请求已保存，请重新打开新建任务窗口")
+    return dict(scope=scope, task=task)

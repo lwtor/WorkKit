@@ -14,7 +14,7 @@ from contextlib import closing
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from workkit_app.application import flow_handoff, flows, skill_profiles, workspace_data
+from workkit_app.application import flow_handoff, flows, skill_profiles, task_editor, workspace_data
 from workkit_app.application import history as archive
 from workkit_app.application import sessions as wk
 from workkit_app.application.records import (
@@ -183,7 +183,9 @@ def state(db):
     ]
     return dict(
         projects=projects,
-        sessions=[m for m, _, _ in archive.discover(CODEX)],
+        sessions=[
+            dict(m, scope=wk.project_scope(db, cwd)) for m, _, cwd in archive.discover(CODEX)
+        ],
         localOnly=LOCAL_ONLY,
         activeCount=active,
         starters=starters,
@@ -250,6 +252,7 @@ LOCAL_ACTIONS = {
     "flow-search",
     "lessons",
     "promote",
+    "task-create",
     "task-detail",
     "tasks",
     "explain",
@@ -335,6 +338,8 @@ def action(db, d):
         with db:
             db.execute("begin")
             return workspace_data.review_page(db, d.get("mode"), d.get("page"))
+    if op == "task-create":
+        return task_editor.create(db, CODEX, d)
     if op == "task-detail":
         return task_detail(db, d)
     if op == "tasks":
