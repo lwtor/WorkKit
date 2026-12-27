@@ -152,3 +152,20 @@ def test_publication_preserves_unrelated_files(tmp_path, monkeypatch):
     with pytest.raises(FileExistsError):
         snapshots.publish(tmp_path, target, ["sample"])
     assert (target / "sample").read_bytes() == b"other"
+
+
+def test_daily_backup_does_not_remove_or_replace(db, workspace, tmp_path_factory):
+    from workkit_app.infrastructure.snapshots import daily_backup
+
+    parent = tmp_path_factory.mktemp("daily")
+    old = parent / "workkit-2001-01-01"
+    backup(workspace, old)
+    (parent / "workkit-2001-01-02").mkdir()
+    first = daily_backup(workspace, parent)
+    assert first["created"] and first["verified"] and first["review"] == [old.name]
+    assert old.is_dir() and not daily_backup(workspace, parent)["created"]
+    manifest = parent / first["folder"] / "manifest.json"
+    manifest.write_text("invalid")
+    with pytest.raises(ValueError):
+        daily_backup(workspace, parent)
+    assert manifest.read_text() == "invalid"

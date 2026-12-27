@@ -231,3 +231,37 @@ def rehearse(source: Path, target: Path | None, home: Path) -> dict[str, Any]:
             return result
         publish(stage, target, list(manifest["files"]))
     return result
+
+
+def daily_backup(home: Path, parent: Path, keep: int = 7) -> dict[str, Any]:
+    """One verified copy per local calendar day; recommend, never remove, older copies."""
+    from datetime import date
+
+    if (
+        not 1 <= keep <= 3650
+        or linked(parent)
+        or not parent.is_dir()
+        or parent.resolve().is_relative_to(home.resolve())
+    ):
+        raise ValueError("Choose a private directory outside WorkKit and keep 1 to 3650 days")
+    today = date.today()
+    target = parent / ("workkit-" + today.isoformat())
+    created = not target.exists()
+    if created:
+        backup(home, target)
+    report = rehearse(target, None, home)
+    review = []
+    for entry in parent.glob("workkit-????-??-??"):
+        if linked(entry) or not entry.is_dir():
+            continue
+        try:
+            day = date.fromisoformat(entry.name[8:])
+            if (today - day).days < keep:
+                continue
+            verify_backup(entry)
+        except (OSError, ValueError):
+            continue
+        review.append(entry.name)
+    return dict(
+        created=created, folder=target.name, verified=report["verified"], review=sorted(review)
+    )

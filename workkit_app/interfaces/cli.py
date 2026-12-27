@@ -39,6 +39,7 @@ from workkit_app.infrastructure.snapshots import (
     backup,
     backup_plan,
     checksum,
+    daily_backup,
     rehearse,
     snapshot,
     verify_backup,
@@ -93,6 +94,7 @@ HELP = {
     "explain": "查看关键词和注入预算",
     "serve": "按行处理项目只读 JSON 请求",
     "query": "查询任务、事件或项目偏好",
+    "backup-daily": "每天创建一份明文备份并演练恢复，列出过期候选，不自动删除",
     "backup-plan": "只读查看本机数据库备份范围和目标目录限制",
     "backup": "新建明文本机数据库备份",
     "verify-backup": "核对备份文件与清单",
@@ -223,6 +225,9 @@ def main():
     query.add_argument("op", choices=("tasks", "checkpoint", "preferences"))
     query.add_argument("query", nargs="?", default="")
     query.add_argument("--page", type=int, default=1)
+    daily = commands.add_parser("backup-daily")
+    daily.add_argument("parent", type=Path)
+    daily.add_argument("--keep-days", type=int, default=7)
     commands.add_parser("backup-plan").add_argument("folder", type=Path, nargs="?")
     restore = commands.add_parser("rehearse")
     restore.add_argument("source", type=Path)
@@ -245,6 +250,9 @@ def main():
             return 0
         if args.command == "demo":
             demo(workkit, flows)
+            return 0
+        if args.command == "backup-daily":
+            print(json.dumps(daily_backup(workkit.HOME, args.parent, args.keep_days), indent=2))
             return 0
         if args.command == "backup-plan":
             plan = backup_plan(workkit.HOME, args.folder)
