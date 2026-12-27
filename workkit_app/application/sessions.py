@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from workkit_app import VERSION as VERSION
-from workkit_app.application import flow_handoff
+from workkit_app.application import flow_handoff, review_habit
 from workkit_app.application.tasks import OPEN_TASKS, resolve, task_lines
 from workkit_app.domain.context import HEADER, render, size
 from workkit_app.domain.identity import digest as digest
@@ -472,7 +472,15 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
             notice = preview["context"]
             db.execute("update turns set used=? where sid=? and tid=?", (size(notice), s, t))
             return {"hookSpecificOutput": {"hookEventName": e, "additionalContext": notice}}
+        if review_habit.control(db, p):
+            return {}
         policy = extract(p)
+        if (
+            not policy
+            and p.startswith(("这个项目", "本项目"))
+            and (review_habit.YES.fullmatch(p) or review_habit.NO.fullmatch(p))
+        ):
+            policy = ("local", review_habit.RULE if review_habit.YES.fullmatch(p) else p, True)
         if policy:
             scope, body, explicit = policy
             scope = "global" if scope == "global" else w
@@ -483,6 +491,7 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
                 (scope, "policy", body),
             ).fetchone():
                 save(db, scope, "policy", "pref", body)
+                review_habit.observe(db, scope, d["cwd"], body)
             return {}
         if "不要保存" in p or "不要记录" in p or PRIVATE.search(p):
             return {}
@@ -514,6 +523,10 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
                 db, s, t, library_context(db, p) + shared(db, p) + preferences(db, w, p), d
             )
             task = None
+            if not (PRIVATE.search(p) or TRANSFORM.search(p) or records):
+                hint = review_habit.suggest(db, w, d["cwd"], p)
+                if hint:
+                    parts.insert(0, hint)
         context = render(parts, budget, task, int(match[1]) if match else 1)
         if task and not match and context and "非完整上下文" not in context:
             for pref in filter_prefs(
