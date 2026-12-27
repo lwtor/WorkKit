@@ -362,7 +362,7 @@ def check_local(dash):
     log = dash.CODEX / "sessions/2026/12/27/demo.jsonl"
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_text(
-        json.dumps(dict(type="session_meta", payload=dict(cwd="/tmp/demo")))
+        json.dumps(dict(type="session_meta", payload=dict(cwd=str(folder))))
         + "\n"
         + json.dumps(
             dict(type="event_msg", payload=dict(type="user_message", message="新建任务：检查首页"))

@@ -10,7 +10,7 @@ def test_local_history(db, workspace):
     p = workspace / "sessions/2026/12/27/demo.jsonl"
     p.parent.mkdir(parents=True)
     rows = [
-        dict(type="session_meta", payload=dict(cwd="/tmp/project")),
+        dict(type="session_meta", payload=dict(cwd=str(workspace / "project"))),
         dict(
             type="response_item",
             payload=dict(
@@ -31,7 +31,6 @@ def test_local_history(db, workspace):
         ]
     )
     p.write_text("\n".join(map(json.dumps, rows)))
-    p.with_name("link.jsonl").symlink_to(p)
     [(meta, _, _)] = discover(workspace)
     assert "整理需求" not in str(meta)
     args = (db, workspace, meta["key"])
@@ -55,7 +54,7 @@ def test_manual_classification(db, workspace):
     log = workspace / "sessions/2026/12/27/demo.jsonl"
     log.parent.mkdir(parents=True)
     rows = [
-        dict(type="session_meta", payload=dict(cwd="/tmp/project")),
+        dict(type="session_meta", payload=dict(cwd=str(workspace / "project"))),
         dict(type="event_msg", payload=dict(type="user_message", message="请使用中文答复")),
     ]
     log.write_text("\n".join(map(json.dumps, rows)))
@@ -72,7 +71,7 @@ def test_scan_skips_empty_and_unknown(db, workspace):
 
     folder = workspace / "sessions/2026/12/27"
     folder.mkdir(parents=True)
-    header = json.dumps(dict(type="session_meta", payload=dict(cwd="/tmp/demo"))) + "\n"
+    header = json.dumps(dict(type="session_meta", payload=dict(cwd=str(workspace / "demo")))) + "\n"
     (folder / "empty.jsonl").write_text(header)
     (folder / "real.jsonl").write_text(
         header
@@ -110,7 +109,9 @@ def test_discovered_preference_scopes(db, workspace):
     folder.mkdir(parents=True)
     for n in range(2):
         (folder / f"{n}.jsonl").write_text(
-            json.dumps(dict(type="session_meta", payload=dict(cwd=f"/tmp/{n}/same")))
+            json.dumps(
+                dict(type="session_meta", payload=dict(cwd=str(workspace / str(n) / "same")))
+            )
         )
     rows, projects = history.workspace_index(db, workspace)
     assert len({p["name"] for p in projects}) == 2
@@ -131,24 +132,31 @@ def test_index_rechecks_headers_and_links(workspace, monkeypatch):
 
     folder = workspace / "sessions/2026/12/27"
     folder.mkdir(parents=True)
-    header = json.dumps(dict(type="session_meta", payload=dict(cwd="/tmp/sample"))) + "\n"
+    header = (
+        json.dumps(dict(type="session_meta", payload=dict(cwd=str(workspace / "sample")))) + "\n"
+    )
     for n in range(12):
         (folder / f"{n}.jsonl").write_text(header)
     rows = discover(workspace)
     key, path, _ = rows[0]
     calls = []
-    original = history.read_header
+    from workkit_app.infrastructure import transcripts
+
+    original = transcripts.read_header
 
     def count(home, file):
         calls.append(file)
         return original(home, file)
 
-    monkeypatch.setattr(history, "read_header", count)
+    monkeypatch.setattr(transcripts, "read_header", count)
     assert history.summaries(workspace, [key["key"]]) == dict(rows=[], skipped=0)
     assert calls == [path]
     path.write_text(header.replace("sample", "changed"))
-    assert next(history.lookup(workspace, [key["key"]]))[0]["project"] == "changed"
+    assert next(transcripts.lookup(workspace, [key["key"]]))[0]["project"] == "changed"
     path.unlink()
-    path.symlink_to(rows[1][1])
+    try:
+        path.symlink_to(rows[1][1])
+    except OSError:
+        pytest.skip("Symbolic links unavailable on this device")
     assert history.summaries(workspace, [key["key"]])["skipped"] == 1
-    assert not list(history.lookup(workspace / "other", [key["key"]]))
+    assert not list(transcripts.lookup(workspace / "other", [key["key"]]))

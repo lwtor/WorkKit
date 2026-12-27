@@ -1,6 +1,5 @@
 """Local session coordination. No network or optional dependencies."""
 
-import hashlib
 import json
 import os
 import re
@@ -15,6 +14,7 @@ from workkit_app import VERSION as VERSION
 from workkit_app.application import flow_handoff
 from workkit_app.application.tasks import OPEN_TASKS, resolve, task_lines
 from workkit_app.domain.context import HEADER, render, size
+from workkit_app.domain.identity import digest as digest
 from workkit_app.domain.privacy import PRIVATE as PRIVATE
 from workkit_app.domain.privacy import SECRET as SECRET
 from workkit_app.domain.recall import opposites, query_terms, ranking
@@ -29,10 +29,6 @@ RECALL = re.compile(
     r"继续|恢复|接着|上次|之前|进度|交接|待办|记得|记忆|偏好|回顾|resume|recall", re.I
 )
 TOPICS = {"月报": "月度工作总结", "周报": "周工作总结", "日报": "日工作总结"}
-
-
-def digest(s: str) -> str:
-    return hashlib.sha256(s.encode()).hexdigest()
 
 
 def keys(s: str) -> set[str]:

@@ -22,6 +22,8 @@ WEB_SCRIPTS = (
 )
 
 LOCAL_FILES = (
+    "workkit_app/domain/identity.py",
+    "workkit_app/infrastructure/transcripts.py",
     "workkit_app/application/task_editor.py",
     "workkit_app/application/history.py",
     "workkit_app/domain/package_manifest.py",

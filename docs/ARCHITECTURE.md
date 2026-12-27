@@ -12,6 +12,12 @@
 
 paths.py 定位资源，manifest.py 定义本地和完整安装清单。源代码专用安装器与可选 MCP 适配器不进入运行副本。
 
+## 本机会话与任务
+
+- infrastructure/transcripts.py 校验日志路径和文件头，按行读取用户文本。进程只缓存最近一次目录扫描的文件路径，预览和导入都会重新校验目标。
+- application/history.py 筛选可整理消息，按当前项目范围校验选择，确认后才写入。domain/identity.py 提供稳定标识，改动前需验证旧数据库可以继续接续。
+- application/task_editor.py 处理任务新建、记录、归档和重新打开。新建使用请求编号去重，更新使用修订号防止旧页面覆盖新状态。web/tasks.js 负责展示和复制摘要。
+
 ## 追踪一次流程操作
 
 `kit.py flow done` 经 interfaces/cli.py 和 flow_cli.py 解析，调用 application/flows.py 的 advance。工作台通过 interfaces/dashboard.py 和 application/records.py 调用同一个 advance。领域层给出允许的状态变化，应用层校验修订号并在事务里保存进度和历史。改动状态规则时同时验证这两个入口。
