@@ -132,7 +132,8 @@ def lookup(
         return []
     query = LOOKUP.fullmatch(prompt)
     overview = bool(BRIEF.search(prompt)) and not query
-    if not query and not overview and not DEVELOP.search(prompt):
+    question = bool(re.search("怎么|多久|几天|哪天|如何|多少|[?？]", prompt))
+    if not query and not overview and not question and not DEVELOP.search(prompt):
         return []
     topic = query[1].strip("。！？? ") if query else prompt
     include_all = overview or bool(query and not topic)
@@ -163,16 +164,20 @@ def lookup(
         if query and ("项目约束" in prompt or "项目经验" in prompt or "决策" in prompt):
             if not source.startswith(("auto:", "manual:")):
                 continue
-            category = "约束" if ":约束·" in source else "经验" if ":经验·" in source else "决策"
-            if category not in prompt:
+            category = "约束" if ":约束·" in source else "经验" if "经验·" in source else "决策"
+            if ":项目知识·" in source or category not in prompt:
                 continue
         if PRIVATE.search(body) or SECRET.search(body) or not body.isprintable():
             continue
         score = len(terms.intersection(query_terms(body)))
         if include_all or score:
             ranked.append((score, ref, body, source))
-    for _, ref, body, source in sorted(ranked, reverse=True)[: 5 if include_all or query else 2]:
+    for _, ref, body, source in sorted(ranked, reverse=True)[
+        : 5 if include_all or query or question else 2
+    ]:
         origin = "从用户对话提炼的" if source.startswith("auto:") else "用户记录的"
+        if source.startswith(("auto:项目知识·", "auto:项目决策·", "auto:开发经验·")):
+            origin = "AI 多轮归纳的"
         result.append(f"{origin}项目知识 #{ref}-{digest(body)[:8]}：{body}")
     if query and "项目经验" in prompt:
         return result
@@ -229,12 +234,20 @@ def accumulate(db: Connection, scope: str, prompt: str) -> bool:
 def summary(db: Connection) -> dict[str, Any]:
     total, projects = db.execute("""select count(*),count(distinct scope) from events
        where kind='项目知识' and sid like 'auto:%'""").fetchone()
-    rows = db.execute("""select id,scope,body from events where kind='项目知识'
+    rows = db.execute("""select id,scope,body,sid from events where kind='项目知识'
         and sid like 'auto:%' order by id desc limit 3""")
     return dict(
         total=total,
         projects=projects,
-        rows=[dict(id=ref, scope=scope, body=body) for ref, scope, body in rows],
+        rows=[
+            dict(
+                id=ref,
+                scope=scope,
+                body=body,
+                ai=sid.startswith(("auto:项目决策·", "auto:开发经验·", "auto:项目知识·")),
+            )
+            for ref, scope, body, sid in rows
+        ],
     )
 
 

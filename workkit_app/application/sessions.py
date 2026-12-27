@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from workkit_app import VERSION as VERSION
-from workkit_app.application import flow_handoff, knowledge, review_habit
+from workkit_app.application import dialogue, flow_handoff, knowledge, review_habit
 from workkit_app.application.tasks import OPEN_TASKS, resolve, task_lines
 from workkit_app.domain.context import HEADER, render, size
 from workkit_app.domain.identity import digest as digest
@@ -428,6 +428,7 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
             active = db.execute("select active from sessions where sid=?", (s,)).fetchone()[0]
             link = task_store.bound(db, s, w).fetchone()
             msg = (d.get("last_assistant_message") or "").strip()
+            dialogue.finish(db, w, s, t, msg)
             review_habit.assistant_reply(db, s, msg)
             progress = re.fullmatch(
                 r"(?:进度[：:]\s*(.{3,300})|(步骤[^\n]{2,240}完成[。！]?))", msg
@@ -444,6 +445,7 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
         if not db.execute("insert or ignore into turns values(?,?,0)", (s, t)).rowcount:
             return {}
         db.execute("update sessions set active=0 where sid=?", (s,))
+        dialogue.cancel(db, s)
         reply = review_habit.reply(db, s, p)
         if re.match(r"^(共享偏好|共享交接|取消共享)(?:\s|$)", p):
             notice = share_action(db, p)
@@ -480,11 +482,14 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
             return {}
         if re.search("不要提炼|不要保存|不要学习|不要记录|别记录|不需要记录|别保存|不需要保存", p):
             return {}
+        automatic = False
         policy = None
         if reply:
             policy = ("local", reply, True)
-        elif not knowledge.accumulate(db, w, p):
-            policy = extract(p)
+        else:
+            automatic = knowledge.accumulate(db, w, p)
+            if not automatic:
+                policy = extract(p)
         if (
             not policy
             and p.startswith(("这个项目", "本项目"))
@@ -556,6 +561,10 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
                 line = "\n" + json.dumps(pref, ensure_ascii=False)
                 if size(context + line) <= budget:
                     context += line
+        if not automatic and not task and not records and not match:
+            hint = dialogue.request(db, w, s, t, p, budget - size(context) - 2)
+            if hint:
+                context = (context + "\n\n" if context else "") + hint
         if not context:
             return {}
         if any(x in context for x in ("技能#skill/", "规则#rule/", "流程#workflow/")):

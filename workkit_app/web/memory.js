@@ -326,6 +326,7 @@ function distillPanel(home) {
     .map(
       (r) =>
         '<div class="between kv wrap"><span>' +
+        (r.ai ? pill("AI 多轮归纳") + " " : "") +
         E(r.body) +
         "</span><small>" +
         E(displayProject(r.scope, r.scope.slice(0, 8))) +
@@ -375,7 +376,7 @@ function openDistillDemo() {
   dialog(
     "试试自动提炼",
     note(
-      "本机试验 · 每行模拟一轮用户发言。只运行提炼和检索规则，不调用模型，不写入真实记忆。",
+      "本机规则试验 · 每行模拟一轮用户发言。不写入真实记忆。AI 多轮归纳需要在真实 Codex 对话中验证。",
     ) +
       '<div class="row wrap gap">' +
       distillSamples
