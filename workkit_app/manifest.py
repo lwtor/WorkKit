@@ -24,6 +24,7 @@ WEB_SCRIPTS = (
 )
 
 LOCAL_FILES = (
+    "workkit_app/infrastructure/mobile_graph.py",
     "workkit_app/application/code_guides.py",
     "workkit_app/infrastructure/source_graph.py",
     "workkit_app/application/synthesis.py",

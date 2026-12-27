@@ -188,7 +188,9 @@ def scan(
             file_kind, summary = describe(path, text)
             if graph is not None:
                 graph.pop(path, None)
-                if file_kind == "源码" and (node := extract(path, text)):
+                if (file_kind == "源码" or path.endswith("pubspec.yaml")) and (
+                    node := extract(path, text)
+                ):
                     graph[path] = node
                     if not path.endswith(".py"):
                         summary = (

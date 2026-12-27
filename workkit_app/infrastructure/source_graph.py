@@ -7,11 +7,18 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from workkit_app.domain.privacy import PRIVATE, SECRET
+from workkit_app.infrastructure import mobile_graph
 
 Graph = dict[str, dict[str, Any]]
 
 
 def extract(path: str, text: str) -> dict[str, Any]:
+    if path.endswith((".java", ".kt", ".dart")):
+        return mobile_graph.parse(path, text)
+    if path.endswith("pubspec.yaml"):
+        match = re.search(r"(?m)^name:\s*([a-zA-Z_]\w*)", text)
+        if match and mobile_graph.safe(match[1]):
+            return dict(dart_package=match[1], symbols={}, imports={}, calls=[])
     tables: dict[str, set[str]] = {}
     symbols: dict[str, int] = {}
     imports: dict[str, str] = {}
@@ -101,8 +108,10 @@ def edges(graph: Graph) -> list[str]:
         modules[path] = path
         if base.endswith(("/__init__", "/index")):
             modules[posixpath.dirname(base)] = path
-    result: dict[str, None] = {}
+    result: dict[str, None] = dict.fromkeys(mobile_graph.links(graph))
     for path, data in graph.items():
+        if data.get("mobile"):
+            continue
         aliases = data["imports"]
         for target in aliases.values():
             dep = modules.get(target) or modules.get(posixpath.dirname(target))

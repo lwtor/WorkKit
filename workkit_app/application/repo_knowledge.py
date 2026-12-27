@@ -27,7 +27,7 @@ def refresh(db: Connection, scope: str, cwd: str, *, explicit: bool = False) -> 
         row = db.execute(
             "select revision from repo_heads where scope=? and repo=?", (scope, repo)
         ).fetchone()
-        marker = "local.graph2." + scope + "." + repo
+        marker = "local.graph3." + scope + "." + repo
         current = db.execute("select value from sync_config where key=?", (marker,)).fetchone()
         if current and row and row[0] == rev:
             return dict(revision=rev[:10], changed=0)
@@ -51,7 +51,13 @@ def refresh(db: Connection, scope: str, cwd: str, *, explicit: bool = False) -> 
             previous = code_guides.read(db, scope)
             code_guides.bind(db, scope, previous)
             changed = {p for p in changes if old.get(p) != blobs[p]} | removed
-            prior_edges = edges(json.loads(current[0])) if previous and current else []
+            legacy = "local.graph2." + scope + "." + repo
+            prior = (
+                current
+                or db.execute("select value from sync_config where key=?", (legacy,)).fetchone()
+            )
+            prior_edges = edges(json.loads(prior[0])) if previous and prior else []
+            db.execute("delete from sync_config where key=?", (legacy,))
             db.execute(
                 "insert or replace into sync_config values(?,?)", (marker, json.dumps(graph))
             )
@@ -90,7 +96,7 @@ def relations(db: Connection, scope: str) -> list[str]:
     return [
         edge
         for (raw,) in db.execute(
-            "select value from sync_config join repo_heads on key='local.graph2.'||scope||'.'||repo where scope=?",
+            "select value from sync_config join repo_heads on key='local.graph3.'||scope||'.'||repo where scope=?",
             (scope,),
         )
         for edge in edges(json.loads(raw))
@@ -126,13 +132,16 @@ def lookup(db: Connection, scope: str, query: str, overview: bool = False) -> li
                 )
             )
     if re.search("调用|引用|导入|依赖|caller", query, re.I):
-        tokens = re.findall(r"[a-zA-Z_]\w*", query, re.ASCII)
+        tokens = re.findall(r"[a-zA-Z_]\w*(?:\.\w+)*", query, re.ASCII)
         for edge in relations(db, scope):
             if any(
                 re.search(r"(?<![a-zA-Z_])" + re.escape(t) + r"(?![a-zA-Z_])", edge, re.I)
                 for t in tokens
             ):
-                results.append((120 if any(edge.endswith(" · " + t) for t in tokens) else 90, edge))
+                destination = edge.rpartition(" · ")[2].casefold()
+                exact = any(destination == t.casefold() for t in tokens)
+                method = any(destination.endswith("." + t.casefold()) for t in tokens)
+                results.append((140 if exact else 120 if method else 90, edge))
     for path, kind, summary, rev in db.execute(
         """select f.path,f.kind,f.summary,h.revision from repo_files f join repo_heads h using(scope,repo)
        where f.scope=? and f.summary!='' order by f.path limit 4000""",
