@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 from sqlite3 import Connection
 
-from workkit_app.application import history, sessions
+from workkit_app.application import history, projects, sessions
 from workkit_app.diagnostics import ValidationError
 from workkit_app.infrastructure.persistence import task_repository as tasks
 
@@ -28,14 +28,20 @@ def create(db: Connection, home: Path, request: dict[str, object]) -> dict[str, 
     nonce = request.get("nonce")
     if not isinstance(nonce, str) or not re.fullmatch("[0-9a-f]{32}", nonce):
         raise ValidationError("请重新打开新建任务窗口")
-    for meta, _, cwd in history.discover(home):
-        if meta["group"] == request.get("group"):
-            break
-    else:
-        raise ValidationError("找不到该目录，请刷新后重新选择")
     with db:
         db.execute("begin immediate")
-        scope = sessions.project_scope(db, cwd)
+        group = request.get("group")
+        if isinstance(group, str) and group.startswith("project-"):
+            scope = group.removeprefix("project-")
+            if not projects.known_scope(db, home, scope):
+                raise ValidationError("项目已移除，请刷新后重新选择")
+        else:
+            for meta, _, cwd in history.discover(home):
+                if meta["group"] == group:
+                    scope = sessions.project_scope(db, cwd)
+                    break
+            else:
+                raise ValidationError("找不到该目录，请刷新后重新选择")
         if scope != request.get("scope"):
             raise ValidationError("项目已重新关联，请刷新后重新选择")
         task = sessions.digest("dashboard:" + scope + nonce)[:32]

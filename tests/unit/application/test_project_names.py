@@ -55,3 +55,53 @@ def test_repository_history_keeps_workspaces_private(db, workspace):
     record("five", root, "https://example.com/x/y")
     rows, _ = projects.workspace_index(db, workspace)
     assert "repository" not in next(r for r in rows if r["project"] == "docs")
+
+
+def test_codex_catalog_excludes_scratch_and_creates_without_logs(db, workspace):
+    import json
+    import sqlite3
+
+    from workkit_app.application import task_editor
+
+    primary = workspace / "renamed"
+    primary.mkdir()
+    other = workspace / "second"
+    other.mkdir()
+    path = workspace / "state_5.sqlite"
+    with sqlite3.connect(path) as catalog:
+        catalog.executescript("""create table projects(id text,name text,position int);
+        create table project_roots(project_id text,path text,position int);
+        insert into projects values('b','Next',1),('a','My Project',0);""")
+        catalog.executemany(
+            "insert into project_roots values(?,?,?)",
+            [("a", str(primary), 0), ("a", str(other), 1), ("b", str(other), 0)],
+        )
+    catalog.close()
+    log = workspace / "sessions/2026/12/27/demo.jsonl"
+    log.parent.mkdir(parents=True)
+    log.write_text(json.dumps(dict(type="session_meta", payload=dict(cwd=str(workspace / "test")))))
+    sessions, rows = projects.workspace_index(db, workspace)
+    assert [r["name"] for r in rows] == ["My Project", "Next"]
+    assert len(sessions) == 1 and sessions[0]["project"] == "test"
+    scope = rows[0]["scope"]
+    request = dict(
+        group="project-" + scope, scope=scope, nonce="a" * 32, title="未开始会话", step="检查范围"
+    )
+    assert task_editor.create(db, workspace, request)["scope"] == scope
+    with pytest.raises(ValidationError):
+        task_editor.create(db, workspace, request | dict(group="project-" + rows[1]["scope"]))
+    with sqlite3.connect(path) as catalog:
+        catalog.execute("delete from projects")
+    catalog.close()
+    assert not projects.workspace_index(db, workspace)[1]
+    with pytest.raises(ValidationError):
+        task_editor.create(db, workspace, request)
+
+
+def test_older_codex_catalog(db, workspace):
+    import json
+
+    (workspace / ".codex-global-state.json").write_text(
+        json.dumps({"local-projects": {"1": {"name": "Alpha", "rootPaths": [str(workspace)]}}})
+    )
+    assert projects.workspace_index(db, workspace)[1][0]["name"] == "Alpha"

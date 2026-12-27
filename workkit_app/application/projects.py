@@ -7,6 +7,7 @@ from typing import Any
 
 from workkit_app.application import sessions as wk
 from workkit_app.diagnostics import ValidationError
+from workkit_app.infrastructure.codex_projects import registered
 from workkit_app.infrastructure.repository_identity import root_for
 from workkit_app.infrastructure.transcripts import discover
 
@@ -17,9 +18,15 @@ def workspace_index(
     db: Connection, home: Path
 ) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
     """Resolve directories once per snapshot. Explicit aliases take precedence."""
-    aliases = {
+    catalog = registered(home)
+    aliases: dict[str, str] = {}
+    for name, path in catalog or []:
+        aliases.setdefault(wk.project_scope(db, path), name)
+    explicit = {
         scope: name for name, scope in db.execute("select alias,scope from projects order by alias")
     }
+    for scope, name in explicit.items():
+        aliases.setdefault(scope, name)
     scopes: dict[str, str] = {}
     sessions: list[dict[str, Any]] = []
     roots: dict[str, str] = {}
@@ -28,7 +35,8 @@ def workspace_index(
         if cwd not in scopes:
             scopes[cwd] = wk.project_scope(db, cwd)
         scope = scopes[cwd]
-        aliases.setdefault(scope, meta["project"])
+        if catalog is None:
+            aliases.setdefault(scope, meta["project"])
         if cwd not in roots:
             root = root_for(cwd)
             roots[cwd] = wk.directory_id(root) if root else ""

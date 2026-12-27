@@ -7,7 +7,11 @@ function sessionProject(s) {
 function pastRows(group, limit) {
   return data.sessions
     .map((s, i) => ({ s, i }))
-    .filter(({ s }) => !group || group === s.group)
+    .filter(
+      ({ s }) =>
+        (!group || group === s.group) &&
+        (!limit || data.projects.some((p) => p.scope === s.scope)),
+    )
     .slice(0, limit)
     .map(
       ({ s, i }) =>
@@ -22,10 +26,15 @@ function pastRows(group, limit) {
     .join("");
 }
 function archivePanel() {
-  const groups = new Map();
+  const groups = new Map(
+    data.projects.map((p) => [p.scope, { ...p, project: p.name, count: 0 }]),
+  );
   for (const s of data.sessions) {
-    if (!groups.has(s.group)) groups.set(s.group, { ...s, count: 0 });
-    groups.get(s.group).count++;
+    const row = groups.get(s.scope);
+    if (row) {
+      row.group = s.group;
+      row.count++;
+    }
   }
   const hooks = ["SessionStart", "UserPromptSubmit", "Stop"].filter(
     (k) => data.hooks[k] > 0,
@@ -33,7 +42,7 @@ function archivePanel() {
   return (
     '<div class="split resumeGrid">' +
     panel(
-      "最近项目 · " + groups.size,
+      "我的项目 · " + groups.size,
       Array.from(groups.values())
         .slice(0, 6)
         .map(
@@ -42,18 +51,20 @@ function archivePanel() {
             E(sessionProject(s)) +
             "</span>" +
             '<div class="row wrap">' +
-            btn(s.count + " 条会话", "archive:" + s.group, "thin") +
-            btn("查看任务", "projectTasks:" + s.group, "link") +
+            (s.count
+              ? btn(s.count + " 条会话", "archive:" + s.group, "thin")
+              : "") +
+            btn("查看任务", "projectTasks:project-" + s.scope, "link") +
             "</div>" +
             "</div>",
         )
-        .join("") || blank("未发现本机 Codex 会话"),
+        .join("") || blank("尚未登记本机项目"),
       btn("钩子配置 " + hooks + "/3", "go:devices", "link"),
     ) +
     panel(
       "最近会话",
       pastRows(null, 4) ||
-        note("在 Codex 开始会话后刷新。历史内容需手动选择导入。"),
+        note("暂无项目会话。其他目录的会话可从「全部」查看。"),
       btn("全部 " + data.sessions.length, "archive", "link"),
     ) +
     "</div>" +

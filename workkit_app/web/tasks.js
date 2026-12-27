@@ -205,8 +205,9 @@ const {
       ? btn("同仓库会话（" + related.length + "）", "repoScan:" + repo, "link")
       : "";
     const suffix = group ? ":" + group : "";
+    const target = taskScope ? ":project-" + taskScope : "";
     const chooser = data.projects.length
-      ? '<label>工作目录<select id="taskScope"><option value="">全部项目</option>' +
+      ? '<label>项目<select id="taskScope"><option value="">全部项目</option>' +
         data.projects
           .map(
             (p) =>
@@ -224,10 +225,11 @@ const {
 
     return (
       title(
-        "按工作目录查看任务，打开详情可更新进度或复制工作摘要。",
-        data.sessions.length
-          ? btn("整理历史会话", "scan" + suffix) +
-              btn("新建任务", "createtask" + suffix, "primary")
+        "按项目主目录查看任务。其他工作目录可在历史会话中查看。",
+        data.projects.length
+          ? (data.sessions.length && (!taskScope || group)
+              ? btn("整理历史会话", "scan" + suffix)
+              : "") + btn("新建任务", "createtask" + target, "primary")
           : btn("查看创建方法", "prompts"),
       ) +
       panel(
@@ -275,9 +277,12 @@ function displayProject(scope, fallback) {
 }
 
 function createTaskDialog(group) {
-  const projects = [
-    ...new Map(data.sessions.map((s) => [s.group, s])).values(),
-  ];
+  const projects = data.projects.map((p) => ({
+    ...p,
+    group: "project-" + p.scope,
+  }));
+  const chosen = data.sessions.find((s) => s.group === group);
+  if (chosen) group = "project-" + chosen.scope;
   const nonce = crypto.randomUUID().replaceAll("-", "");
   const options = projects
     .map(
@@ -287,10 +292,7 @@ function createTaskDialog(group) {
         '" ' +
         (s.group === group ? "selected" : "") +
         ">" +
-        E(displayProject(s.scope, s.project)) +
-        (projects.some((p) => p.group !== s.group && p.scope === s.scope)
-          ? " · " + E(s.group.slice(0, 6))
-          : "") +
+        E(s.name) +
         "</option>",
     )
     .join("");
@@ -299,7 +301,7 @@ function createTaskDialog(group) {
     note(
       "保存到本机后，可把恢复指令复制到这个工作目录的 Codex 会话。请勿填写密码或密钥。",
     ) +
-      '<label>工作目录<select id="taskProject"><option value="">选择一个项目</option>' +
+      '<label>项目<select id="taskProject"><option value="">选择一个项目</option>' +
       options +
       "</select></label>" +
       '<label>任务名称<input id="taskTitle" maxlength="40" placeholder="例如：整理周报"></label>' +

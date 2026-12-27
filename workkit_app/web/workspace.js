@@ -29,13 +29,13 @@ function localWelcomeActions(d) {
     '<p class="welcomeHelp">' +
     (d.activeCount
       ? "打开任务，更新下一步，或把工作摘要带到新会话。"
-      : d.sessions.length
+      : d.projects.length
         ? "选一个项目，写下要做的事。下次开新会话，复制摘要就能接着做。"
         : "从 Codex 开始一次对话，再回到这里刷新。") +
     '</p><div class="row wrap">' +
-    (d.sessions.length
+    (d.projects.length
       ? btn("新建任务", "createtask", "", "plus") +
-        btn("从历史会话创建任务", "scan")
+        (d.sessions.length ? btn("从历史会话创建任务", "scan") : "")
       : "") +
     btn("提示语示例", "prompts", "", "rule") +
     "</div>"

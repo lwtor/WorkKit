@@ -14,7 +14,9 @@ async function dispatch(a) {
     return copyVisible($("flowSummary"), "已复制当前步骤摘要");
   if (k === "projectLabel") return editProjectLabel();
   if (k === "projectTasks") {
-    const project = data.sessions.find((s) => s.group === n);
+    const project =
+      data.projects.find((p) => "project-" + p.scope === n) ||
+      data.sessions.find((s) => s.group === n);
     if (!project) throw Error("请刷新后重新选择项目");
     pendingTaskScope = project.scope;
     return dispatch("go:tasks");
