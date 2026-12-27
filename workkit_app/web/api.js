@@ -1,9 +1,21 @@
+const expiredHint =
+  "页面连接已失效。请先复制未保存的内容，关闭弹窗后重新载入工作台。";
+function sessionExpired() {
+  return !$("expired").hidden;
+}
 async function api(op, args = {}) {
+  if (sessionExpired()) throw Error(expiredHint);
+
   const res = await fetch("/api", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-WorkKit": "__TOKEN__" },
     body: JSON.stringify({ ...args, op }),
   });
+  if (res.status === 403) {
+    $("expired").hidden = false;
+    if (!$("modal").open) $("expired").scrollIntoView({ block: "nearest" });
+    throw Error(expiredHint);
+  }
   const x = await res.json();
   if (x.error && op != "state") throw Error(x.error);
   if (!res.ok) throw Error(x.error);

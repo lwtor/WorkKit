@@ -463,6 +463,23 @@ def check_local(dash):
             page.locator("#modal pre", has_text="+<b>change</b>").wait_for()
             assert "+<b>change</b>" in page.locator("#modal pre").inner_text()
             assert not page.locator("#modal pre b").count()
+            page.keyboard.press("Escape")
+            page.evaluate("location.hash='home'")
+            page.get_by_role("button", name="新建任务", exact=True).click()
+            page.locator("#taskProject").select_option(label="demo")
+            page.fill("#taskTitle", "不要自动重试")
+            page.fill("#taskStep", "保留输入内容")
+            page.route("**/api", lambda route: route.fulfill(status=403, json={"error": "expired"}))
+            page.click("#modal [data-a=ok]")
+            page.locator("#error").get_by_text("页面连接已失效", exact=False).wait_for()
+            assert page.input_value("#taskStep") == "保留输入内容"
+            page.keyboard.press("Escape")
+            page.click("#accept")
+            page.unroute("**/api")
+            page.click("#reloadPage")
+            page.locator('[data-a="recent:0"]').wait_for()
+            assert not page.locator("#expired").is_visible()
+            assert not page.get_by_text("不要自动重试", exact=True).count()
             assert not errors, errors
             browser.close()
     finally:

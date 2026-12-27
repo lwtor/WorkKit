@@ -49,6 +49,10 @@
           ><button id="refresh" aria-label="刷新" class="thin">刷新</button>
         </div>
       </div>
+      <div id="expired" class="notice" role="alert" hidden>
+        当前页面的连接已失效。请先复制未保存的内容，再重新载入。旧操作不会自动重试。
+        <button id="reloadPage" class="primary">重新载入工作台</button>
+      </div>
       <section id="content" tabindex="-1"><p>正在读取本机数据…</p></section>
     </main>
     <dialog id="modal" aria-labelledby="dialogTitle"></dialog>

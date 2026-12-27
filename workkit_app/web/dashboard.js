@@ -32,11 +32,15 @@ document.addEventListener("keydown", (e) => {
 matchMedia("(max-width:800px)").addEventListener("change", () =>
   setDrawer(false),
 );
-$("refresh").onclick = () => refresh().catch(err);
+$("reloadPage").onclick = () => location.reload();
+$("refresh").onclick = () =>
+  sessionExpired() ? location.reload() : refresh().catch(err);
+
 window.onhashchange = syncRoute;
 refresh().catch(err);
 setInterval(async () => {
   if (
+    !sessionExpired() &&
     !$("modal").open &&
     !document.hidden &&
     data &&
@@ -54,6 +58,7 @@ setInterval(async () => {
 setInterval(() => {
   if (
     document.visibilityState == "visible" &&
+    !sessionExpired() &&
     !$("modal").open &&
     !$("q") &&
     (!data?.job?.op || data.job.done)
