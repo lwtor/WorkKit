@@ -68,7 +68,12 @@ async function previewPast(s, fromScan = false) {
   dialog(
     "会话预览 · " + r.project,
     note(
-      "分类仅供参考，默认不导入。选一条作为任务标题（前 40 字），再选进度或下一步。偏好只对该项目生效，可能用于后续会话，请核对敏感内容。",
+      (r.archived
+        ? "原任务已归档，只能导入偏好。"
+        : r.existing
+          ? "进度等记录将补充到「" + r.existing + "」。"
+          : "选一条作为任务标题（前 40 字），再选进度或下一步。") +
+        "分类仅供参考，默认不导入。偏好只对该项目生效，请核对敏感内容。",
     ) +
       (r.items.length
         ? '<label>搜索消息<input id="messageSearch" type="search" placeholder="输入关键词或建议类型"></label><p id="selectionStatus" role="status"></p>'
@@ -84,6 +89,9 @@ async function previewPast(s, fromScan = false) {
             ) +
             '<select aria-label="导入为"><option value="">不导入</option>' +
             Object.entries(x.choices)
+              .filter(([kind]) =>
+                r.archived ? kind === "偏好" : !r.existing || kind !== "任务",
+              )
               .map(
                 ([kind, value]) =>
                   '<option value="' + E(value) + '">' + E(kind) + "</option>",
@@ -96,14 +104,21 @@ async function previewPast(s, fromScan = false) {
       (r.items.length
         ? btn("清空选择", "uncheckpast") + save("确认导入所选")
         : ""),
-    () =>
-      run("history-import", {
+    async () => {
+      const owner = $("messageSearch");
+      const result = await api("history-import", {
         key: s.key,
         selected: Array.from(
           $("modal").querySelectorAll("select"),
           (x) => x.value,
         ).filter(Boolean),
-      }),
+      });
+      if (!owner.isConnected || !$("modal").open) return refresh();
+      $("modal").close();
+      await refresh();
+      if (result.target && !$("modal").open) await taskDialog(result.target);
+      toast("新增 " + result.added + " 条，跳过重复 " + result.skipped + " 条");
+    },
   );
   const search = $("messageSearch");
   if (!search) return;

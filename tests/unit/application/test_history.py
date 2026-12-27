@@ -40,9 +40,18 @@ def test_local_history(db, workspace):
     selected = [r["token"] for r in items]
     with pytest.raises(ValidationError), db:
         review(*args, selected[1:])
-    for _ in range(2):
+    for expected in [3, 0]:
         with db:
-            review(*args, selected)
+            result = review(*args, selected)
+            assert result["added"] == expected
+            assert result["skipped"] == 3 - expected
+            assert result["target"]["task"]
+    assert review(*args)["existing"] == "整理需求"
+    db.execute("update task_state set archived=1")
+    db.commit()
+    assert review(*args)["archived"]
+    with pytest.raises(ValidationError), db:
+        review(*args, selected)
     assert db.execute("select title from task_info").fetchall() == [("整理需求",)]
     assert db.execute("select count(*) from events").fetchone() == (2,)
     p.write_text(json.dumps(rows[0]))

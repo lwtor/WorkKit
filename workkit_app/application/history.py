@@ -2,6 +2,7 @@
 
 import json
 import re
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from sqlite3 import Connection
@@ -9,6 +10,7 @@ from typing import Any
 
 from workkit_app.application import sessions as wk
 from workkit_app.diagnostics import ValidationError
+from workkit_app.infrastructure.persistence import memory_repository as memories
 from workkit_app.infrastructure.persistence import task_repository as tasks
 from workkit_app.infrastructure.transcripts import discover as discover
 from workkit_app.infrastructure.transcripts import lookup, user_messages
@@ -107,7 +109,13 @@ def review(db: Connection, home: Path, key: str, selected: object = None) -> dic
             items[choice] = dict(kind=target, body=body[:40] if target == "任务" else body)
         preview.append(dict(token=token, kind=kind, body=body, choices=choices))
     if selected is None:
-        return dict(project=meta["project"], items=preview)
+        prior = tasks.details(db, scope, task).fetchone()
+        return dict(
+            project=meta["project"],
+            items=preview,
+            existing=prior[0] if prior else None,
+            archived=bool(prior and prior[1]),
+        )
     if (
         not isinstance(selected, list)
         or not 1 <= len(selected) <= 100
@@ -124,17 +132,24 @@ def review(db: Connection, home: Path, key: str, selected: object = None) -> dic
     existing = tasks.title(db, scope, task).fetchone()
     if titles and existing and existing[0] != titles[0]:
         raise ValidationError("已有任务，请取消勾选新标题")
-    if any(r["kind"] != "偏好" for r in rows):
+    added = 0
+    has_task = any(r["kind"] != "偏好" for r in rows)
+    if has_task:
+        if existing and not tasks.active(db, scope, task).fetchone():
+            raise ValidationError("此会话的任务已归档，请先重新打开任务")
         if not existing and not titles:
             raise ValidationError("请为进度等记录选一个任务标题")
         if not existing:
             tasks.ensure(db, scope, task)
             tasks.set_title(db, scope, task, titles[0])
-            tasks.touch(db, scope, task, meta["updated"] * 10**9)
+            added += 1
+    changed = False
     for r in rows:
         kind = r["kind"]
         if kind == "偏好":
-            wk.save(db, scope, "policy", "pref", r["body"])
+            if not memories.has_policy(db, scope, r["body"]).fetchone():
+                wk.save(db, scope, "policy", "pref", r["body"])
+                added += 1
         elif (
             kind != "任务"
             and not db.execute(
@@ -143,7 +158,16 @@ def review(db: Connection, home: Path, key: str, selected: object = None) -> dic
             ).fetchone()
         ):
             wk.save(db, scope, task, kind, r["body"])
-    return dict(ok=True)
+            added += 1
+            changed = True
+    if has_task and (changed or not existing):
+        tasks.touch(db, scope, task, time.time_ns())
+    return dict(
+        ok=True,
+        added=added,
+        skipped=len(rows) - added,
+        target=dict(scope=scope, task=task) if has_task else None,
+    )
 
 
 def summaries(home: Path, keys: object) -> dict[str, Any]:
