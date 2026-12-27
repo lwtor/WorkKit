@@ -161,3 +161,30 @@ def review(db, home, key, selected=None):
         ):
             wk.save(db, scope, task, kind, r["body"])
     return dict(ok=True)
+
+
+def summaries(home, keys):
+    """Read a bounded group on request. Never store transcript snippets."""
+    if (
+        not isinstance(keys, list)
+        or not 1 <= len(keys) <= 8
+        or not all(isinstance(k, str) for k in keys)
+    ):
+        raise ValidationError("请选择 1 至 8 个会话")
+    available = {m["key"]: (m, p) for m, p, _ in discover(home)}
+    rows = []
+    skipped = 0
+    for key in dict.fromkeys(keys):
+        if key not in available:
+            skipped += 1
+            continue
+        meta, path = available[key]
+        try:
+            items = list(candidates(path))
+        except OSError:
+            skipped += 1
+            continue
+        if items:
+            title = next((body for kind, body in items if kind == "任务"), items[0][1])
+            rows.append(dict(**meta, headline=title[:60], count=len(items)))
+    return dict(rows=rows, skipped=skipped)

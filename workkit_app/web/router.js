@@ -9,7 +9,8 @@ function render() {
         data.localOnly
           ? "本机偏好和任务历史"
           : "查看和维护 WorkKit 的本机记录与跨设备交接",
-        btn("召回预览", "explain") +
+        (data.sessions.length ? btn("从会话提取偏好", "scan") : "") +
+          btn("召回预览", "explain") +
           (data.localOnly ? "" : btn("新建共享记录", "newshare")) +
           btn("新增记忆", "newmem", "primary", "plus"),
       ) +

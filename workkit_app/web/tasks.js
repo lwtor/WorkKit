@@ -183,7 +183,10 @@ const {
   function taskView() {
     return (
       title(
-        "按项目别名、范围前缀、任务名或编号查找。请在对应项目的会话中使用恢复命令。",
+        "保存后，在任务旁复制接续指令，粘贴到同一工作目录的 Codex 会话中。",
+        data.sessions.length
+          ? btn("从历史会话创建任务", "scan", "primary")
+          : btn("查看创建方法", "prompts"),
       ) + panel("我的任务", filterBar(["活跃", "归档", "全部"]))
     );
   }

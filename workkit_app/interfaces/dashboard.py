@@ -240,6 +240,7 @@ def job_worker(op):
 
 
 LOCAL_ACTIONS = {
+    "history-scan",
     "history-preview",
     "history-import",
     "backup-plan",
@@ -297,6 +298,8 @@ def action(db, d):
         from workkit_app.application.packages import preview_changes
 
         return preview_changes(wk.HOME, key, d.get("old"), d.get("new"))
+    if op == "history-scan":
+        return archive.summaries(CODEX, d.get("keys"))
     if op == "history-preview":
         return archive.review(db, CODEX, key)
     if op == "history-import":

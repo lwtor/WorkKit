@@ -65,3 +65,25 @@ def test_manual_classification(db, workspace):
         review(*args, [item["choices"]["偏好"]])
     assert db.execute("select kind,body from events").fetchall() == [("pref", "请使用中文答复")]
     assert not db.execute("select * from tasks").fetchall()
+
+
+def test_scan_skips_empty_and_unknown(db, workspace):
+    from workkit_app.application.history import summaries
+
+    folder = workspace / "sessions/2026/12/27"
+    folder.mkdir(parents=True)
+    header = json.dumps(dict(type="session_meta", payload=dict(cwd="/tmp/demo"))) + "\n"
+    (folder / "empty.jsonl").write_text(header)
+    (folder / "real.jsonl").write_text(
+        header
+        + json.dumps(
+            dict(type="event_msg", payload=dict(type="user_message", message="帮我整理周报"))
+        )
+    )
+    keys = [m["key"] for m, _, _ in discover(workspace)]
+    result = summaries(workspace, [*keys, "unknown"])
+    assert result["skipped"] == 1
+    assert [r["headline"] for r in result["rows"]] == ["帮我整理周报"]
+    assert db.total_changes == 0
+    with pytest.raises(ValidationError):
+        summaries(workspace, keys * 5)

@@ -397,6 +397,13 @@ def check_local(dash):
             assert not page.locator(
                 '[data-a="go:sync"],[data-a="sync"],[data-a="newasset"]'
             ).count()
+            page.get_by_role("button", name="从历史会话创建任务").click()
+            page.get_by_role("button", name="选择消息").click()
+            page.locator("#modal select").select_option(label="任务")
+            page.get_by_role("button", name="确认导入所选").click()
+            page.locator('[data-a="recent:0"]').click()
+            assert page.locator("#taskCommand").inner_text().startswith("恢复任务 ")
+            page.keyboard.press("Escape")
             for route in ("memory", "tasks", "flows", "skills", "assets", "devices", "tokens"):
                 page.evaluate("r=>location.hash=r", route)
                 page.wait_for_timeout(200)

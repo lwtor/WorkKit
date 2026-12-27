@@ -1,5 +1,8 @@
 async function dispatch(a) {
   let [k, n] = a.split(":");
+  if (k === "scan") return scanSessions(n);
+  if (k === "pickpast") return previewPast({ key: n }, true);
+  if (k === "backscan") return renderScan();
   if (k === "uncheckpast")
     return $("modal")
       .querySelectorAll("select")

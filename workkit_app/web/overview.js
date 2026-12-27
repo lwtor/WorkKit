@@ -2,7 +2,7 @@ function nav() {
   if (data.localOnly) pages.devices[0] = "本机设置";
   let counts = {
     memory: data.memoryTotal,
-    assets: data.assets.length,
+    assets: data.localOnly ? data.starters.length : data.assets.length,
     skills: data.skills.length,
   };
   counts.tasks = data.activeCount;
@@ -177,9 +177,9 @@ function home() {
   return (
     welcome(d) +
     '<div class="col">' +
-    archivePanel() +
     firstSteps() +
-    resumePanel() +
+    (d.activeCount || d.runs.open.length ? resumePanel() : "") +
+    archivePanel() +
     '<div class="cards">' +
     card(
       "brain",
@@ -266,124 +266,11 @@ function welcome(d) {
       ${Array.from({ length: 10 }, (_, i) => `<path d="M80 180Q180 ${65 + i * 6} 294 ${124 + i * 6}T490 ${92 + i * 6}" fill="none" stroke="#a5e7ca" opacity=".34"/>`).join("")}
     </svg>
     <div><small>${E(date)}　 /　${d.localOnly ? "仅本机工作台" : "个人工作空间"}</small>
-    <h1>${d.activeCount || d.runs.open.length ? "继续上次的工作" : "开始今天的工作"}</h1>
-    <div class="row wrap">${btn("新建流程", "newrun", "", "plus")}${btn("新增记忆", "newmem", "", "brain")}${btn("提示语示例", "prompts", "", "rule")}</div></div>
+    <h1>${d.activeCount || d.runs.open.length ? "继续上次的工作" : "把上次的工作留下来"}</h1>
+    <div class="row wrap">${d.sessions.length ? btn("整理历史会话", "scan") : ""}${btn("新建流程", "newrun", "", "plus")}${btn("新增记忆", "newmem", "", "brain")}${btn("提示语示例", "prompts", "", "rule")}</div></div>
   </header>`;
 }
 
-function firstSteps() {
-  if (
-    data.activeCount ||
-    data.runs.open.length ||
-    data.runs.closed.length ||
-    data.memoryTotal
-  )
-    return "";
-  return panel(
-    "初次使用",
-    '<div class="starter">在项目的 Codex 会话发送 <b>新建任务：周报</b>，再单独发送 <b>下一步：核对数据</b>。回到这里刷新，即可看到接续指令。</div><div class="row wrap">' +
-      btn("核对接入", "go:devices") +
-      btn("试用流程模板", "newrun") +
-      btn("新增本机偏好", "newmem") +
-      "</div>",
-  );
-}
-function pastRows(group, limit) {
-  return data.sessions
-    .map((s, i) => ({ s, i }))
-    .filter(({ s }) => !group || group === s.group)
-    .slice(0, limit)
-    .map(
-      ({ s, i }) =>
-        '<div class="between kv"><span style="overflow-wrap:anywhere">' +
-        E(s.project) +
-        "<br><small>" +
-        E(timeLabel(s.updated * 1000)) +
-        "</small></span>" +
-        btn("预览", "past:" + i, "thin") +
-        "</div>",
-    )
-    .join("");
-}
-function archivePanel() {
-  const groups = new Map();
-  for (const s of data.sessions) {
-    if (!groups.has(s.group)) groups.set(s.group, { ...s, count: 0 });
-    groups.get(s.group).count++;
-  }
-  const hooks = ["SessionStart", "UserPromptSubmit", "Stop"].filter(
-    (k) => data.hooks[k] > 0,
-  ).length;
-  return (
-    '<div class="split resumeGrid">' +
-    panel(
-      "最近项目 · " + groups.size,
-      Array.from(groups.values())
-        .slice(0, 4)
-        .map(
-          (s) =>
-            '<div class="between kv"><span style="overflow-wrap:anywhere">' +
-            E(s.project) +
-            "</span>" +
-            btn(s.count + " 条会话", "archive:" + s.group, "thin") +
-            "</div>",
-        )
-        .join("") || blank("未发现本机 Codex 会话"),
-      btn("钩子配置 " + hooks + "/3", "go:devices", "link"),
-    ) +
-    panel(
-      "最近会话",
-      pastRows(null, 4) ||
-        note("在 Codex 开始会话后刷新。历史内容需手动选择导入。"),
-      btn("全部 " + data.sessions.length, "archive", "link"),
-    ) +
-    "</div>" +
-    skillShortcuts()
-  );
-}
-function showArchive(group) {
-  dialog(
-    "历史会话",
-    note("按文件更新时间排列。预览不会写入任务或偏好。") + pastRows(group),
-    "",
-  );
-}
-async function previewPast(s) {
-  const r = await api("history-preview", { key: s.key });
-  dialog(
-    "会话预览 · " + r.project,
-    note(
-      "仅显示部分短消息。可手动分类，任务标题取前 40 字。首次导入进度需选一个标题。偏好只对该项目生效，可能用于后续会话，请核对敏感内容。",
-    ) +
-      (r.items
-        .map(
-          (x) =>
-            '<label class="item" style="display:block;overflow-wrap:anywhere">' +
-            E(x.kind + " · " + x.body) +
-            '<select aria-label="导入为"><option value="">不导入</option>' +
-            Object.entries(x.choices)
-              .map(
-                ([kind, value]) =>
-                  '<option value="' + E(value) + '">' + E(kind) + "</option>",
-              )
-              .join("") +
-            "</select></label>",
-        )
-        .join("") || blank("没有符合条件的用户短消息")),
-    btn("返回列表", "archive") +
-      (r.items.length
-        ? btn("清空选择", "uncheckpast") + save("确认导入所选")
-        : ""),
-    () =>
-      run("history-import", {
-        key: s.key,
-        selected: Array.from(
-          $("modal").querySelectorAll("select"),
-          (x) => x.value,
-        ).filter(Boolean),
-      }),
-  );
-}
 function templatePanel() {
   return panel(
     "内置模板",
