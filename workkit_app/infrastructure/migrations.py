@@ -79,7 +79,17 @@ SKILL_PROFILES = """
         tags text not null default '[]',favorite integer not null default 0,
         uses integer not null default 0,last_used integer, revision integer not null default 0);
     """
-MIGRATIONS = (BASELINE, USAGE, HISTORY, SKILL_PROFILES)
+EVIDENCE = """
+create table note_sources(
+ ref integer not null, scope text not null, source text not null,
+ origin text not null, observed integer not null, primary key(ref,source)
+);
+create index by_evidence on note_sources(scope,source);
+create trigger forget_sources after delete on events begin
+ delete from note_sources where ref=old.id;
+end;
+"""
+MIGRATIONS = (BASELINE, USAGE, HISTORY, SKILL_PROFILES, EVIDENCE)
 
 
 def version(db: Connection) -> int:

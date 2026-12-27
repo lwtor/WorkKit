@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from workkit_app import VERSION as VERSION
-from workkit_app.application import dialogue, flow_handoff, knowledge, review_habit
+from workkit_app.application import dialogue, flow_handoff, knowledge, retrospective, review_habit
 from workkit_app.application.tasks import OPEN_TASKS, resolve, task_lines
 from workkit_app.domain.context import HEADER, render, size
 from workkit_app.domain.identity import digest as digest
@@ -497,6 +497,12 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
             notice = preview["context"]
             db.execute("update turns set used=? where sid=? and tid=?", (size(notice), s, t))
             return {"hookSpecificOutput": {"hookEventName": e, "additionalContext": notice}}
+        if retrospective.ENTRY.fullmatch(p) and not PRIVATE.search(p) and "不要" not in p:
+            note = dialogue.retrospect(db, w, s, t, context_budget(db))
+            if note:
+                db.execute("update turns set used=? where sid=? and tid=?", (size(note), s, t))
+                return {"hookSpecificOutput": {"hookEventName": e, "additionalContext": note}}
+            return {}
         if review_habit.control(db, p):
             return {}
         if not reply and p.rstrip("。！!") in review_habit.ANSWER:
