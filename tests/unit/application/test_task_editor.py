@@ -74,3 +74,19 @@ def test_edit_and_archive(db, workspace):
     task_editor.change(db, request("reopen"))
     result = task_detail(db, request("note"))
     assert not result["archived"] and result["notes"][0]["body"] == "正文完成"
+
+
+def test_scope_filter_precedes_pagination(db):
+    from workkit_app.application.records import task_page
+    from workkit_app.infrastructure.persistence import task_repository as tasks
+
+    for n in range(21):
+        project = "other" if n else "chosen"
+        tasks.ensure(db, project, str(n))
+        tasks.touch(db, project, str(n), n)
+    assert task_page(db, {})["more"]
+    result = task_page(db, {"scope": "chosen"})
+    assert len(result["rows"]) == 1 and result["rows"][0]["scope"] == "chosen"
+    assert not result["more"]
+    with pytest.raises(ValidationError):
+        task_page(db, {"scope": 123})

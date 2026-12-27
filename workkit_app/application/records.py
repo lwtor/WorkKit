@@ -19,6 +19,8 @@ from workkit_app.paths import DATA
 
 
 def task_page(db: Connection, d: dict[str, Any]) -> dict[str, Any]:
+    scope = d.get("scope", "")
+    check(isinstance(scope, str) and len(scope) <= 64, "无效的项目范围")
     term = d.get("query", "")
     page = d.get("page", 1)
     mode = d.get("mode", "活跃")
@@ -41,7 +43,7 @@ def task_page(db: Connection, d: dict[str, Any]) -> dict[str, Any]:
             next=n,
         )
         for w, k, t, a, u, p, n in task_store.search(
-            db, mode, mode == "归档", term, (page - 1) * 15
+            db, mode, mode == "归档", term, (page - 1) * 15, scope
         )
     ]
     return dict(rows=rows[:15], page=page, more=len(rows) > 15)

@@ -134,6 +134,8 @@ const timeLabel = (ms) =>
         minute: "2-digit",
       })
     : "旧记录";
-let taskPage = 1,
+let taskScope = "",
+  pendingTaskScope = "",
+  taskPage = 1,
   memPage = 1,
   memScope = "";

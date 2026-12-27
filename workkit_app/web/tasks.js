@@ -160,6 +160,7 @@ const {
     taskTimer = setTimeout(async () => {
       try {
         const x = await api("tasks", {
+          scope: taskScope,
           query: q,
           mode: filter || "活跃",
           page: taskPage,
@@ -189,14 +190,33 @@ const {
     }, 120);
   }
   function taskView() {
+    const group = data.sessions.find((s) => s.scope === taskScope)?.group;
+    const suffix = group ? ":" + group : "";
+    const chooser = data.projects.length
+      ? '<label>工作目录<select id="taskScope"><option value="">全部项目</option>' +
+        data.projects
+          .map(
+            (p) =>
+              '<option value="' +
+              E(p.scope) +
+              '" ' +
+              (taskScope === p.scope ? "selected" : "") +
+              ">" +
+              E(p.name) +
+              "</option>",
+          )
+          .join("") +
+        "</select></label>"
+      : "";
+
     return (
       title(
         "保存后，在任务旁复制接续指令，粘贴到同一工作目录的 Codex 会话中。",
         data.sessions.length
-          ? btn("整理历史会话", "scan") +
-              btn("新建任务", "createtask", "primary")
+          ? btn("整理历史会话", "scan" + suffix) +
+              btn("新建任务", "createtask" + suffix, "primary")
           : btn("查看创建方法", "prompts"),
-      ) + panel("我的任务", filterBar(["活跃", "归档", "全部"]))
+      ) + panel("我的任务", chooser + filterBar(["活跃", "归档", "全部"]))
     );
   }
 

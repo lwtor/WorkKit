@@ -428,6 +428,13 @@ def check_local(dash):
                 page.wait_for_timeout(200)
                 assert page.evaluate("document.body.scrollWidth<=innerWidth"), route
                 assert not page.locator('[data-a="newshare"],[data-a="register"]').count()
+            page.evaluate("location.hash='home'")
+            page.get_by_role("button", name="查看任务", exact=True).click()
+            page.wait_for_selector('[data-a="task:0"]')
+            assert page.locator("#taskScope option:checked").inner_text() == "demo"
+            page.get_by_role("button", name="新建任务", exact=True).click()
+            assert page.locator("#taskProject option:checked").inner_text() == "demo"
+            page.keyboard.press("Escape")
             page.evaluate("location.hash='memory'")
             page.locator('[data-a="newmem"]').first.click()
             page.locator("#prefScope").select_option(label="demo")

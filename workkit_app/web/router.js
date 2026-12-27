@@ -94,6 +94,12 @@ function render() {
       q = e.target.value;
       results();
     };
+  if ($("taskScope"))
+    $("taskScope").onchange = (e) => {
+      taskScope = e.target.value;
+      taskPage = 1;
+      render();
+    };
   if ($("scope"))
     $("scope").oninput = (e) => {
       memScope = e.target.value.trim();
@@ -154,6 +160,8 @@ function syncRoute() {
   if ($("decision").open) $("decision").close("no");
   if ($("modal").open) $("modal").close();
   taskPage = memPage = 1;
+  taskScope = page() === "tasks" ? pendingTaskScope : "";
+  pendingTaskScope = "";
   memScope = filter = q = "";
   render();
   scrollTo(0, 0);

@@ -37,7 +37,7 @@ function archivePanel() {
             "</span>" +
             '<div class="row wrap">' +
             btn(s.count + " 条会话", "archive:" + s.group, "thin") +
-            btn("建任务", "createtask:" + s.group, "link") +
+            btn("查看任务", "projectTasks:" + s.group, "link") +
             "</div>" +
             "</div>",
         )

@@ -8,6 +8,12 @@ async function dispatch(a) {
     !(await askConfirmation("放弃未保存的任务内容？"))
   )
     return;
+  if (k === "projectTasks") {
+    const project = data.sessions.find((s) => s.group === n);
+    if (!project) throw Error("请刷新后重新选择项目");
+    pendingTaskScope = project.scope;
+    return dispatch("go:tasks");
+  }
   if (k === "scan") return scanSessions(n);
   if (k === "pickpast") return previewPast({ key: n }, true);
   if (k === "backscan") return renderScan();

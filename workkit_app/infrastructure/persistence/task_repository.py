@@ -110,7 +110,7 @@ def candidates(db: sqlite3.Connection, scope: str) -> sqlite3.Cursor:
 
 
 def search(
-    db: sqlite3.Connection, mode: str, archived: bool, term: str, offset: int
+    db: sqlite3.Connection, mode: str, archived: bool, term: str, offset: int, scope: str = ""
 ) -> sqlite3.Cursor:
     return db.execute(
         """select t.scope,t.task,coalesce(t.title,'未命名'),t.archived,t.updated,
@@ -118,12 +118,12 @@ def search(
            (select substr(body,1,300) from ordered_notes where scope=t.scope and sid=t.task
             and kind='下一步' order by activity desc,id desc limit 1)
            from task_index t left join projects p on p.scope=t.scope
-           where (?='全部' or t.archived=?) and
+           where (?='全部' or t.archived=?) and (?='' or t.scope=?) and
            (instr(lower(coalesce(t.title,'未命名')),lower(?))
             or instr(coalesce(p.alias,''),lower(?)) or instr(substr(t.scope,1,8),lower(?))
             or instr(substr(t.task,1,12),lower(?)))
            order by t.updated desc,t.scope,t.task limit 16 offset ?""",
-        (mode, archived, term, term, term, term, offset),
+        (mode, archived, scope, scope, term, term, term, term, offset),
     )
 
 
