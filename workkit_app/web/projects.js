@@ -138,7 +138,19 @@ async function loadProject() {
         .map((r, i) => (r.active === active ? noteCard(r, i) : ""))
         .join("");
     const retired = cards(false);
-    box.innerHTML = `<div class="between"><strong>项目知识</strong>${btn("如何积累知识？", "pkHelp", "link")}</div>${cards(true) || "<p>暂无生效的知识。可以在该项目的 Codex 会话发送「复盘项目历史」。</p>"}${retired ? "<details><summary>已停用</summary>" + retired + "</details>" : ""}`;
+    const brief = result.brief
+      .map(
+        (x) =>
+          `<article class="pkCard"><h3>${x.remote ? "跨端 · " : ""}${E(x.title)}</h3><p>${E(x.body)}</p><p><strong>如何验证　</strong>${E(x.check)}</p>${x.refs
+            .map((id) => {
+              const j = projectNotes.findIndex((r) => String(r.id) === id);
+              return j < 0 ? "" : btn("依据 #" + id, "pkDetail:" + j, "link");
+            })
+            .join("")}</article>`,
+      )
+      .join("");
+
+    box.innerHTML = `<div class="between"><strong>项目共识 · ${E(result.status)}</strong>${btn("如何积累知识？", "pkHelp", "link")}</div>${brief || "<p>累积两条以上知识后，在项目会话发送「整合项目知识」。</p>"}<details ${brief ? "" : "open"}><summary>原始条目与历史</summary>${cards(true) || "<p>暂无生效的知识。可以在该项目的 Codex 会话发送「复盘项目历史」。</p>"}${retired ? "<details><summary>已停用</summary>" + retired + "</details>" : ""}</details>`;
   } catch (e) {
     box.textContent = e.message;
   }
@@ -156,7 +168,7 @@ async function projectAction(key, n) {
   if (key === "pkHelp")
     return dialog(
       "如何积累知识？",
-      "启用 WorkKit 钩子后，在项目中正常开发即可。要补充过去的决策，在对应 Codex 会话发送「复盘项目历史」。可在「依据与版本」核对复盘原话，停用后不再召回。",
+      "在两端登记相同项目别名并配对私库。在来源会话发送「共享项目共识」，另一端发送「接收项目共识」。只共享当前快照，可发送「撤销项目共识」。启用 WorkKit 钩子后，在项目中正常开发即可。发送「整合项目知识」可重新归纳实施原则与验收方式。要补充过去的决策，在对应 Codex 会话发送「复盘项目历史」。可在「依据与版本」核对复盘原话，停用后不再召回。",
       "",
     );
   const [index, version] = n.split("-");

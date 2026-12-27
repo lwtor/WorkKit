@@ -22,6 +22,7 @@ from workkit_app.application import (
     repo_knowledge,
     retrospective,
     skill_profiles,
+    synthesis,
     task_editor,
     workspace_data,
 )
@@ -320,7 +321,7 @@ def action(db, d):
         )
         if op == "repo-list":
             return repo_knowledge.catalog(db, d["scope"])
-        return dict(items=lifecycle.entries(db, d["scope"]))
+        return dict(items=lifecycle.entries(db, d["scope"]), **synthesis.view(db, d["scope"]))
     if op == "distill-preview":
         return knowledge.preview(d.get("sample"), d.get("question"))
     if op == "skill-check":

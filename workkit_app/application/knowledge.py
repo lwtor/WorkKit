@@ -6,7 +6,7 @@ from pathlib import Path
 from sqlite3 import Connection, connect
 from typing import Any
 
-from workkit_app.application import repo_knowledge
+from workkit_app.application import repo_knowledge, synthesis
 from workkit_app.diagnostics import ValidationError
 from workkit_app.domain.distill import distill
 from workkit_app.domain.identity import digest
@@ -156,12 +156,26 @@ def lookup(
     }
     if not terms and not include_all:
         return result
+    summaries = synthesis.recall(db, scope, topic, include_all)
+    result[:0] = summaries
+    covered = (
+        {
+            ref
+            for item in synthesis.local(db, scope)
+            if any(line.startswith("项目综合 · " + item["title"] + "：") for line in summaries)
+            for ref in item["refs"]
+        }
+        if summaries and not query
+        else set()
+    )
     facts = db.execute(
         "select id,body,sid from events where scope=? and kind='项目知识' and id in (select ref from knowledge_status where active=1) order by id desc limit 160",
         (scope,),
     )
     ranked = []
     for ref, body, source in facts:
+        if str(ref) in covered:
+            continue
         if query and ("项目约束" in prompt or "项目经验" in prompt or "决策" in prompt):
             if not source.startswith(("auto:", "manual:")):
                 continue

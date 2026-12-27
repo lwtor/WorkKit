@@ -14,7 +14,7 @@ from typing import Protocol
 import keyring
 from cryptography.fernet import Fernet
 
-from workkit_app.application import capabilities
+from workkit_app.application import capabilities, synthesis
 from workkit_app.application import sessions as wk
 from workkit_app.infrastructure import upgrade
 from workkit_app.infrastructure.github import Remote, gh
@@ -220,6 +220,84 @@ def connect(db, repo, mode):
     sync(db, remote, Fernet(key.encode()))
 
 
+def sync_briefs(db, remote, box):
+    """One encrypted snapshot per explicitly linked alias, independent of the v1 event log."""
+    for scope, alias in db.execute("select scope,alias from projects").fetchall():
+        key = synthesis.CHANNEL + scope
+        raw = synthesis.get(db, key)
+        if not raw:
+            continue
+        state = json.loads(raw)
+        name = synthesis.digest("project:" + alias)
+        if name != state["name"]:
+            continue
+        remote.select_file("workkit-project-" + name + ".enc")
+        try:
+            sha, blob = remote.read()
+        except FileNotFoundError:
+            if state["base"]:
+                raise ValueError("Missing project history")
+            sha, items = None, []
+        else:
+            payload = json.loads(box.decrypt(blob))
+            if (payload.get("vault"), payload.get("name"), payload.get("v")) != (
+                remote.id,
+                name,
+                1,
+            ):
+                raise ValueError("Wrong project")
+            items = payload["items"]
+            if (
+                not isinstance(items, list)
+                or len(items) > 4
+                or any(
+                    not isinstance(x, dict)
+                    or set(x) != {"title", "body", "check"}
+                    or not all(
+                        isinstance(v, str)
+                        and v.isprintable()
+                        and 0 < len(v) <= 220
+                        and not synthesis.SECRET.search(v)
+                        and not synthesis.PRIVATE.search(v)
+                        and not synthesis.UNSAFE.search(v)
+                        for v in x.values()
+                    )
+                    for x in items
+                )
+            ):
+                raise ValueError("Invalid project")
+        status = "已同步" if items else "远端无共识"
+        if sha != state["base"]:
+            state["own"] = False
+        if "pending" in state:
+            pending = state["pending"]
+            if pending and pending != synthesis.public(synthesis.local(db, scope)):
+                status = "依据变化，请重新整合并共享"
+                del state["pending"]
+            elif sha != state["base"] and items != pending and (items or state["base"]):
+                status = "版本冲突"
+                del state["pending"]
+            else:
+                if items != pending:
+                    content = dict(v=1, vault=remote.id, name=name, items=pending)
+                    encrypted = box.encrypt(json.dumps(content, ensure_ascii=False).encode())
+                    remote.put(sha, encrypted)
+                    sha, written = remote.read()
+                    if written != encrypted:
+                        raise FileExistsError("Concurrent change")
+                items = state.pop("pending")
+                state["own"] = bool(items)
+                status = "已同步" if items else "已撤销"
+        elif state.get("status") == "版本冲突":
+            status = "版本冲突"
+        state.update(items=items, base=sha, status=status)
+        with db:
+            db.execute(
+                "update sync_config set value=? where key=? and value=?",
+                (json.dumps(state, ensure_ascii=False), key, raw),
+            )
+
+
 def tick(db):
     repo = cfg(db, "vault")
     if not repo:
@@ -230,6 +308,7 @@ def tick(db):
         raise RuntimeError("No key for this device")
     box = Fernet(key.encode())
     sync(db, remote, box)
+    sync_briefs(db, remote, box)
     remote.select_file(capabilities.FILE)
     capabilities.reconcile(db, wk.HOME, remote, box)
 

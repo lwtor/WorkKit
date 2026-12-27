@@ -18,6 +18,7 @@ from workkit_app.application import (
     repo_knowledge,
     retrospective,
     review_habit,
+    synthesis,
 )
 from workkit_app.application.tasks import OPEN_TASKS, resolve, task_lines
 from workkit_app.domain.context import HEADER, render, size
@@ -458,6 +459,7 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
             active = db.execute("select active from sessions where sid=?", (s,)).fetchone()[0]
             link = task_store.bound(db, s, w).fetchone()
             msg = (d.get("last_assistant_message") or "").strip()
+            synthesis.finish(db, w, s, t, msg)
             dialogue.finish(db, w, s, t, msg)
             review_habit.assistant_reply(db, s, msg)
             progress = re.fullmatch(
@@ -476,6 +478,15 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
             return {}
         db.execute("update sessions set active=0 where sid=?", (s,))
         dialogue.cancel(db, s)
+        db.execute("delete from sync_config where key=?", ("local.compose." + s,))
+        if p in synthesis.ACTIONS:
+            notice = synthesis.action(db, w, p)
+            db.execute("update turns set used=? where sid=? and tid=?", (size(notice), s, t))
+            return {"hookSpecificOutput": {"hookEventName": e, "additionalContext": notice}}
+        if p == synthesis.COMMAND:
+            notice = synthesis.request(db, w, s, t)
+            db.execute("update turns set used=? where sid=? and tid=?", (size(notice), s, t))
+            return {"hookSpecificOutput": {"hookEventName": e, "additionalContext": notice}}
         reply = review_habit.reply(db, s, p)
         if re.match(r"^(共享偏好|共享交接|取消共享)(?:\s|$)", p):
             notice = share_action(db, p)
@@ -598,7 +609,24 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
                 if size(context + line) <= budget:
                     context += line
         if not automatic and not task and not records and not match:
-            hint = dialogue.request(db, w, s, t, p, budget - size(context) - 2)
+            if (
+                p.rstrip("。？")
+                in ("总结这个项目", "总结一下这个项目", "项目概览", "梳理一下这个项目")
+                and t
+                and not synthesis.local(db, w)
+                and len(synthesis.sources(db, w)) >= 2
+                and synthesis.get(db, "local.distill.off." + w) != "1"
+            ):
+                extra = synthesis.request(db, w, s, t).replace(
+                    "只输出这些行，无Markdown。", "正常回答用户问题后，将这些行作为结尾的验收清单。"
+                )
+                if size(extra) <= budget:
+                    context = extra
+                else:
+                    db.execute("delete from sync_config where key=?", ("local.compose." + s,))
+                hint = ""
+            else:
+                hint = dialogue.request(db, w, s, t, p, budget - size(context) - 2)
             if hint:
                 context = (context + "\n\n" if context else "") + hint
         if not context:
