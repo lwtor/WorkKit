@@ -100,28 +100,6 @@ async function previewPast(s, fromScan = false) {
   );
 }
 
-function firstSteps() {
-  if (data.activeCount || data.runs.open.length) return "";
-  const count = data.sessions.length;
-  return panel(
-    "初次使用",
-    '<div class="starter">' +
-      (count
-        ? "找到 <b>" +
-          count +
-          " 个 Codex 会话</b>。点上方「新建任务」，选择工作目录，写下要做的事和下一步。也可以从旧对话中选择消息。保存后复制工作摘要，粘贴到新会话。"
-        : "在 Codex 中发送「新建任务：整理周报」，然后发送「下一步：核对本周数据」。回到这里刷新，即可复制接续指令。") +
-      '</div><div class="row wrap gap">' +
-      (count ? btn("从历史会话创建任务", "scan", "primary") : "") +
-      btn("查看用法", "prompts") +
-      btn("检查接入", "go:devices") +
-      (!data.turns
-        ? note("尚未收到 Codex 提示请求。可直接使用工作摘要，无需配置。")
-        : "") +
-      "</div>",
-  );
-}
-
 let scanResult;
 async function scanSessions(group) {
   const keys = data.sessions

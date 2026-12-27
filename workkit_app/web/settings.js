@@ -134,16 +134,6 @@ function localSettings() {
     "</div>"
   );
 }
-function localSummary() {
-  return panel(
-    "本机模式",
-    kv("活跃任务", N(data.activeCount)) +
-      kv("可用流程清单", data.starters.length + " 项") +
-      kv("本机技能及缓存", data.skills.length + " 项") +
-      '<p class="gap">当前工作台未接入私库。定期使用 kit.py backup 保存工作记录。</p>' +
-      btn("本机设置", "go:devices", "full gap"),
-  );
-}
 function devices() {
   if (data.localOnly) return localSettings();
   let d = data;

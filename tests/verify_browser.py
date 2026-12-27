@@ -386,6 +386,11 @@ def check_local(dash):
             page.get_by_text("仅本机工作台", exact=False).wait_for()
             assert page.url.endswith("#home")
             page.get_by_text("初次使用", exact=True).wait_for()
+            assert page.locator("#nav button").count() == 6
+            page.get_by_role("button", name="找技能帮忙", exact=False).click()
+            page.locator(".workspaceTabs [data-a='go:assets']").click()
+            page.get_by_role("button", name="浏览全部技能").wait_for()
+            page.evaluate("location.hash='home'")
             page.click('[data-a="past:0"]')
             page.get_by_text("任务 · 检查首页", exact=False).wait_for()
             assert page.locator("#modal select").input_value() == ""

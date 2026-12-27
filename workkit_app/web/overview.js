@@ -1,18 +1,42 @@
 function nav() {
-  if (data.localOnly) pages.devices[0] = "本机设置";
+  const local = data.localOnly;
+  if (local) {
+    for (const [key, label] of Object.entries({
+      home: "首页",
+      tasks: "我的项目",
+      memory: "我的记忆",
+      assets: "我的能力",
+      tokens: "使用统计",
+      devices: "设置",
+    }))
+      pages[key][0] = label;
+  }
+  const navigation = local
+    ? [
+        ["", ["home", "tasks", "memory", "assets"]],
+        ["工具", ["tokens", "devices"]],
+      ]
+    : sections;
+  const selected = local
+    ? { flows: "tasks", skills: "assets" }[page()] || page()
+    : page();
+
   let counts = {
     memory: data.memoryTotal,
-    assets: data.localOnly ? data.starters.length : data.assets.length,
+    assets: data.assets.length,
     skills: data.skills.length,
   };
   counts.tasks = data.activeCount;
-  $("nav").innerHTML = sections
+  if (local)
+    counts = { tasks: data.projects.length, assets: data.skills.length };
+  $("nav").innerHTML = navigation
     .map(([group, keys]) => {
       const links = keys
         .filter(available)
         .map((key) => {
           const [label, icon] = pages[key];
-          const active = key === page() ? 'class="on" aria-current="page"' : "";
+          const active =
+            key === selected ? 'class="on" aria-current="page"' : "";
           return `<button data-a="go:${key}" ${active}>${ic(icon)}${label}${key in counts ? "<em>" + counts[key] + "</em>" : ""}</button>`;
         })
         .join("");
@@ -170,6 +194,8 @@ function syncPanel() {
   );
 }
 function home() {
+  if (data.localOnly) return localHome();
+
   let { sum, ratio, total } = totals(),
     d = data,
     rec = d.memories.slice(0, 3),
@@ -177,31 +203,28 @@ function home() {
   return (
     welcome(d) +
     '<div class="col">' +
-    firstSteps() +
-    (d.activeCount || d.runs.open.length ? resumePanel() : "") +
+    (d.activeCount || d.runs.open.length
+      ? resumePanel()
+      : panel(
+          "初次使用",
+          note("创建任务，写下下一步，保存后复制摘要到新会话。") +
+            (d.sessions.length ? btn("从历史会话创建任务", "scan") : ""),
+        )) +
     archivePanel() +
     '<div class="cards">' +
     card(
       "brain",
       "本地记忆",
       N(d.memoryTotal),
-      d.localOnly ? "偏好与任务历史" : d.shares.length + " 条跨设备记录",
+      d.shares.length + " 条跨设备记录",
     ) +
-    (d.localOnly
-      ? card(
-          "cube",
-          "本机 Skills",
-          N(d.skills.length),
-          "含系统和插件缓存",
-          "blue",
-        )
-      : card(
-          "cube",
-          "共享能力",
-          N(d.assets.length),
-          d.skills.length + " 个本机 Skills",
-          "blue",
-        )) +
+    card(
+      "cube",
+      "共享能力",
+      N(d.assets.length),
+      d.skills.length + " 个本机 Skills",
+      "blue",
+    ) +
     card(
       "chart",
       "近 " + days + " 天 Token",
@@ -218,7 +241,7 @@ function home() {
     ) +
     '</div><div class="split">' +
     chart() +
-    (d.localOnly ? localSummary() : syncPanel()) +
+    syncPanel() +
     '</div><div class="split">' +
     panel(
       "最近记忆",
@@ -237,15 +260,13 @@ function home() {
           btn("详情", "go:devices", "link"),
           "blue",
         ) +
-        (d.localOnly
-          ? ""
-          : listrow(
-              "up",
-              "WorkKit v" + d.ver,
-              d.updates ? "自动升级已开启" : "自动升级未开启",
-              btn("管理", "go:updates", "link"),
-              "purple",
-            )),
+        listrow(
+          "up",
+          "WorkKit v" + d.ver,
+          d.updates ? "自动升级已开启" : "自动升级未开启",
+          btn("管理", "go:updates", "link"),
+          "purple",
+        ),
     ) +
     "</div></div>"
   );
@@ -269,7 +290,7 @@ function welcome(d) {
     </svg>
     <div><small>${E(date)}　 /　${d.localOnly ? "仅本机工作台" : "个人工作空间"}</small>
     <h1>${d.activeCount || d.runs.open.length ? "继续上次的工作" : "把上次的工作留下来"}</h1>
-    <div class="row wrap">${d.sessions.length ? btn("新建任务", "createtask", "", "plus") : ""}${btn("新建流程", "newrun", "", "plus")}${btn("新增记忆", "newmem", "", "brain")}${btn("提示语示例", "prompts", "", "rule")}</div></div>
+    ${d.localOnly ? localWelcomeActions(d) : `<div class="row wrap">${d.sessions.length ? btn("新建任务", "createtask", "", "plus") : ""}${btn("新建流程", "newrun", "", "plus")}${btn("新增记忆", "newmem", "", "brain")}${btn("提示语示例", "prompts", "", "rule")}</div>`}</div>
   </header>`;
 }
 
@@ -303,7 +324,10 @@ function skillShortcuts() {
 }
 function localLibrary() {
   return (
-    title("本机能力库可直接使用，无需配对。") +
+    title(
+      "技能帮你写出给 Codex 的请求，流程模板帮你逐步记录工作。",
+      btn("浏览全部技能", "go:skills", "primary"),
+    ) +
     skillShortcuts() +
     templatePanel() +
     panel(

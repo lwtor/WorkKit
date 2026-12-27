@@ -1183,3 +1183,38 @@ kbd {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.workspaceTabs {
+  margin-bottom: 18px;
+}
+.welcomeHelp {
+  max-width: 34em;
+  margin: -6px 0 18px;
+  color: #d4f3e7;
+}
+.workspaceOptions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+.workspaceOption {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  text-align: left;
+  gap: 12px;
+  white-space: normal;
+  padding: 16px;
+  background: var(--surface);
+  height: auto;
+}
+.workspaceOption small {
+  display: block;
+  line-height: 1.6;
+  font-weight: 400;
+  margin-top: 4px;
+}
+.workspaceOption:hover {
+  border-color: var(--accent);
+  background: var(--soft);
+}

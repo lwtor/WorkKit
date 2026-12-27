@@ -212,7 +212,7 @@ const {
 
     return (
       title(
-        "打开详情复制工作摘要到新会话。钩子生效后，也可以在同一目录用短指令恢复任务。",
+        "按工作目录查看任务，打开详情可更新进度或复制工作摘要。",
         data.sessions.length
           ? btn("整理历史会话", "scan" + suffix) +
               btn("新建任务", "createtask" + suffix, "primary")

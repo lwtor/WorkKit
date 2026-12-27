@@ -86,6 +86,7 @@ function render() {
   };
   $("content").innerHTML =
     (data.job.op && !data.job.done ? note("后台操作进行中，请稍候…") : "") +
+    sectionLinks(page()) +
     bodies[page()]();
   results();
   if ($("q"))
