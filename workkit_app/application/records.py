@@ -281,6 +281,8 @@ def change_memory(db: Connection, d: dict[str, Any], *, codex: Path | None = Non
             mem_store.snapshot(db, i, old, int(time.time()))
     if old != body:
         mem_store.edit(db, body, i)
+        if kind == "项目知识":
+            mem_store.pin_knowledge(db, i)
         if kind == "pref":
             mem_store.clear_terms(db, i)
             mem_store.add_terms(db, [(scope, k, i) for k in wk.keys(body)])

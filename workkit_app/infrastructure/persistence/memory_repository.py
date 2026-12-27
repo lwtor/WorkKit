@@ -184,3 +184,34 @@ def opposite_ids(db: sqlite3.Connection, scope: str, body: str) -> sqlite3.Curso
         and body=? and id not in (select hidden from inactive_prefs) order by id desc limit 5""",
         (scope, body),
     )
+
+
+def pin_knowledge(db: sqlite3.Connection, ref: int) -> None:
+    """A human edit takes precedence over future automatic updates."""
+    db.execute(
+        "update events set sid=replace(sid,'auto:','manual:') where id=? and kind='项目知识' and sid like 'auto:%'",
+        (ref,),
+    )
+
+
+def upsert_fact(db: sqlite3.Connection, scope: str, field: str, value: str) -> None:
+    body = f"{field}：{value}"
+    auto = "auto:" + field
+    prior = db.execute(
+        "select id,body,sid from events where scope=? and kind='项目知识' and sid in (?,?)",
+        (scope, auto, "manual:" + field),
+    ).fetchone()
+    if prior and (prior[2] != auto or prior[1] == body or prior[1].startswith(body + "（")):
+        return
+    if db.execute(
+        "select 1 from events where scope=? and kind='项目知识' and sid='knowledge' and (body=? or instr(body,?)=1)",
+        (scope, body, field + "："),
+    ).fetchone():
+        return
+    if prior:
+        db.execute("update events set body=? where id=?", (body, prior[0]))
+    else:
+        db.execute(
+            "insert into events(scope,sid,kind,body) values(?,?,'项目知识',?)",
+            (scope, auto, body),
+        )

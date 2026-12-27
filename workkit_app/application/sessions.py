@@ -478,7 +478,13 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
             return {}
         if not reply and p.rstrip("。！!") in review_habit.ANSWER:
             return {}
-        policy = ("local", reply, True) if reply else extract(p)
+        if re.search("不要提炼|不要保存|不要学习|不要记录|别记录|不需要记录|别保存|不需要保存", p):
+            return {}
+        policy = None
+        if reply:
+            policy = ("local", reply, True)
+        elif not knowledge.accumulate(db, w, p):
+            policy = extract(p)
         if (
             not policy
             and p.startswith(("这个项目", "本项目"))

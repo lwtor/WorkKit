@@ -1,12 +1,14 @@
-"""Read-only project brief from current files and scoped, active task evidence."""
+"""Project brief from current files and scoped, active task evidence."""
 
 import re
 from pathlib import Path
 from sqlite3 import Connection
 
+from workkit_app.domain.distill import distill
 from workkit_app.domain.identity import digest
 from workkit_app.domain.privacy import PRIVATE, SECRET
 from workkit_app.domain.recall import query_terms
+from workkit_app.infrastructure.persistence import memory_repository as mem_store
 from workkit_app.infrastructure.repository_identity import root_for
 
 BRIEF = re.compile(
@@ -15,7 +17,9 @@ BRIEF = re.compile(
 LOOKUP = re.compile(
     r"(?:查找|搜索|查询|查看|回顾)?(?:项目知识库?|项目决策|项目约束|技术决策|项目经验)[：:\s]*(.*)"
 )
-DEVELOP = re.compile(r"重构|开发|实现|修复|改造|优化|设计|迁移|调整|排查|升级|为什么|为何")
+DEVELOP = re.compile(
+    r"重构|开发|实现|修复|改造|优化|设计|迁移|调整|排查|升级|为什么|为何|用的什么|用的是什么|用什么|用了什么|是什么|怎么解决|如何解决|最低支持|选了什么|怎么选的|用的是哪"
+)
 MARKERS = {
     "pyproject.toml": "Python",
     "requirements.txt": "Python",
@@ -99,6 +103,14 @@ def record(db: Connection, scope: str, prompt: str) -> str:
         ).fetchone():
             return "未更改：当前项目已有相同知识。"
         db.execute("update events set body=? where id=?", (body, correction[1]))
+        mem_store.pin_knowledge(db, int(correction[1]))
+        return f"已保存更正后的项目知识 #{correction[1]}-{digest(body)[:8]}。"
+    prior = db.execute(
+        "select id from events where scope=? and kind='项目知识' and body=?", (scope, body)
+    ).fetchone()
+    if prior:
+        mem_store.pin_knowledge(db, int(prior[0]))
+        return f"已保存到当前项目知识库 #{prior[0]}-{digest(body)[:8]}。"
     db.execute(
         "insert or ignore into events(scope,sid,kind,body) values(?,'knowledge','项目知识',?)",
         (scope, body),
@@ -136,20 +148,28 @@ def lookup(db: Connection, scope: str, cwd: str, prompt: str) -> list[str]:
     }
     if not terms and not include_all:
         return result
-    if "决策" not in prompt and "约束" not in prompt:
-        facts = db.execute(
-            "select id,body from events where scope=? and kind='项目知识' order by id desc limit 160",
-            (scope,),
-        )
-        ranked = []
-        for ref, body in facts:
-            if PRIVATE.search(body) or SECRET.search(body) or not body.isprintable():
+    facts = db.execute(
+        "select id,body,sid from events where scope=? and kind='项目知识' order by id desc limit 160",
+        (scope,),
+    )
+    ranked = []
+    for ref, body, source in facts:
+        if query and ("项目约束" in prompt or "项目经验" in prompt or "决策" in prompt):
+            if not source.startswith(("auto:", "manual:")):
                 continue
-            score = len(terms.intersection(query_terms(body)))
-            if include_all or score:
-                ranked.append((score, ref, body))
-        for _, ref, body in sorted(ranked, reverse=True)[: 5 if include_all or query else 2]:
-            result.append(f"用户记录的项目知识 #{ref}-{digest(body)[:8]}：{body}")
+            category = "约束" if ":约束·" in source else "经验" if ":经验·" in source else "决策"
+            if category not in prompt:
+                continue
+        if PRIVATE.search(body) or SECRET.search(body) or not body.isprintable():
+            continue
+        score = len(terms.intersection(query_terms(body)))
+        if include_all or score:
+            ranked.append((score, ref, body, source))
+    for _, ref, body, source in sorted(ranked, reverse=True)[: 5 if include_all or query else 2]:
+        origin = "从用户对话提炼的" if source.startswith("auto:") else "用户记录的"
+        result.append(f"{origin}项目知识 #{ref}-{digest(body)[:8]}：{body}")
+    if query and "项目经验" in prompt:
+        return result
     rows = db.execute(
         """select e.id,e.sid,e.kind,e.body from events e
         join task_index t on e.scope=t.scope and e.sid=t.task
@@ -178,3 +198,23 @@ def lookup(db: Connection, scope: str, cwd: str, prompt: str) -> list[str]:
         if len(seen) >= (5 if query or overview else 2):
             break
     return result
+
+
+def accumulate(db: Connection, scope: str, prompt: str) -> bool:
+    """Return whether the message belongs to project knowledge rather than preferences."""
+    control = prompt.rstrip("。！!")
+    key = "local.distill.off." + scope
+    if control in ("关闭自动知识提炼", "开启自动知识提炼"):
+        db.execute(
+            "insert or replace into sync_config values(?,?)",
+            (key, "1" if control.startswith("关闭") else "0"),
+        )
+        return True
+    facts = distill(prompt)
+    if not facts:
+        return False
+    if db.execute("select 1 from sync_config where key=? and value='1'", (key,)).fetchone():
+        return True
+    for field, value in facts.items():
+        mem_store.upsert_fact(db, scope, field, value)
+    return True
