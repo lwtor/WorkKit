@@ -112,6 +112,15 @@ async function loadProject() {
           )
           .join("") +
         '<input id="pkFiles" aria-label="搜索仓库" placeholder="搜索功能、模块、路径或函数名"><small>在项目会话发送「生成项目导读」可根据当前提交重新归纳。</small><div id="pkEdges"></div><div id="pkGuides"></div><div id="pkPaths"></div>';
+      if (result.outdated.length) {
+        const status = document.createElement("p");
+        status.className = "pkCard";
+        status.textContent =
+          "源码已变化，已隐藏：" +
+          result.outdated.join("、") +
+          "。在项目会话发送「更新项目导读」只重写受影响章节。";
+        $("pkFiles").before(status);
+      }
       const files = $("pkFiles");
       files.oninput = () => {
         const words = files.value.trim().toLowerCase().split(/\s+/);

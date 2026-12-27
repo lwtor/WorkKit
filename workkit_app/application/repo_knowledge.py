@@ -48,6 +48,10 @@ def refresh(db: Connection, scope: str, cwd: str, *, explicit: bool = False) -> 
                 != row
             ):
                 return dict(skipped="其他会话已更新")
+            previous = code_guides.read(db, scope)
+            code_guides.bind(db, scope, previous)
+            changed = {p for p in changes if old.get(p) != blobs[p]} | removed
+            prior_edges = edges(json.loads(current[0])) if previous and current else []
             db.execute(
                 "insert or replace into sync_config values(?,?)", (marker, json.dumps(graph))
             )
@@ -73,6 +77,10 @@ def refresh(db: Connection, scope: str, cwd: str, *, explicit: bool = False) -> 
                     json.dumps(commits, ensure_ascii=False),
                 ),
             )
+            if previous:
+                code_guides.invalidate(
+                    db, scope, previous, changed, prior_edges + edges(graph), repo
+                )
         return dict(revision=rev[:10], files=len(blobs), changed=len(changes), removed=len(removed))
     except (ValueError, OSError, subprocess.SubprocessError) as exc:
         return dict(error=type(exc).__name__)
@@ -188,4 +196,10 @@ def catalog(db: Connection, scope: str) -> dict[str, Any]:
             )
             links.append(f"{path}:{match[1]} · {symbol}" if match else ref + "（待核对）")
         guides.append(dict(title=title, body=body, links=links, path=file["path"]))
-    return dict(heads=heads, files=files, guides=guides, relations=relations(db, scope))
+    return dict(
+        heads=heads,
+        files=files,
+        guides=guides,
+        outdated=list(code_guides.stale(db, scope)),
+        relations=relations(db, scope),
+    )
