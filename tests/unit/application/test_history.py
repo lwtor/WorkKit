@@ -160,3 +160,35 @@ def test_index_rechecks_headers_and_links(workspace, monkeypatch):
         pytest.skip("Symbolic links unavailable on this device")
     assert history.summaries(workspace, [key["key"]])["skipped"] == 1
     assert not list(transcripts.lookup(workspace / "other", [key["key"]]))
+
+
+def test_candidates_do_not_treat_every_prompt_as_a_task(workspace):
+    from workkit_app.application.history import candidates
+
+    log = workspace / "test.jsonl"
+    messages = [
+        "现在情况如何？",
+        "帮我整理周报",
+        "已经完成验收",
+        "下一步先检查数据",
+        "使用中文回答",
+        "请翻译这个句子",
+        "新建任务：核对日志\n进度：读取完成\n无标签说明",
+        "进度：不应出现\n密码：忽略",
+    ]
+    log.write_text(
+        "\n".join(
+            json.dumps(dict(type="event_msg", payload=dict(type="user_message", message=text)))
+            for text in messages
+        )
+    )
+    assert list(candidates(log)) == [
+        ("消息", messages[0]),
+        ("任务", messages[1]),
+        ("进度", messages[2]),
+        ("下一步", messages[3]),
+        ("偏好", messages[4]),
+        ("消息", messages[5]),
+        ("任务", "核对日志"),
+        ("进度", "读取完成"),
+    ]

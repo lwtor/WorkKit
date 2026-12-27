@@ -68,13 +68,20 @@ async function previewPast(s, fromScan = false) {
   dialog(
     "会话预览 · " + r.project,
     note(
-      "仅显示部分短消息。可手动分类，任务标题取前 40 字。首次导入进度需选一个标题。偏好只对该项目生效，可能用于后续会话，请核对敏感内容。",
+      "分类仅供参考，默认不导入。选一条作为任务标题（前 40 字），再选进度或下一步。偏好只对该项目生效，可能用于后续会话，请核对敏感内容。",
     ) +
+      (r.items.length
+        ? '<label>搜索消息<input id="messageSearch" type="search" placeholder="输入关键词或建议类型"></label><p id="selectionStatus" role="status"></p>'
+        : "") +
       (r.items
         .map(
           (x) =>
             '<label class="item" style="display:block;overflow-wrap:anywhere">' +
-            E(x.kind + " · " + x.body) +
+            E(
+              (x.kind === "消息" ? "普通消息" : "建议" + x.kind) +
+                " · " +
+                x.body,
+            ) +
             '<select aria-label="导入为"><option value="">不导入</option>' +
             Object.entries(x.choices)
               .map(
@@ -98,6 +105,35 @@ async function previewPast(s, fromScan = false) {
         ).filter(Boolean),
       }),
   );
+  const search = $("messageSearch");
+  if (!search) return;
+  const selectors = [...$("modal").querySelectorAll("select")];
+  const updateSelection = () => {
+    let picked = 0,
+      visible = 0;
+    const query = search.value.trim().toLowerCase();
+    selectors.forEach((el, i) => {
+      const item = r.items[i];
+      const show =
+        !!el.value ||
+        (item.kind + " " + item.body).toLowerCase().includes(query);
+      el.parentElement.style.display = show ? "block" : "none";
+      if (show) visible++;
+      if (el.value) picked++;
+    });
+    $("selectionStatus").textContent =
+      "显示 " +
+      visible +
+      " / " +
+      selectors.length +
+      " 条 · 已选 " +
+      picked +
+      " 条（已选项始终显示）";
+    $("modal").querySelector('[data-a="ok"]').disabled = !picked;
+  };
+  search.oninput = updateSelection;
+  selectors.forEach((el) => (el.onchange = updateSelection));
+  updateSelection();
 }
 
 let scanResult;
@@ -147,7 +183,9 @@ function renderScan() {
             E(timeLabel(s.updated * 1000)) +
             " · " +
             s.count +
-            " 条</small></div>" +
+            " 条" +
+            (s.kinds.length ? " · 建议 " + E(s.kinds.join("、")) : "") +
+            "</small></div>" +
             btn("选择消息", "pickpast:" + s.key, "thin") +
             "</div>",
         )

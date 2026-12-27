@@ -17,10 +17,13 @@ async function dispatch(a) {
   if (k === "scan") return scanSessions(n);
   if (k === "pickpast") return previewPast({ key: n }, true);
   if (k === "backscan") return renderScan();
-  if (k === "uncheckpast")
-    return $("modal")
+  if (k === "uncheckpast") {
+    $("modal")
       .querySelectorAll("select")
       .forEach((x) => (x.value = ""));
+    $("messageSearch").dispatchEvent(new Event("input"));
+    return;
+  }
   if (k === "past") return previewPast(data.sessions[n]);
   if (k === "archive") return showArchive(n);
   if (k === "explain") return recallDialog();

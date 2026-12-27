@@ -13,43 +13,73 @@ from workkit_app.infrastructure.persistence import task_repository as tasks
 from workkit_app.infrastructure.transcripts import discover as discover
 from workkit_app.infrastructure.transcripts import lookup, user_messages
 
+MARKED = re.compile(r"(新建任务|约束|待办|决策|下一步|进度)[：:]\s*(.+)")
+HINTS = (
+    ("下一步", r"^(?:接下来|下一步|下一阶段|明天)(?:请|要|先|再|需要|继续|安排|做|，)"),
+    (
+        "进度",
+        r"^(?:目前|现在|我|我们)?(?:已经|已)(?:完成|修复|实现|验证|提交|上线|整理|处理|确认|通过)",
+    ),
+    (
+        "偏好",
+        r"^(?:请|希望你|我希望|我习惯|我喜欢)?(?:始终|默认|每次都|统一用|统一使用|优先使用|使用中文|用中文)",
+    ),
+    (
+        "任务",
+        r"^(?:请|帮我|麻烦你|请帮我)?(?:实现|整理|创建|生成|优化|修复|开发|设计|检查|重构|编写|改进|添加|更新|规划)",
+    ),
+)
+
+
+def classify(text: str) -> tuple[str, str]:
+    marked = MARKED.fullmatch(text)
+    if marked:
+        return ("任务" if marked[1] == "新建任务" else marked[1]), marked[2].strip()
+    if text.endswith(("?", "？", "吗", "么")) or wk.TRANSFORM.search(text):
+        return "消息", text
+    pref = wk.extract(text)
+    if pref:
+        return "偏好", pref[1]
+    for kind, pattern in HINTS:
+        if re.search(pattern, text):
+            return kind, text
+    return "消息", text
+
 
 def candidates(file: Path) -> Iterator[tuple[str, str]]:
     seen = set()
-    for text in user_messages(file):
-        text = text.strip()
+    for raw in user_messages(file):
+        text = raw.strip()
         if (
-            not 4 <= len(text) <= 300
+            not 4 <= len(text) <= 1200
             or any(
                 x in text
                 for x in (
-                    "\n",
                     "<",
                     ">",
                     "不要记",
                     "不要存",
-                    "\r",
                     "不要保存",
                     "只用本次",
                     "只根据本次",
+                    "\x00",
+                    "```",
                 )
             )
             or wk.PRIVATE.search(text)
             or wk.SECRET.search(text)
         ):
             continue
-        pref = wk.extract(text)
-        note = re.fullmatch(r"(约束|待办|决策|下一步|进度)[：:]\s*(.+)", text)
-        if pref:
-            kind, body = "偏好", pref[1]
-        elif note:
-            kind, body = note.groups()
-        else:
-            kind, body = "任务", re.sub("^新建任务[：:] *", "", text)
-        if not body.strip() or (kind, body) in seen:
-            continue
-        seen.add((kind, body))
-        yield kind, body
+        lines = text.splitlines()
+        for line in lines:
+            line = line.strip()
+            if len(line) > 300 or (len(lines) > 1 and not MARKED.fullmatch(line)):
+                continue
+            kind, body = classify(line)
+            if not body or (kind, body) in seen:
+                continue
+            seen.add((kind, body))
+            yield kind, body
 
 
 def review(db: Connection, home: Path, key: str, selected: object = None) -> dict[str, Any]:
@@ -67,7 +97,11 @@ def review(db: Connection, home: Path, key: str, selected: object = None) -> dic
     for kind, body in candidates(file):
         token = wk.digest(json.dumps([scope, key, kind, body]))
         choices = {}
-        for target in dict.fromkeys([kind, "任务", "进度", "下一步", "偏好"]):
+        for target in dict.fromkeys(
+            [kind, "任务", "进度", "下一步", "偏好", "待办", "决策", "约束"]
+        ):
+            if target == "消息":
+                continue
             choice = token if target == kind else token + ":" + target
             choices[target] = choice
             items[choice] = dict(kind=target, body=body[:40] if target == "任务" else body)
@@ -135,7 +169,14 @@ def summaries(home: Path, keys: object) -> dict[str, Any]:
             continue
         if items:
             title = next((body for kind, body in items if kind == "任务"), items[0][1])
-            rows.append(dict(**meta, headline=title[:60], count=len(items)))
+            rows.append(
+                dict(
+                    **meta,
+                    headline=title[:60],
+                    count=len(items),
+                    kinds=sorted({kind for kind, _ in items if kind != "消息"}),
+                )
+            )
     return dict(rows=rows, skipped=skipped)
 
 
