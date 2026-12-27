@@ -63,6 +63,7 @@ function localHome() {
   return (
     welcome(d) +
     '<div class="col">' +
+    distillPanel(true) +
     (started
       ? resumePanel()
       : panel(

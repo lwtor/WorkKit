@@ -301,3 +301,129 @@ function recallDialog() {
     },
   );
 }
+
+function distillPanel(home) {
+  const d = data.distillation;
+  if (!d) return "";
+  const stats = [
+    ["收到的提示", data.turns, "次"],
+    ["自动提炼", d.total, "条"],
+    ["涉及项目范围", d.projects, "个"],
+  ]
+    .map(
+      ([name, n, unit]) =>
+        "<div><small>" +
+        name +
+        "</small><div><strong>" +
+        N(n) +
+        "</strong> " +
+        unit +
+        "</div></div>",
+    )
+    .join("");
+  const setup = data.hooks.UserPromptSubmit > 0;
+  const rows = d.rows
+    .map(
+      (r) =>
+        '<div class="between kv wrap"><span>' +
+        E(r.body) +
+        "</span><small>" +
+        E(displayProject(r.scope, r.scope.slice(0, 8))) +
+        " · #" +
+        r.id +
+        "</small></div>",
+    )
+    .join("");
+  const tip = !data.turns
+    ? setup
+      ? "已配置，但还没收到 Codex 提示。请在 Codex 输入 /hooks 检查 WorkKit 是否已获信任，再从项目目录新开会话发送一条消息。"
+      : "未检测到提示接入配置，请在设置中检查 UserPromptSubmit。"
+    : !d.total
+      ? "已收到提示，当前没有自动提炼的知识。只有新对话中符合规则的明确结论才会被记录。"
+      : "按记录编号展示最近新增的自动知识。手动记录和试验结果不计入。";
+  return panel(
+    "自动知识提炼",
+    '<div class="distillStats">' +
+      stats +
+      '</div><p class="distillTip">' +
+      E(tip) +
+      "</p>" +
+      rows +
+      '<div class="row wrap gap">' +
+      btn("试试自动提炼", "distillDemo", "primary", "brain") +
+      btn("刷新数据", "distillRefresh", "thin") +
+      (home ? btn("查看记忆记录", "go:memory", "link") : "") +
+      "</div>",
+    pill("v" + data.ver, "neutral"),
+  );
+}
+const distillSamples = [
+  [
+    "技术选型",
+    "为了简化部署，我们决定采用 SQLite。前端使用 Vue，后端使用 FastAPI。",
+    "这个项目用的是什么数据库？",
+  ],
+  ["讨论中的方案", "要不要把数据库换成 MySQL？", "查看项目决策"],
+  [
+    "更换数据库",
+    "本项目使用 SQLite。\n数据库已经迁移到 PostgreSQL 了。",
+    "这个项目用的是什么数据库？",
+  ],
+  ["排障经验", "加了索引后慢查询问题解决了。", "查看项目经验"],
+];
+function openDistillDemo() {
+  dialog(
+    "试试自动提炼",
+    note(
+      "本机试验 · 每行模拟一轮用户发言。只运行提炼和检索规则，不调用模型，不写入真实记忆。",
+    ) +
+      '<div class="row wrap gap">' +
+      distillSamples
+        .map(([label], i) => btn(label, "distillExample:" + i, "thin"))
+        .join("") +
+      '</div><label>开发对话<textarea rows="3" id="distillText" maxlength="800"></textarea></label><label>下次会话的问题<input id="distillQuery" maxlength="160"></label>' +
+      '<div class="row gap">' +
+      btn("重新试验", "distillRun", "primary") +
+      '</div><div aria-live="polite" id="distillResult"></div>',
+    "",
+  );
+  return chooseDistillExample(0);
+}
+function chooseDistillExample(i) {
+  const [, sample, question] = distillSamples[i];
+  $("distillText").value = sample;
+  $("distillQuery").value = question;
+  return runDistillDemo();
+}
+let trialId = 0;
+async function runDistillDemo() {
+  const id = ++trialId,
+    box = $("distillResult"),
+    sample = $("distillText").value,
+    question = $("distillQuery").value;
+  const invalidate = () => {
+    trialId++;
+    box.textContent = "内容已修改，点「重新试验」查看新结果。";
+  };
+  $("distillText").oninput = invalidate;
+  $("distillQuery").oninput = invalidate;
+  box.textContent = "正在本机试验…";
+  const r = await api("distill-preview", { sample, question });
+  if (id !== trialId || box !== $("distillResult")) return;
+  const show = (title, items, empty) =>
+    '<div class="flowNote gap"><b>' +
+    title +
+    " · " +
+    items.length +
+    " 条</b>" +
+    (items.length
+      ? items.map((x) => "<p>" + E(x) + "</p>").join("")
+      : "<p>" + empty + "</p>") +
+    "</div>";
+  box.innerHTML =
+    show(
+      "提炼出的知识",
+      r.facts,
+      "未提炼。问题、假设、敏感内容或未识别的表达会跳过。",
+    ) + show("下次会提供给 AI 的资料", r.recall, "没有可匹配的知识。");
+}

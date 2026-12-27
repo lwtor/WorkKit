@@ -1228,3 +1228,27 @@ kbd {
   height: 9px;
   accent-color: var(--accent);
 }
+.distillStats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 14px 0;
+}
+.distillStats > div {
+  background: var(--soft);
+  padding: 10px;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.distillStats strong {
+  font-size: 22px;
+  color: var(--green);
+}
+.distillTip {
+  margin: 0;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+#distillResult {
+  overflow-wrap: anywhere;
+}

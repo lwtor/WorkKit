@@ -14,6 +14,7 @@ function render() {
           (data.localOnly ? "" : btn("新建共享记录", "newshare")) +
           btn("新增记忆", "newmem", "primary", "plus"),
       ) +
+      distillPanel(false) +
       panel(
         "记忆记录",
         '<div class="gap">' +

@@ -110,3 +110,20 @@ def test_plain_choice_and_question(ask):
     assert "PostgreSQL" in ask("我们现在用什么数据库？")
     ask("我们决定使用 Redis。不要提炼。")
     assert not ask("查询项目知识库：Redis")
+
+
+def test_preview_independent(db, ask):
+    from workkit_app.application import knowledge
+    from workkit_app.diagnostics import ValidationError
+
+    ask("前端使用 Vue。")
+    before = knowledge.summary(db)
+    assert before["total"] == before["projects"] == 1
+    result = knowledge.preview(
+        "数据库使用 SQLite。\n数据库已经迁移到 PostgreSQL 了。", "项目知识库"
+    )
+    assert result == dict(facts=["数据库：PostgreSQL"], recall=["数据库：PostgreSQL"])
+    assert knowledge.summary(db) == before
+    assert knowledge.preview("这个项目使用什么数据库？", "项目概览") == dict(facts=[], recall=[])
+    with pytest.raises(ValidationError):
+        knowledge.preview("x" * 801, "项目概览")

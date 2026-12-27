@@ -14,7 +14,14 @@ from contextlib import closing
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from workkit_app.application import flow_handoff, flows, skill_profiles, task_editor, workspace_data
+from workkit_app.application import (
+    flow_handoff,
+    flows,
+    knowledge,
+    skill_profiles,
+    task_editor,
+    workspace_data,
+)
 from workkit_app.application import history as archive
 from workkit_app.application import projects as project_names
 from workkit_app.application import sessions as wk
@@ -191,6 +198,7 @@ def state(db):
         assets=assets,
         memories=recent["rows"],
         memoryTotal=recent["total"],
+        distillation=knowledge.summary(db),
         shares=shares,
         stats=METER.refresh(),
         job=JOB,
@@ -238,6 +246,7 @@ def job_worker(op):
 
 
 LOCAL_ACTIONS = {
+    "distill-preview",
     "project-label",
     "history-scan",
     "history-preview",
@@ -291,6 +300,8 @@ def action(db, d):
             "本机模式未启用此操作",
         )
     body = d.get("body", "").strip()
+    if op == "distill-preview":
+        return knowledge.preview(d.get("sample"), d.get("question"))
     if op == "skill-check":
         path = skills().get(key) if isinstance(key, str) else None
         check(path and path.is_file(), "技能已移除，请刷新")

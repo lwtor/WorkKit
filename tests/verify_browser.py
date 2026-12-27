@@ -414,6 +414,23 @@ def check_local(dash):
             page.get_by_text("仅本机工作台", exact=False).wait_for()
             assert page.url.endswith("#home")
             page.get_by_text("初次使用", exact=True).wait_for()
+            page.click('[data-a="distillDemo"]')
+            trial = page.locator("#distillResult")
+            trial.get_by_text("提炼出的知识 · 3 条").wait_for()
+            trial.get_by_text("下次会提供给 AI 的资料 · 1 条").wait_for()
+            page.click('[data-a="distillExample:1"]')
+            trial.get_by_text("提炼出的知识 · 0 条").wait_for()
+            page.click('[data-a="distillExample:2"]')
+            trial.get_by_text("数据库：PostgreSQL").first.wait_for()
+            assert "SQLite" not in trial.inner_text()
+            page.fill("#distillText", "本项目使用 MySQL。")
+            assert "已修改" in trial.inner_text()
+            page.click('[data-a="distillRun"]')
+            trial.get_by_text("数据库：MySQL").first.wait_for()
+            assert page.evaluate(
+                "document.querySelector('#modal').scrollWidth<=document.querySelector('#modal').clientWidth"
+            )
+            page.keyboard.press("Escape")
             assert page.locator("#nav button").count() == 6
             page.get_by_role("button", name="找技能帮忙", exact=False).click()
             page.locator(".workspaceTabs [data-a='go:assets']").click()

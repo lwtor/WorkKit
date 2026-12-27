@@ -1,13 +1,17 @@
 """Project brief from current files and scoped, active task evidence."""
 
 import re
+from contextlib import closing
 from pathlib import Path
-from sqlite3 import Connection
+from sqlite3 import Connection, connect
+from typing import Any
 
+from workkit_app.diagnostics import ValidationError
 from workkit_app.domain.distill import distill
 from workkit_app.domain.identity import digest
 from workkit_app.domain.privacy import PRIVATE, SECRET
 from workkit_app.domain.recall import query_terms
+from workkit_app.infrastructure.migrations import migrate
 from workkit_app.infrastructure.persistence import memory_repository as mem_store
 from workkit_app.infrastructure.repository_identity import root_for
 
@@ -121,7 +125,9 @@ def record(db: Connection, scope: str, prompt: str) -> str:
     return f"已保存到当前项目知识库 #{ref}-{digest(body)[:8]}。"
 
 
-def lookup(db: Connection, scope: str, cwd: str, prompt: str) -> list[str]:
+def lookup(
+    db: Connection, scope: str, cwd: str, prompt: str, *, include_files: bool = True
+) -> list[str]:
     if len(prompt) > 300 or "\n" in prompt or PRIVATE.search(prompt) or SECRET.search(prompt):
         return []
     query = LOOKUP.fullmatch(prompt)
@@ -130,7 +136,7 @@ def lookup(db: Connection, scope: str, cwd: str, prompt: str) -> list[str]:
         return []
     topic = query[1].strip("。！？? ") if query else prompt
     include_all = overview or bool(query and not topic)
-    result = brief(cwd) if include_all and BRIEF.search(prompt) else []
+    result = brief(cwd) if include_files and include_all and BRIEF.search(prompt) else []
     terms = set(query_terms(topic)) - {
         "项目",
         "开发",
@@ -218,3 +224,34 @@ def accumulate(db: Connection, scope: str, prompt: str) -> bool:
     for field, value in facts.items():
         mem_store.upsert_fact(db, scope, field, value)
     return True
+
+
+def summary(db: Connection) -> dict[str, Any]:
+    total, projects = db.execute("""select count(*),count(distinct scope) from events
+       where kind='项目知识' and sid like 'auto:%'""").fetchone()
+    rows = db.execute("""select id,scope,body from events where kind='项目知识'
+        and sid like 'auto:%' order by id desc limit 3""")
+    return dict(
+        total=total,
+        projects=projects,
+        rows=[dict(id=ref, scope=scope, body=body) for ref, scope, body in rows],
+    )
+
+
+def preview(sample: object, question: object) -> dict[str, Any]:
+    """Run the production extraction and retrieval rules in a disposable database."""
+    if not isinstance(sample, str) or not 1 <= len(sample.strip()) <= 800 or len(sample) > 800:
+        raise ValidationError("请输入 1 到 800 字的对话")
+    if (
+        not isinstance(question, str)
+        or not 1 <= len(question.strip()) <= 160
+        or len(question) > 160
+    ):
+        raise ValidationError("请输入 1 到 160 字的问题")
+    with closing(connect(":memory:")) as db:
+        migrate(db)
+        for line in sample.splitlines():
+            accumulate(db, "demo", line.strip())
+        facts = [body for (body,) in db.execute("select body from events order by id")]
+        lines = lookup(db, "demo", "", question.strip(), include_files=False)
+        return dict(facts=facts, recall=[line.split("：", 1)[1] for line in lines])

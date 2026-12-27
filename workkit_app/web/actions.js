@@ -1,5 +1,9 @@
 async function dispatch(a) {
   let [k, n] = a.split(":");
+  if (k === "distillDemo") return openDistillDemo();
+  if (k === "distillRun") return runDistillDemo();
+  if (k === "distillExample") return chooseDistillExample(n);
+  if (k === "distillRefresh") return refresh();
   if (k === "createtask") return createTaskDialog(n);
   if (k === "editTask") return dialogFn(n);
   if (["close", "loguse", "repeat", "archive", "backscan"].includes(k)) {
