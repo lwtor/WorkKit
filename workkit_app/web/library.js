@@ -295,3 +295,59 @@ function taskSkillSuggestions(task) {
     "</details>"
   );
 }
+
+function unsavedSkill() {
+  return (
+    $("modal").open &&
+    $("skillGroup") &&
+    ["skillGroup", "skillTags", "favorite"].some((id) => {
+      const node = $(id);
+      return node.type === "checkbox"
+        ? node.checked !== node.defaultChecked
+        : node.value !== node.defaultValue;
+    })
+  );
+}
+$("modal").addEventListener("cancel", (e) => {
+  if (unsavedSkill()) {
+    e.preventDefault();
+    dispatch("close").catch(err);
+  }
+});
+
+function bulkFavorites() {
+  const rows = [
+    ...document.querySelectorAll('#results [data-a^="organize:"]'),
+  ].map((el) => data.skills[+el.dataset.a.split(":")[1]]);
+  if (!rows.length) throw Error("没有可选技能");
+  dialog(
+    "批量收藏",
+    note("选择当前筛选结果中的技能，最多 100 个。保留原分类与标签。") +
+      '<label>操作<select id="bulkMode"><option value="add">收藏</option><option value="remove">取消收藏</option></select></label><div id="bulkList">' +
+      rows
+        .map(
+          (s, i) =>
+            '<label><input type="checkbox" value="' +
+            i +
+            '"> ' +
+            E(s.key) +
+            (s.favorite ? " · 已收藏" : "") +
+            "</label>",
+        )
+        .join("") +
+      "</div>",
+    save("应用到所选技能"),
+    () => {
+      const selected = Object.fromEntries(
+        [...document.querySelectorAll("#bulkList input:checked")].map((n) => [
+          rows[n.value].key,
+          rows[n.value].revision || 0,
+        ]),
+      );
+      return run("bulk-favorite", {
+        selected,
+        favorite: $("bulkMode").value === "add",
+      });
+    },
+  );
+}

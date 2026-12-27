@@ -40,3 +40,15 @@ def test_static_check(workspace, monkeypatch):
     ]
     assert str(workspace) not in str(result)
     assert result["warnings"] == [dict(code="missing-resource", line=6)]
+
+
+def test_bulk_favorites_are_atomic(db):
+    from workkit_app.application.skill_profiles import bulk_favorite
+
+    names = {"Codex/a", "Codex/b"}
+    with pytest.raises(RevisionConflict), db:
+        bulk_favorite(db, names, dict(selected={"Codex/a": 0, "Codex/b": 1}, favorite=True))
+    assert profiles(db) == {}
+    with db:
+        bulk_favorite(db, names, dict(selected=dict.fromkeys(names, 0), favorite=True))
+    assert all(profiles(db)[k]["favorite"] for k in names)

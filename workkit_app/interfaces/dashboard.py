@@ -251,6 +251,7 @@ LOCAL_ACTIONS = {
     "pref-details",
     "skill-check",
     "skill-profile",
+    "bulk-favorite",
     "skill-use",
     "search",
     "state",
@@ -392,7 +393,9 @@ def action(db, d):
             threading.Thread(target=job_worker, args=(op,), daemon=True).start()
             return {"queued": True}
         with db:
-            if op in ("skill-profile", "skill-use"):
+            if op == "bulk-favorite":
+                skill_profiles.bulk_favorite(db, set(skills()), d)
+            elif op in ("skill-profile", "skill-use"):
                 check(isinstance(key, str) and key in skills(), "技能已移除，请刷新")
                 skill_profiles.record(db, key, d)
             elif op in ("memory", "forget"):

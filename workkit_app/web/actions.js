@@ -3,6 +3,13 @@ async function dispatch(a) {
   if (k === "explain") return recallDialog();
   if (k === "prompts") return promptGuide();
   if (k === "clear") return syncRoute();
+  if (k === "bulkfav") return bulkFavorites();
+  if (
+    (k === "close" || k === "loguse") &&
+    unsavedSkill() &&
+    !(await askConfirmation("放弃未保存的技能资料修改？"))
+  )
+    return;
   if (k == "close") return $("modal").close();
   if (k === "restorepref") return dialogFn(k, n);
   if (k == "ok" || k == "del" || k == "detach" || k == "local" || k == "remote")

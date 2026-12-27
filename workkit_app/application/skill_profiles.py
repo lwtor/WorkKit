@@ -88,3 +88,27 @@ def inspect_environment(path: Path) -> dict[str, Any]:
     return dict(
         issues=row["issues"], warnings=row["warnings"], count=row["warning_count"], tools=tools
     )
+
+
+def bulk_favorite(db: sqlite3.Connection, available: set[str], d: dict[str, Any]) -> None:
+    selected = d.get("selected")
+    favorite = d.get("favorite")
+    if (
+        not isinstance(selected, dict)
+        or not 1 <= len(selected) <= 100
+        or type(favorite) is not bool
+    ):
+        raise ValidationError("请选取 1 至 100 个技能")
+    db.execute("begin immediate")
+    for key, rev in selected.items():
+        if key not in available or type(rev) is not int:
+            raise ValidationError("技能已变化，请刷新")
+        db.execute("insert or ignore into skill_profiles(key) values(?)", (key,))
+        if (
+            db.execute(
+                "update skill_profiles set favorite=?,revision=revision+1 where key=? and revision=?",
+                (int(favorite), key, rev),
+            ).rowcount
+            != 1
+        ):
+            raise RevisionConflict("技能资料已变化，整批未保存")
