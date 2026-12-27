@@ -151,3 +151,12 @@ def touch(db: sqlite3.Connection, scope: str, task: str, updated: int) -> sqlite
         "insert or replace into task_state values(?,?,0,?)",
         (scope, task, updated),
     )
+
+
+def updated_between(db: sqlite3.Connection, scope: str, start: int, end: int) -> sqlite3.Cursor:
+    return db.execute(
+        """select task,coalesce(title,'未命名') from task_index
+        where scope=? and archived=0 and updated>=? and updated<?
+        order by updated desc,task limit 6""",
+        (scope, start, end),
+    )

@@ -39,3 +39,39 @@ def test_resume(db, workspace):
     assert yesterday in result and key not in result
     result = ask("继续今天的发布检查流程", 8)
     assert yesterday not in result and key in result
+
+
+def test_dated_resume_respects_directory_and_binding(db, workspace):
+    from datetime import date, datetime, time, timedelta
+
+    def ask(text):
+        return str(
+            sessions.handle(
+                db,
+                dict(
+                    session_id="demo",
+                    cwd=str(workspace),
+                    hook_event_name="UserPromptSubmit",
+                    prompt=text,
+                ),
+            )
+        )
+
+    stamp = int(datetime.combine(date.today() - timedelta(days=1), time(12)).timestamp()) * 10**9
+    for name in ("周报", "核账"):
+        ask("新建任务：" + name)
+        ask("下一步：处理" + name)
+    db.execute("update task_state set updated=?", (stamp,))
+    db.commit()
+    ask("新建任务：本日事项")
+    result = ask("继续昨天的工作")
+    assert (
+        "周报" in result and "核账" in result and "本日事项" not in result and "处理" not in result
+    )
+    assert "本日事项" in ask("继续上次任务")
+    db.execute(
+        "update task_state set archived=1 where task in (select task from task_info where title='核账')"
+    )
+    db.commit()
+    assert "处理周报" in ask("帮我继续昨天的任务")
+    assert "没有最后更新" in ask("继续前天的工作")

@@ -6,6 +6,7 @@ import sqlite3
 import time
 import uuid
 from collections.abc import Iterator
+from datetime import date, datetime, timedelta
 
 from workkit_app.infrastructure.persistence import task_repository as task_store
 
@@ -47,6 +48,32 @@ def resolve(
     task_store.import_legacy(db, w)
     link = task_store.bound(db, s, w).fetchone()
     first = p.splitlines()[0]
+    dated = re.fullmatch(
+        r"(?:请|帮我)?(?:继续|恢复|接着)(今天|昨天|前天)的?(?:工作|任务)[。！]?", p
+    )
+    if dated:
+        day = date.today() - timedelta(days=("今天", "昨天", "前天").index(dated[1]))
+
+        def midnight(day: date) -> int:
+            return int(datetime.combine(day, datetime.min.time()).timestamp()) * 1_000_000_000
+
+        rows = task_store.updated_between(
+            db, w, midnight(day), midnight(day + timedelta(days=1))
+        ).fetchall()
+        if not rows:
+            return (
+                None,
+                f"当前项目没有最后更新于{dated[1]}的活跃任务。可发送“任务列表”查看其他任务。",
+            )
+        if len(rows) > 1:
+            options = "\n".join(f"{key[:12]} {name[:24]}" for key, name in rows[:5])
+            more = "\n更多任务请查任务列表。" if len(rows) > 5 else ""
+            return (
+                None,
+                f"有多个任务最后更新于{dated[1]}，请用“恢复任务 编号”选择。\n{options}{more}",
+            )
+        task_store.bind(db, s, rows[0][0])
+        return rows[0][0], None
     if OPEN_TASKS.fullmatch(p):
         return None, task_choices(db, w)
     listing = re.fullmatch(r"(任务列表|归档列表)(?: +([1-9][0-9]{0,4}))?", first)
