@@ -84,8 +84,29 @@ def matching(db: sqlite3.Connection, scope: str, word: str) -> sqlite3.Cursor:
     return db.execute(
         """select t.ref,e.body,e.scope from terms t join events e on e.id=t.ref and e.scope=t.scope
         where e.kind='pref' and t.scope=? and t.word=? and t.ref not in (select hidden from inactive_prefs)
-        order by t.ref desc limit 8""",
+        order by t.ref desc limit 32""",
         (scope, word),
+    )
+
+
+def short_candidates(db: sqlite3.Connection, scope: str, word: str) -> sqlite3.Cursor:
+    # Older workspaces never indexed two-letter words.
+    return db.execute(
+        """select id,body,scope from events where scope=? and kind='pref'
+        and instr(lower(body),?) and id not in (select hidden from inactive_prefs)
+        order by id desc limit 32""",
+        (scope, word),
+    )
+
+
+def overridden(db: sqlite3.Connection, scope: str, body: str) -> bool:
+    return (
+        db.execute(
+            """select 1 from events where scope=? and body=? and kind='pref'
+        and id not in (select hidden from inactive_prefs) limit 1""",
+            (scope, body),
+        ).fetchone()
+        is not None
     )
 
 

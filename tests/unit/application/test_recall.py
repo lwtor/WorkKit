@@ -131,3 +131,48 @@ def test_independent_unrelated_queries(db):
         "核对合同",
     ):
         assert sessions.preferences(db, "here", query) == [], query
+
+
+def test_project_override_and_global_fallback(db):
+    sessions.save(db, "global", "policy", "pref", "标题左对齐")
+    assert sessions.preferences(db, "here", "我有哪些偏好") == ["偏好#1 标题左对齐"]
+    sessions.save(db, "here", "policy", "pref", "标题右对齐")
+    assert sessions.preferences(db, "here", "标题") == ["偏好#2 标题右对齐"]
+    assert sessions.preferences(db, "here", "我有哪些偏好") == ["偏好#2 标题右对齐"]
+    memory_repository.mute(db, 2)
+    assert sessions.preferences(db, "here", "标题") == ["偏好#1 标题左对齐"]
+
+
+def test_duplicates_and_short_words(db):
+    sessions.save(db, "global", "a", "pref", "周报列出风险")
+    for i in range(12):
+        sessions.save(db, "global", str(i), "pref", "周报先写成果")
+    rows = sessions.explain_preferences(db, "here", "周报", "balanced")["candidates"]
+    assert [r["id"] for r in rows if r["included"]] == [13, 1]
+    sessions.save(db, "global", "a", "pref", "Go 使用标准格式")
+    sessions.save(db, "global", "b", "pref", "Google 文档")
+    assert sessions.preferences(db, "here", "go") == ["偏好#14 Go 使用标准格式"]
+
+
+def test_hook_project_wins(db, workspace):
+    scope = sessions.project_scope(db, workspace)
+    sessions.save(db, scope, "policy", "pref", "标题右对齐")
+    sessions.save(db, "global", "policy", "pref", "标题左对齐")
+    db.commit()
+    result = sessions.handle(
+        db,
+        dict(
+            cwd=str(workspace),
+            session_id="s",
+            turn_id="1",
+            hook_event_name="UserPromptSubmit",
+            prompt="整理标题",
+        ),
+    )
+    body = result["hookSpecificOutput"]["additionalContext"]
+    assert "标题左对齐" not in body and "标题右对齐" in body
+
+
+def test_short_numbers_do_not_recall(db):
+    sessions.save(db, "global", "a", "pref", "月报风险12")
+    assert not sessions.preferences(db, "here", "你好 12")

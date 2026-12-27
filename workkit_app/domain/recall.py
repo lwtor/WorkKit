@@ -41,7 +41,9 @@ def normalize(text: str) -> str:
 
 def terms(text: str) -> set[str]:
     return set(re.findall(r"(?=([一-鿿]{2}))", text)) | set(
-        re.findall(r"[a-z0-9_-]{3,}", text.lower())
+        word
+        for word in re.findall(r"[a-z0-9_-]{2,}", text.lower())
+        if len(word) > 2 or word.isalpha()
     )
 
 

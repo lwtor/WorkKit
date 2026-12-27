@@ -17,7 +17,7 @@ from workkit_app.application.tasks import resolve, task_lines
 from workkit_app.domain.context import HEADER, render, size
 from workkit_app.domain.privacy import PRIVATE as PRIVATE
 from workkit_app.domain.privacy import SECRET as SECRET
-from workkit_app.domain.recall import query_terms, ranking
+from workkit_app.domain.recall import opposites, query_terms, ranking
 from workkit_app.infrastructure.database import connect
 from workkit_app.infrastructure.persistence import memory_repository as mem_store
 from workkit_app.infrastructure.persistence import task_repository as task_store
@@ -171,7 +171,10 @@ def preference_candidates(db: sqlite3.Connection, w: str, p: str) -> list[dict[s
     rows: dict[int, tuple[str, str, list[str]]] = {}
     for k in query_terms(p):
         for scope in dict.fromkeys((w, "global")):
-            for ref, body, origin in mem_store.matching(db, scope, k):
+            lookup = (
+                mem_store.short_candidates if len(k) == 2 and k.isascii() else mem_store.matching
+            )
+            for ref, body, origin in lookup(db, scope, k):
                 rows.setdefault(ref, (body, origin, []))[2].append(k)
     ranked = []
     for ref, (body, scope, matched) in rows.items():
@@ -193,13 +196,33 @@ def preference_candidates(db: sqlite3.Connection, w: str, p: str) -> list[dict[s
                     ),
                 )
             )
-    out = [v for _, v in sorted(ranked, key=lambda x: x[0], reverse=True)[:5]]
-    if not out and re.search("偏好|记得|记忆", p):
-        out.extend(
-            dict(id=i, scope=w, matched=[], line=f"偏好#{i} {b}")
-            for i, b in mem_store.latest(db, w)
+    pool = [v for _, v in sorted(ranked, key=lambda x: x[0], reverse=True)]
+    if not pool and re.search("偏好|记得|记忆", p):
+        scopes = [w]
+        if w != "global" and "偏好" in p:
+            scopes.append("global")
+        pool.extend(
+            dict(id=i, scope=origin, matched=[], line=f"偏好#{i} {b}")
+            for origin in scopes
+            for i, b in mem_store.latest(db, origin)
             if not PRIVATE.search(b) and not SECRET.search(b)
         )
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for row in pool:
+        body = canonical(row["line"].split(" ", 1)[1])
+        if (
+            w != "global"
+            and row["scope"] == "global"
+            and any(mem_store.overridden(db, w, other) for other in opposites(body))
+        ):
+            continue
+        if body in seen and len(out) - len(seen) >= 4:
+            continue
+        out.append(row)
+        seen.add(body)
+        if len(seen) == 5:
+            break
     return out
 
 
