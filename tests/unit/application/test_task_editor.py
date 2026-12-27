@@ -90,3 +90,20 @@ def test_scope_filter_precedes_pagination(db):
     assert not result["more"]
     with pytest.raises(ValidationError):
         task_page(db, {"scope": 123})
+
+
+def test_summary_limits_history_and_masks_sensitive_notes(db):
+    from workkit_app.application.records import task_summary
+
+    for kind, body in [
+        ("下一步", "旧事项"),
+        ("下一步", "核对新内容"),
+        ("进度", "含密码的历史内容"),
+        ("待办", "长" * 600),
+    ]:
+        sessions.save(db, "a", "task", kind, body)
+    sessions.save(db, "b", "task", "约束", "另一项目")
+    text = task_summary(db, "a", "task", "演示任务")
+    assert "核对新内容" in text and "旧事项" not in text
+    assert "密码" not in text and "已隐藏" in text
+    assert "另一项目" not in text and text.count("长") == 500

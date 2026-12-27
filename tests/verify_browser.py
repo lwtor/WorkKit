@@ -408,7 +408,7 @@ def check_local(dash):
             page.locator("#taskProject").select_option(label="demo")
             page.locator("#taskTitle").fill("我的周报")
             page.locator("#taskStep").fill("核对项目清单")
-            page.get_by_role("button", name="保存并查看接续指令").click()
+            page.get_by_role("button", name="保存并查看摘要").click()
             page.locator("#modal").get_by_text("核对项目清单", exact=False).first.wait_for()
             assert page.locator("#taskCommand").inner_text().startswith("恢复任务 ")
             page.click('[data-a="editTask:note"]')
@@ -418,6 +418,10 @@ def check_local(dash):
             assert page.locator("#taskNote").input_value() == "跟进下一项"
             page.click("#modal [data-a=ok]")
             page.locator("#modal").get_by_text("跟进下一项", exact=False).first.wait_for()
+            assert page.locator("#taskSummary").is_visible()
+            assert "跟进下一项" in page.locator("#taskSummary").inner_text()
+            assert "核对项目清单" not in page.locator("#taskSummary").inner_text()
+            assert page.locator("#modal").evaluate("el=>el.scrollWidth<=el.clientWidth")
             for operation, next_action in (("archive", "reopen"), ("reopen", "archive")):
                 page.click(f'[data-a="editTask:{operation}"]')
                 page.click("#accept")

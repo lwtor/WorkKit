@@ -83,6 +83,22 @@ function tokens() {
     "</div>"
   );
 }
+function hooksReady() {
+  return (
+    ["SessionStart", "UserPromptSubmit", "Stop"].every(
+      (k) => data.hooks[k] === 1,
+    ) && data.turns > 0
+  );
+}
+function hookReceipt() {
+  return note(
+    data.turns
+      ? "本机曾收到 " +
+          N(data.turns) +
+          " 次提示请求。历史记录不能证明当前仍已接通。"
+      : "还未收到提示请求。请在 Codex 的 /hooks 中核对信任，再开启新会话发送普通消息，回到这里刷新。未接通时，可在任务详情复制工作摘要。",
+  );
+}
 function localSettings() {
   const d = data;
   const hooks = Object.entries(d.hooks)
@@ -100,10 +116,7 @@ function localSettings() {
   return (
     title("当前工作台仅使用本机数据。", btn("备份预检", "backupplan")) +
     '<div class="col">' +
-    panel(
-      "Codex 接入",
-      hooks + '<p class="gap">请在 Codex 的 /hooks 核对信任状态。</p>',
-    ) +
+    panel("Codex 接入", hooks + hookReceipt()) +
     panel(
       "记忆策略",
       kv("累计请求", N(d.turns)) +
@@ -153,8 +166,7 @@ function devices() {
       "Codex 钩子",
       Object.entries(d.hooks)
         .map(([k, v]) => kv(k, v == 1 ? "已配置" : v + " 条"))
-        .join("") +
-        '<p class="gap">仅统计 WorkKit 配置，信任状态请在 Codex 的 /hooks 核对。</p>',
+        .join("") + hookReceipt(),
     ) +
     "</div>" +
     panel(

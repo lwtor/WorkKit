@@ -29,7 +29,11 @@ const {
       body +
       '<div class="taskButtons">' +
       btn(
-        r.archived ? "复制重开指令" : "复制接续指令",
+        !hooksReady()
+          ? "查看工作摘要"
+          : r.archived
+            ? "复制重开指令"
+            : "复制接续指令",
         (home ? "quickRecent:" : "quickTask:") + index,
         "link",
       ) +
@@ -118,12 +122,19 @@ const {
         " · 第 " +
         page +
         " 页</small></div>" +
+        '<details class="gap" id="summaryBox" ' +
+        (!hooksReady() ? "open" : "") +
+        '><summary>工作摘要 · 无需钩子</summary><p>核对后复制到新会话。摘要只用于提供背景，不会绑定任务。</p><pre id="taskSummary">' +
+        E(x.summary) +
+        "</pre>" +
+        btn("复制工作摘要", "copySummary", "primary") +
+        "</details>" +
         '<div class="commandBox"><code id="taskCommand">' +
         E(command) +
         "</code>" +
         btn("复制指令", "copytask", "primary") +
         "</div>" +
-        "<p>复制后在对应项目的 Codex 会话里发送。" +
+        "<p>短指令需启用 WorkKit 钩子，在原项目的 Codex 会话中发送。" +
         (x.archived ? "重开后再按编号恢复。" : "") +
         "</p>" +
         taskSkillSuggestions(x) +
@@ -136,18 +147,18 @@ const {
       (action) => editTask(row, x, action),
     );
   }
-  async function copyTask() {
-    const node = $("taskCommand");
+  async function copyTask(summary = false) {
+    const node = $(summary ? "taskSummary" : "taskCommand");
     try {
       await navigator.clipboard.writeText(node.textContent);
-      toast("已复制任务指令");
+      toast(summary ? "工作摘要已复制" : "已复制任务指令");
     } catch {
       const range = document.createRange();
       range.selectNodeContents(node);
       const selection = getSelection();
       selection.removeAllRanges();
       selection.addRange(range);
-      $("error").textContent = "已选中指令，请手动复制";
+      $("error").textContent = "已选中内容，请手动复制";
     }
   }
   let taskTimer,
@@ -211,7 +222,7 @@ const {
 
     return (
       title(
-        "保存后，在任务旁复制接续指令，粘贴到同一工作目录的 Codex 会话中。",
+        "打开详情复制工作摘要到新会话。钩子生效后，也可以在同一目录用短指令恢复任务。",
         data.sessions.length
           ? btn("整理历史会话", "scan" + suffix) +
               btn("新建任务", "createtask" + suffix, "primary")
@@ -224,6 +235,7 @@ const {
     (row.archived ? "重开任务 " : "恢复任务 ") + row.id;
   async function quickTask(index, home) {
     const row = (home ? data.recentTasks : taskRows)[index];
+    if (!hooksReady()) return taskDialog(row);
     try {
       await navigator.clipboard.writeText(taskCommandFor(row));
       toast("指令已复制，请在对应项目的 Codex 会话发送");
@@ -285,7 +297,7 @@ function createTaskDialog(group) {
       "</select></label>" +
       '<label>任务名称<input id="taskTitle" maxlength="40" placeholder="例如：整理周报"></label>' +
       '<label>下一步<input id="taskStep" maxlength="300" placeholder="例如：核对本周已合并的改动"></label>',
-    save("保存并查看接续指令"),
+    save("保存并查看摘要"),
     async () => {
       const project = projects.find((s) => s.group === $("taskProject").value);
       if (!project) throw Error("请选择工作目录");

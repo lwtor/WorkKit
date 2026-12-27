@@ -231,7 +231,9 @@ function home() {
         listrow(
           "skill",
           "Codex 接入",
-          installed + " / 3 个钩子已配置",
+          installed +
+            " / 3 个钩子已配置 · " +
+            (d.turns ? "曾收到请求" : "尚未收到请求"),
           btn("详情", "go:devices", "link"),
           "blue",
         ) +

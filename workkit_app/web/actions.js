@@ -66,6 +66,7 @@ async function dispatch(a) {
   if (k == "recent") return taskDialog(data.recentTasks[n]);
   if (k == "task") return openTask(n);
   if (k == "notes") return taskNotes(+n);
+  if (k === "copySummary") return copyTask(true);
   if (k == "copytask") return copyTask();
   if (k == "tp") {
     taskPage = +n;
