@@ -16,6 +16,7 @@ from pathlib import Path
 
 from workkit_app.application import flow_handoff, flows, skill_profiles, task_editor, workspace_data
 from workkit_app.application import history as archive
+from workkit_app.application import projects as project_names
 from workkit_app.application import sessions as wk
 from workkit_app.application.records import (
     DRAFTS,
@@ -177,7 +178,7 @@ def state(db):
     active = db.execute("select count(*) from task_index where archived=0").fetchone()[0]
     if LOCAL_ONLY:
         cfg = {"mode": cfg.get("mode", "balanced")}
-    sessions, projects = archive.workspace_index(db, CODEX)
+    sessions, projects = project_names.workspace_index(db, CODEX)
     return dict(
         projects=projects,
         sessions=sessions,
@@ -237,6 +238,7 @@ def job_worker(op):
 
 
 LOCAL_ACTIONS = {
+    "project-label",
     "history-scan",
     "history-preview",
     "history-import",
@@ -297,6 +299,8 @@ def action(db, d):
         from workkit_app.application.packages import preview_changes
 
         return preview_changes(wk.HOME, key, d.get("old"), d.get("new"))
+    if op == "project-label":
+        return project_names.set_label(db, CODEX, d)
     if op == "history-scan":
         return archive.summaries(CODEX, d.get("keys"))
     if op == "history-preview":
@@ -351,7 +355,8 @@ def action(db, d):
     if op == "explain":
         scope, mode, query = d.get("scope", "global"), d.get("mode", "balanced"), d.get("query")
         check(
-            isinstance(scope, str) and (scope == "global" or archive.known_scope(db, CODEX, scope)),
+            isinstance(scope, str)
+            and (scope == "global" or project_names.known_scope(db, CODEX, scope)),
             "未知项目",
         )
         check(

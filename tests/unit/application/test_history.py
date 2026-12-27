@@ -112,7 +112,8 @@ def test_oversized_tool_output_and_invalid_directory(workspace):
 
 
 def test_discovered_preference_scopes(db, workspace):
-    from workkit_app.application import history, records, sessions
+    from workkit_app.application import projects as names
+    from workkit_app.application import records, sessions
 
     folder = workspace / "sessions/2026/12/27"
     folder.mkdir(parents=True)
@@ -122,7 +123,7 @@ def test_discovered_preference_scopes(db, workspace):
                 dict(type="session_meta", payload=dict(cwd=str(workspace / str(n) / "same")))
             )
         )
-    rows, projects = history.workspace_index(db, workspace)
+    rows, projects = names.workspace_index(db, workspace)
     assert len({p["name"] for p in projects}) == 2
     scope = rows[0]["scope"]
     payload = dict(op="memory", scope=scope, body="周报优先列出成果")
@@ -133,7 +134,7 @@ def test_discovered_preference_scopes(db, workspace):
     with pytest.raises(ValidationError), db:
         records.change_memory(db, payload | dict(scope="unknown"), codex=workspace)
     db.execute("insert into projects values('alias',?)", (scope,))
-    assert dict(scope=scope, name="alias") in history.workspace_index(db, workspace)[1]
+    assert dict(scope=scope, name="alias") in names.workspace_index(db, workspace)[1]
 
 
 def test_index_rechecks_headers_and_links(workspace, monkeypatch):

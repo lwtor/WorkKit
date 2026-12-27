@@ -217,7 +217,12 @@ const {
           ? btn("整理历史会话", "scan" + suffix) +
               btn("新建任务", "createtask" + suffix, "primary")
           : btn("查看创建方法", "prompts"),
-      ) + panel("我的任务", chooser + filterBar(["活跃", "归档", "全部"]))
+      ) +
+      panel(
+        "我的任务",
+        chooser + filterBar(["活跃", "归档", "全部"]),
+        taskScope ? btn("修改显示名", "projectLabel", "link") : "",
+      )
     );
   }
 
@@ -270,8 +275,8 @@ function createTaskDialog(group) {
         '" ' +
         (s.group === group ? "selected" : "") +
         ">" +
-        E(s.project) +
-        (projects.some((p) => p.group !== s.group && p.project === s.project)
+        E(displayProject(s.scope, s.project)) +
+        (projects.some((p) => p.group !== s.group && p.scope === s.scope)
           ? " · " + E(s.group.slice(0, 6))
           : "") +
         "</option>",

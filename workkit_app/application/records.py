@@ -8,7 +8,7 @@ from pathlib import Path
 from sqlite3 import Connection
 from typing import Any
 
-from workkit_app.application import flows, history
+from workkit_app.application import flows, projects
 from workkit_app.application import sessions as wk
 from workkit_app.diagnostics import RevisionConflict, ValidationError
 from workkit_app.domain.recall import opposites
@@ -256,7 +256,7 @@ def change_memory(db: Connection, d: dict[str, Any], *, codex: Path | None = Non
                 isinstance(scope, str)
                 and (
                     mem_store.project(db, scope).fetchone()
-                    or (codex is not None and history.known_scope(db, codex, scope))
+                    or (codex is not None and projects.known_scope(db, codex, scope))
                 )
             )
         ):

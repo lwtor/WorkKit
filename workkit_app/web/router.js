@@ -206,6 +206,9 @@ function askConfirmation(message) {
 function discardWarning() {
   if (!$("modal").open) return "";
   if (unsavedSkill()) return "放弃未保存的技能资料修改？";
+  const label = $("projectLabel");
+  if (label && label.value !== label.defaultValue)
+    return "放弃未保存的项目显示名？";
   if (unsavedTask()) return "放弃未保存的任务内容？";
   if ($("runNote")?.value.trim())
     return "离开后会丢失这一步尚未提交的结果。确认放弃？";

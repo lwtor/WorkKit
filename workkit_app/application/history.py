@@ -202,32 +202,3 @@ def summaries(home: Path, keys: object) -> dict[str, Any]:
                 )
             )
     return dict(rows=rows, skipped=skipped)
-
-
-def workspace_index(
-    db: Connection, home: Path
-) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
-    """Resolve directories once per snapshot. Explicit aliases take precedence."""
-    aliases = {
-        scope: name for name, scope in db.execute("select alias,scope from projects order by alias")
-    }
-    scopes: dict[str, str] = {}
-    sessions: list[dict[str, Any]] = []
-    for meta, _, cwd in discover(home):
-        if cwd not in scopes:
-            scopes[cwd] = wk.project_scope(db, cwd)
-        scope = scopes[cwd]
-        aliases.setdefault(scope, meta["project"])
-        sessions.append(dict(meta, scope=scope))
-    from collections import Counter
-
-    counts = Counter(aliases.values())
-    projects = [
-        dict(scope=scope, name=name if counts[name] == 1 else f"{name} · {scope[:8]}")
-        for scope, name in aliases.items()
-    ]
-    return sessions, projects
-
-
-def known_scope(db: Connection, home: Path, scope: str) -> bool:
-    return any(p["scope"] == scope for p in workspace_index(db, home)[1])

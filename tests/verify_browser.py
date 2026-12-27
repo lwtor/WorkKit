@@ -496,6 +496,16 @@ def check_local(dash):
             page.get_by_role("button", name="新建任务", exact=True).click()
             assert page.locator("#taskProject option:checked").inner_text() == "demo"
             page.keyboard.press("Escape")
+            page.click('[data-a="projectLabel"]')
+            page.fill("#projectLabel", "工作台示例")
+            page.click("#modal [data-a=ok]")
+            page.locator("#taskScope option:checked", has_text="工作台示例").wait_for(
+                state="attached"
+            )
+            page.click('[data-a="projectLabel"]')
+            page.fill("#projectLabel", "")
+            page.click("#modal [data-a=ok]")
+            page.locator("#taskScope option:checked", has_text="demo").wait_for(state="attached")
             page.evaluate("location.hash='memory'")
             page.locator('[data-a="newmem"]').first.click()
             page.locator("#prefScope").select_option(label="demo")

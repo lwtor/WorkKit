@@ -109,3 +109,26 @@ function localHome() {
     "</small></div></div>"
   );
 }
+
+function editProjectLabel() {
+  const project = data.projects.find((p) => p.scope === taskScope);
+  if (!project) throw Error("请选择工作目录");
+  dialog(
+    "修改项目显示名",
+    note(
+      "只影响本机工作台。目录、命令行别名和项目记忆范围都不会改变。清空后保存可恢复原名。",
+    ) +
+      '<label>显示名<input maxlength="40" id="projectLabel" placeholder="' +
+      E(project.name) +
+      '" value="' +
+      E(project.custom || "") +
+      '"></label>',
+    save(),
+    () =>
+      run("project-label", {
+        scope: project.scope,
+        previous: project.custom || "",
+        label: $("projectLabel").value,
+      }),
+  );
+}

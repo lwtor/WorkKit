@@ -1,3 +1,9 @@
+function sessionProject(s) {
+  const scope =
+    s.scope || data.sessions.find((entry) => entry.key === s.key)?.scope;
+  return displayProject(scope, s.project);
+}
+
 function pastRows(group, limit) {
   return data.sessions
     .map((s, i) => ({ s, i }))
@@ -6,7 +12,7 @@ function pastRows(group, limit) {
     .map(
       ({ s, i }) =>
         '<div class="between kv"><span style="overflow-wrap:anywhere">' +
-        E(s.project) +
+        E(sessionProject(s)) +
         "<br><small>" +
         E(timeLabel(s.updated * 1000)) +
         "</small></span>" +
@@ -33,7 +39,7 @@ function archivePanel() {
         .map(
           (s) =>
             '<div class="between kv"><span style="overflow-wrap:anywhere">' +
-            E(s.project) +
+            E(sessionProject(s)) +
             "</span>" +
             '<div class="row wrap">' +
             btn(s.count + " 条会话", "archive:" + s.group, "thin") +
@@ -66,7 +72,7 @@ function showArchive(group) {
 async function previewPast(s, fromScan = false) {
   const r = await api("history-preview", { key: s.key });
   dialog(
-    "会话预览 · " + r.project,
+    "会话预览 · " + sessionProject(s),
     note(
       (r.archived
         ? "原任务已归档，只能导入偏好。"
@@ -193,7 +199,7 @@ function renderScan() {
             '<div class="between kv"><div style="min-width:0;overflow-wrap:anywhere"><b>' +
             E(s.headline) +
             "</b><br><small>" +
-            E(s.project) +
+            E(sessionProject(s)) +
             " · " +
             E(timeLabel(s.updated * 1000)) +
             " · " +

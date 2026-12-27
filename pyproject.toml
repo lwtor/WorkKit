@@ -37,6 +37,7 @@ files = [
     "workkit_app/application/tasks.py",
     "workkit_app/application/task_editor.py",
     "workkit_app/application/history.py",
+    "workkit_app/application/projects.py",
     "workkit_app/application/records.py",
     "workkit_app/application/flows.py",
     "workkit_app/application/flow_handoff.py",
