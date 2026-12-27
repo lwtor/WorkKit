@@ -111,7 +111,7 @@ async function loadProject() {
               `<details class="pkCard"><summary>近期提交 · ${E(h.name)} @ ${E(h.revision)}</summary>${h.commits.map((c) => `<p>${E(c)}</p>`).join("")}</details>`,
           )
           .join("") +
-        '<input id="pkFiles" aria-label="搜索仓库" placeholder="搜索功能、模块、路径或函数名"><div id="pkEdges"></div><div id="pkGuides"></div><div id="pkPaths"></div>';
+        '<input id="pkFiles" aria-label="搜索仓库" placeholder="搜索功能、模块、路径或函数名"><small>在项目会话发送「生成项目导读」可根据当前提交重新归纳。</small><div id="pkEdges"></div><div id="pkGuides"></div><div id="pkPaths"></div>';
       const files = $("pkFiles");
       files.oninput = () => {
         const words = files.value.trim().toLowerCase().split(/\s+/);
@@ -130,7 +130,7 @@ async function loadProject() {
         $("pkGuides").innerHTML = guides
           .map(
             (g) =>
-              `<article class="pkCard"><h3>${E(g.title)}</h3><p>${E(g.body)}</p><details><summary>源码入口 · ${g.links.length}</summary>${g.links.map((x) => `<p><code>${E(x)}</code></p>`).join("")}<small>${E(g.path)}</small></details></article>`,
+              `<article class="pkCard"><h3>${g.path.startsWith("AI ") ? "<small>AI 导读</small>" : ""}${E(g.title)}</h3><p>${E(g.body)}</p><details><summary>源码入口 · ${g.links.length}</summary>${g.links.map((x) => `<p><code>${E(x)}</code></p>`).join("")}<small>${E(g.path)}</small></details></article>`,
           )
           .join("");
         const hits = result.files.filter(

@@ -12,6 +12,7 @@ Graph = dict[str, dict[str, Any]]
 
 
 def extract(path: str, text: str) -> dict[str, Any]:
+    tables: dict[str, set[str]] = {}
     symbols: dict[str, int] = {}
     imports: dict[str, str] = {}
     calls: list[tuple[str, int, str]] = []
@@ -37,6 +38,18 @@ def extract(path: str, text: str) -> dict[str, Any]:
             elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 symbols[node.name] = node.lineno
                 for op in ast.walk(node):
+                    if (
+                        isinstance(op, ast.Constant)
+                        and isinstance(op.value, str)
+                        and re.match(
+                            r"\s*(?:select|insert|update|delete|replace)\b", op.value, re.I
+                        )
+                    ):
+                        names = re.findall(
+                            r"\b(?:from|join|into|update)\s+([a-z_]\w*)", op.value, re.I
+                        )
+                        if names:
+                            tables.setdefault(node.name, set()).update(names)
                     if not isinstance(op, ast.Call):
                         continue
                     fn = op.func
@@ -73,6 +86,7 @@ def extract(path: str, text: str) -> dict[str, Any]:
         return len(x) < 180 and not SECRET.search(x) and not PRIVATE.search(x)
 
     return dict(
+        tables={k: sorted(n for n in v if safe(n))[:10] for k, v in tables.items() if safe(k)},
         symbols={k: v for k, v in list(symbols.items())[:180] if safe(k)},
         imports={k: v for k, v in list(imports.items())[:120] if safe(k + v)},
         calls=[c for c in calls[:600] if safe(c[0] + c[2])],

@@ -12,6 +12,7 @@ from typing import Any
 
 from workkit_app import VERSION as VERSION
 from workkit_app.application import (
+    code_guides,
     dialogue,
     flow_handoff,
     knowledge,
@@ -449,6 +450,12 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
         repo_knowledge.refresh(db, w, d["cwd"])
     if e == "UserPromptSubmit":
         wait_peer(db, d, w)
+        prompt = (d.get("prompt") or "").strip()
+        if prompt == code_guides.COMMAND or (
+            prompt.rstrip("。？") in code_guides.AUTO
+            and synthesis.get(db, "local.distill.off." + w) != "1"
+        ):
+            repo_knowledge.refresh(db, w, d["cwd"], explicit=True)
     t = d.get("turn_id") or ""
     with db:
         db.execute(
@@ -459,6 +466,7 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
             active = db.execute("select active from sessions where sid=?", (s,)).fetchone()[0]
             link = task_store.bound(db, s, w).fetchone()
             msg = (d.get("last_assistant_message") or "").strip()
+            code_guides.finish(db, w, s, t, msg)
             synthesis.finish(db, w, s, t, msg)
             dialogue.finish(db, w, s, t, msg)
             review_habit.assistant_reply(db, s, msg)
@@ -479,6 +487,19 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
         db.execute("update sessions set active=0 where sid=?", (s,))
         dialogue.cancel(db, s)
         db.execute("delete from sync_config where key=?", ("local.compose." + s,))
+        db.execute("delete from sync_config where key=?", (code_guides.PENDING + s,))
+        explicit = p == code_guides.COMMAND
+        if explicit or (
+            p.rstrip("。？") in code_guides.AUTO
+            and synthesis.get(db, "local.distill.off." + w) != "1"
+            and not code_guides.read(db, w)
+        ):
+            notice = code_guides.request(db, w, s, t, 12000 if explicit else context_budget(db))
+            if explicit and not notice:
+                notice = "没有可用的已提交源码索引，请核对当前 Git 目录与索引状态。"
+            if notice:
+                db.execute("update turns set used=? where sid=? and tid=?", (size(notice), s, t))
+                return {"hookSpecificOutput": {"hookEventName": e, "additionalContext": notice}}
         if p in synthesis.ACTIONS:
             notice = synthesis.action(db, w, p)
             db.execute("update turns set used=? where sid=? and tid=?", (size(notice), s, t))

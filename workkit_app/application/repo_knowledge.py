@@ -7,6 +7,7 @@ import time
 from sqlite3 import Connection
 from typing import Any
 
+from workkit_app.application import code_guides
 from workkit_app.domain.identity import digest
 from workkit_app.domain.recall import query_terms, terms
 from workkit_app.infrastructure.repository_identity import repository_key, root_for
@@ -26,7 +27,7 @@ def refresh(db: Connection, scope: str, cwd: str, *, explicit: bool = False) -> 
         row = db.execute(
             "select revision from repo_heads where scope=? and repo=?", (scope, repo)
         ).fetchone()
-        marker = "local.graph1." + scope + "." + repo
+        marker = "local.graph2." + scope + "." + repo
         current = db.execute("select value from sync_config where key=?", (marker,)).fetchone()
         if current and row and row[0] == rev:
             return dict(revision=rev[:10], changed=0)
@@ -81,7 +82,7 @@ def relations(db: Connection, scope: str) -> list[str]:
     return [
         edge
         for (raw,) in db.execute(
-            "select value from sync_config join repo_heads on key='local.graph1.'||scope||'.'||repo where scope=?",
+            "select value from sync_config join repo_heads on key='local.graph2.'||scope||'.'||repo where scope=?",
             (scope,),
         )
         for edge in edges(json.loads(raw))
@@ -102,6 +103,20 @@ def lookup(db: Connection, scope: str, query: str, overview: bool = False) -> li
         "实现",
     }
     results = []
+    for item in code_guides.read(db, scope):
+        hits = terms_in & terms(item["title"] + " " + item["body"])
+        if overview or hits:
+            results.append(
+                (
+                    35 + len(hits) * 3,
+                    "AI 导读（源码推断） · "
+                    + item["title"]
+                    + "："
+                    + item["body"]
+                    + " · "
+                    + item["links"][0],
+                )
+            )
     if re.search("调用|引用|导入|依赖|caller", query, re.I):
         tokens = re.findall(r"[a-zA-Z_]\w*", query, re.ASCII)
         for edge in relations(db, scope):
@@ -159,7 +174,7 @@ def catalog(db: Connection, scope: str) -> dict[str, Any]:
         )
     ]
     by_path = {(f["repo"], f["path"]): f["summary"] for f in files}
-    guides = []
+    guides = code_guides.read(db, scope)
     for file in files:
         if file["kind"] != "知识":
             continue
