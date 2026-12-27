@@ -62,7 +62,9 @@ const {
           E(x.name) +
           "</b><small>" +
           x.count +
-          " 步</small></span>" +
+          " 步 · " +
+          E(templateHint(x.key)) +
+          "</small></span>" +
           ic("arrow") +
           "</button>",
       )
@@ -273,7 +275,7 @@ const {
       );
     return (
       title(
-        "等待中的流程优先显示。未结束和已结束各取最近 15 项。",
+        "流程是手动清单。选模板、核对步骤，再逐项填写结果。所有项目共用，未结束和已结束各显示最近 15 项。",
         btn("查找全部运行", "findruns") +
           btn("流程复盘", "insights:1") +
           btn("新建流程", "newrun", "primary", "plus"),
@@ -323,13 +325,14 @@ const {
     });
     target.innerHTML =
       note(
-        "流程属于本机，不限定项目。请核对以下内容及目标会话。发送后只读取该版本，不推进步骤。",
+        "核对后，可把摘要粘贴到新会话。内容仅代表当前版本，不会自动推进步骤。短指令需接通本机钩子。",
       ) +
-      "<pre>" +
+      '<pre id="flowSummary">' +
       E(row.context) +
       "</pre>" +
       (row.command
-        ? field("交接提示语", "flowCommand", row.command, "input", true) +
+        ? btn("复制步骤摘要", "flowSummary", "primary") +
+          field("交接提示语", "flowCommand", row.command, "input", true) +
           btn("复制交接提示语", "handoffcopy")
         : "");
   }

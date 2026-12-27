@@ -294,13 +294,28 @@ function welcome(d) {
   </header>`;
 }
 
+function templateHint(key) {
+  return (
+    {
+      handoff: "让接手的人知道目标、现状和下一步",
+      release: "发布前核对版本、测试结果和风险",
+      review: "检查改动并记录问题和验证结果",
+      weekly: "把本周成果、问题和计划整理成周报",
+    }[key] || "预览步骤后决定是否启动"
+  );
+}
 function templatePanel() {
   return panel(
     "内置模板",
-    '<div class="row wrap gap">' +
+    '<div class="workspaceOptions">' +
       data.starters
         .map((x) =>
-          btn(x.name + " · " + x.count + " 步", "builtin:" + x.key, "thin"),
+          workspaceOption(
+            "flow",
+            x.name + " · " + x.count + " 步",
+            templateHint(x.key),
+            "builtin:" + x.key,
+          ),
         )
         .join("") +
       "</div>",

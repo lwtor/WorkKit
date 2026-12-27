@@ -168,7 +168,13 @@ def check(port, smoke=False):
             page.locator("#logRows").get_by_text("历史事件 0", exact=True).wait_for()
             assert page.locator("#runNote").input_value() == "暂存的输入"
             assert page.locator("#logRows .flowNote").count() == 22
+            assert "流程交接" in page.locator("#flowSummary").inner_text()
+            assert "暂存的输入" not in page.locator("#flowSummary").inner_text()
             page.keyboard.press("Escape")
+            page.locator("#decision button[value=no]").click()
+            assert page.input_value("#runNote") == "暂存的输入"
+            page.keyboard.press("Escape")
+            page.click("#accept")
             click("filter:进行中")
             page.get_by_text("<b>待处理</b>", exact=False).first.wait_for()
             page.locator('#content [data-a^="flow:"]').first.click()

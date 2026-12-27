@@ -175,11 +175,50 @@ function askConfirmation(message) {
   $("question").textContent = message;
   decision.returnValue = "no";
   return new Promise((resolve) => {
-    decision.addEventListener(
-      "close",
-      () => resolve(decision.returnValue === "yes"),
-      { once: true },
-    );
+    // The native close event is queued. Remove the old handlers before
+    // reopening so a fast second confirmation cannot consume the first event.
+    const form = decision.querySelector("form");
+    const finish = (accepted) => {
+      form.removeEventListener("submit", submit);
+      decision.removeEventListener("cancel", cancel);
+      decision.removeEventListener("close", closed);
+      if (decision.open) decision.close(accepted ? "yes" : "no");
+      resolve(accepted);
+    };
+    const submit = (e) => {
+      e.preventDefault();
+      finish(e.submitter?.value === "yes");
+    };
+    const cancel = (e) => {
+      e.preventDefault();
+      finish(false);
+    };
+    const closed = () => {
+      if (!decision.open) finish(false);
+    };
+    form.addEventListener("submit", submit);
+    decision.addEventListener("cancel", cancel);
+    decision.addEventListener("close", closed);
     decision.showModal();
   });
 }
+
+function discardWarning() {
+  if (!$("modal").open) return "";
+  if (unsavedSkill()) return "放弃未保存的技能资料修改？";
+  if (unsavedTask()) return "放弃未保存的任务内容？";
+  if ($("runNote")?.value.trim())
+    return "离开后会丢失这一步尚未提交的结果。确认放弃？";
+  if (
+    $("messageSearch") &&
+    [...$("modal").querySelectorAll("select")].some((el) => el.value)
+  )
+    return "放弃本次会话的导入选择？";
+  return "";
+}
+$("modal").addEventListener("cancel", (e) => {
+  if (discardWarning()) {
+    e.preventDefault();
+    dispatch("close").catch(err);
+  }
+});

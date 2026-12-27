@@ -2,12 +2,12 @@ async function dispatch(a) {
   let [k, n] = a.split(":");
   if (k === "createtask") return createTaskDialog(n);
   if (k === "editTask") return dialogFn(n);
-  if (
-    k === "close" &&
-    unsavedTask() &&
-    !(await askConfirmation("放弃未保存的任务内容？"))
-  )
-    return;
+  if (["close", "loguse", "repeat", "archive", "backscan"].includes(k)) {
+    const warning = discardWarning();
+    if (warning && !(await askConfirmation(warning))) return;
+  }
+  if (k === "flowSummary")
+    return copyVisible($("flowSummary"), "已复制当前步骤摘要");
   if (k === "projectTasks") {
     const project = data.sessions.find((s) => s.group === n);
     if (!project) throw Error("请刷新后重新选择项目");
@@ -30,12 +30,6 @@ async function dispatch(a) {
   if (k === "prompts") return promptGuide();
   if (k === "clear") return syncRoute();
   if (k === "bulkfav") return bulkFavorites();
-  if (
-    (k === "close" || k === "loguse") &&
-    unsavedSkill() &&
-    !(await askConfirmation("放弃未保存的技能资料修改？"))
-  )
-    return;
   if (k == "close") return $("modal").close();
   if (k === "restorepref") return dialogFn(k, n);
   if (k == "ok" || k == "del" || k == "detach" || k == "local" || k == "remote")

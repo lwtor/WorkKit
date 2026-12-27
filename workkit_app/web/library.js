@@ -309,13 +309,6 @@ function unsavedSkill() {
     })
   );
 }
-$("modal").addEventListener("cancel", (e) => {
-  if (unsavedSkill() || unsavedTask()) {
-    e.preventDefault();
-    dispatch("close").catch(err);
-  }
-});
-
 function bulkFavorites() {
   const rows = [
     ...document.querySelectorAll('#results [data-a^="organize:"]'),
