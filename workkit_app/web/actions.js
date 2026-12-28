@@ -1,6 +1,6 @@
 async function dispatch(a) {
   let [k, n] = a.split(":");
-  if (k.startsWith("pk")) return projectAction(k, n);
+  if (/^pk[A-Z]/.test(k)) return projectAction(k, n);
   if (k === "distillDemo") return openDistillDemo();
   if (k === "distillRun") return runDistillDemo();
   if (k === "distillExample") return chooseDistillExample(n);
@@ -41,7 +41,10 @@ async function dispatch(a) {
   if (k === "archive") return showArchive(n);
   if (k === "explain") return recallDialog();
   if (k === "prompts") return promptGuide();
-  if (k === "clear") return syncRoute();
+  if (k === "clear") {
+    if (page() === "tasks") return projectAction("pkTab", projectTab);
+    return syncRoute();
+  }
   if (k === "bulkfav") return bulkFavorites();
   if (k == "close") return $("modal").close();
   if (k === "restorepref") return dialogFn(k, n);

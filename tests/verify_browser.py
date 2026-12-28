@@ -142,6 +142,7 @@ def check(port, smoke=False):
             page.locator("#matches .match", has_text="历史分页").first.wait_for()
             page.keyboard.press("Escape")
             click("go:tasks")
+            click("pkTab:all")
             page.get_by_text("演示任务", exact=False).first.wait_for()
             click("task:0")
             assert page.locator("#taskCommand").inner_text().startswith("恢复任务 ")
