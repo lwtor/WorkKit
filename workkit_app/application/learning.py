@@ -7,7 +7,7 @@ import time
 from contextlib import closing
 from datetime import date
 
-from workkit_app.application import projects
+from workkit_app.application import project_portrait, projects
 from workkit_app.application import sessions as wk
 from workkit_app.infrastructure import codex_summary as adapter
 from workkit_app.infrastructure.learning_input import clean, collect, recalled
@@ -46,6 +46,10 @@ def write(db, k, v):
 
 def options(db):
     return {**DEFAULT, **read(db, "config", {})}
+
+
+def automatic_allowed(db, cfg, scope):
+    return bool(cfg["enabled"] and scope in cfg["allow"] and project_portrait.enabled(db, scope))
 
 
 def configure(db, d):
@@ -138,7 +142,7 @@ def scan(db, home, history=False, limit=100):
     for k, file, sid in roots[:limit]:
         row = bykey[k]
         scope = row["scope"]
-        if not history and (not cfg["enabled"] or scope not in cfg["allow"] or not row["assigned"]):
+        if not history and (not row["assigned"] or not automatic_allowed(db, cfg, scope)):
             continue
         stat = file.stat()
         sig = str(stat.st_ino)
@@ -274,6 +278,8 @@ def execute(db, manual=False):
     if not manual:
         with db:
             for scope in cfg["allow"]:
+                if not automatic_allowed(db, cfg, scope):
+                    continue
                 db.execute(
                     """update learn_queue set state='pending' where state='failed' and scope=? and name!=''
                     and id in (select id from learn_retry where due between 1 and ?)""",
@@ -285,7 +291,7 @@ def execute(db, manual=False):
     for uid, s, name, raw, num in db.execute(
         "select id,scope,name,items,children from learn_queue where state='pending' order by at desc"
     ):
-        if not manual and (s not in cfg["allow"] or group not in (None, s) or not name):
+        if not manual and (group not in (None, s) or not name or not automatic_allowed(db, cfg, s)):
             continue
         group = s
         items = json.loads(raw)
@@ -317,6 +323,17 @@ def execute(db, manual=False):
     if today(db) + predicted > cfg["budget"]:
         return SESSION_WAIT
     with db:
+        db.execute("begin immediate")
+        if not manual and not automatic_allowed(db, options(db), group):
+            return
+        if not manual and any(
+            not db.execute(
+                "select 1 from learn_queue where id=? and state='pending' and scope=? and name=?",
+                (uid, group, item["hint"]),
+            ).fetchone()
+            for uid, item in batch.items()
+        ):
+            return
         db.executemany("update learn_queue set state='running' where id=?", [(x,) for x in batch])
     try:
         result, usage, err = adapter.run(list(batch.values()), model)
@@ -333,6 +350,11 @@ def execute(db, manual=False):
     if len(accepted) != len(batch) and not err:
         err = "部分结果未通过证据校验"
     with db:
+        db.execute("begin immediate")
+        revoked = not manual and not automatic_allowed(db, options(db), group)
+        if revoked:
+            accepted.clear()
+            err = "后台授权已变化，结果未保存"
         if not manual:
             write(db, "overview_next", True)
         db.execute(
@@ -349,6 +371,11 @@ def execute(db, manual=False):
             ),
         )
         for uid in batch:
+            if revoked:
+                db.execute(
+                    "update learn_queue set state='pending' where id=? and state='running'", (uid,)
+                )
+                continue
             obj = accepted.get(uid)
             if not obj and err in ("Codex 调用失败", "Codex 未返回用量"):
                 schedule_retry(db, uid)
@@ -377,6 +404,7 @@ def auto_merge(db, home):
         source = next((x for x in evidence if x[0] == obj.get("source")), None)
         if (
             name
+            and project_portrait.enabled(db, scope)
             and assigned.get(k) == scope
             and names.get(scope) == name
             and obj.get("project", "").casefold() == name.casefold()
