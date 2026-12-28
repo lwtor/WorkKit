@@ -1,3 +1,5 @@
+> 当前计划和变更请先读 [PLAN.md](PLAN.md)。以下历史阶段记录供追溯。
+
 # WorkKit 开发接续 · v2.51.0
 
 新电脑先克隆 lwtor/WorkKit 的 main，运行 git status -sb 和 git log -3 --oneline。若已有本地改动，先核对差异。本文对应 WK-109，后续提交优先。未提交文件和旧聊天不会跟随 Git。
