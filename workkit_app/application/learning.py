@@ -418,9 +418,7 @@ def generate_overview(db):
             ).fetchone()
         ):
             continue
-        if db.execute(
-            "select 1 from sync_config where key=? and value='1'", ("local.distill.off." + scope,)
-        ).fetchone():
+        if not portrait.enabled(db, scope):
             continue
         key = "portrait.attempt." + scope
         now = int(time.time())
@@ -430,6 +428,7 @@ def generate_overview(db):
             return "项目概览等待可用预算"
         sid = "worker." + scope
         with db:
+            stamp = portrait.revision(db, scope)
             prompt = portrait.request(db, scope, sid, str(now))
             if not prompt:
                 continue
@@ -439,8 +438,17 @@ def generate_overview(db):
         except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired):
             message, usage, error = "", {}, "概览生成失败"
         with db:
+            db.execute("begin immediate")
             latest = options(db)
-            allowed = latest["enabled"] and latest.get("portraits") and scope in latest["allow"]
+            allowed = (
+                latest["enabled"]
+                and latest.get("portraits")
+                and scope in latest["allow"]
+                and portrait.enabled(db, scope)
+                and not portrait.read(db, scope)
+            )
+            if portrait.revision(db, scope) != stamp:
+                error = "索引已更新，已丢弃旧概览"
             ok = portrait.finish(db, scope, sid, str(now), message if allowed else "")
             status = "项目概览已生成" if ok else error or "概览证据不足或范围变化"
             db.execute(

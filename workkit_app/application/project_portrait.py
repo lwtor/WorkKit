@@ -32,6 +32,13 @@ def read(db: Connection, scope: str) -> dict[str, Any]:
     return dict(item)
 
 
+def enabled(db: Connection, scope: str) -> bool:
+    return not db.execute(
+        "select 1 from sync_config where key in (?,?) or (key=? and value='1')",
+        ("local.archived." + scope, "local.exclude." + scope, "local.distill.off." + scope),
+    ).fetchone()
+
+
 def prepare(db: Connection, scope: str) -> dict[str, str]:
     heads = db.execute("select repo from repo_heads where scope=?", (scope,)).fetchall()
     if len(heads) != 1:

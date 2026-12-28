@@ -31,7 +31,7 @@ from workkit_app.domain.recall import opposites, query_terms, ranking
 from workkit_app.infrastructure.database import connect
 from workkit_app.infrastructure.persistence import memory_repository as mem_store
 from workkit_app.infrastructure.persistence import task_repository as task_store
-from workkit_app.infrastructure.repository_identity import main_checkout, root_for
+from workkit_app.infrastructure.repository_identity import main_checkout, repository_key, root_for
 from workkit_app.paths import codex_home, workspace_home
 
 HOME = workspace_home()
@@ -467,6 +467,9 @@ def context_budget(db: sqlite3.Connection) -> int:
     return LIMITS.get(mode[0] if mode else os.getenv("WORKKIT_MODE", "balanced"), 3000)
 
 
+NO_LEARNING = re.compile("不要提炼|不要保存|不要学习|不要记录|别记录|不需要记录|别保存|不需要保存")
+
+
 def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
     e = d["hook_event_name"]
     if not d.get("cwd") or not d.get("session_id"):
@@ -474,8 +477,31 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
     w = session_scope(db, d["cwd"], d["session_id"])
     same_directory = w == project_scope(db, d["cwd"])
     s = digest(w + d["session_id"])
-    if e == "SessionStart" and same_directory:
-        repo_knowledge.refresh(db, w, d["cwd"])
+    skip_key = "local.skip_index." + s
+    if e == "UserPromptSubmit":
+        with db:
+            db.execute("delete from sync_config where key=?", (skip_key,))
+            if NO_LEARNING.search(d.get("prompt") or ""):
+                db.execute("insert into sync_config values(?, '1')", (skip_key,))
+    if (
+        same_directory
+        and e in ("SessionStart", "UserPromptSubmit", "Stop")
+        and project_portrait.enabled(db, w)
+        and not synthesis.get(db, skip_key)
+    ):
+        indexed = db.execute("select 1 from repo_heads where scope=?", (w,)).fetchone()
+        if e != "UserPromptSubmit" or not indexed:
+            root = root_for(d["cwd"])
+            discover = bool(
+                root
+                and w == directory_id(root)
+                and (e == "UserPromptSubmit" or indexed)
+                and repository_key(str(root))
+            )
+            repo_knowledge.refresh(db, w, d["cwd"], explicit=discover)
+    if e == "Stop":
+        with db:
+            db.execute("delete from sync_config where key=?", (skip_key,))
     if e == "UserPromptSubmit":
         wait_peer(db, d, w)
         prompt = (d.get("prompt") or "").strip()
@@ -602,7 +628,7 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
             return {}
         if not reply and p.rstrip("。！!") in review_habit.ANSWER:
             return {}
-        if re.search("不要提炼|不要保存|不要学习|不要记录|别记录|不需要记录|别保存|不需要保存", p):
+        if NO_LEARNING.search(p):
             return {}
         automatic = False
         policy = None
