@@ -1,5 +1,6 @@
 async function dispatch(a) {
   let [k, n] = a.split(":");
+  if (k.startsWith("learn")) return learningAction(k, n);
   if (/^pk[A-Z]/.test(k)) return projectAction(k, n);
   if (k === "distillDemo") return openDistillDemo();
   if (k === "distillRun") return runDistillDemo();

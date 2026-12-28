@@ -132,7 +132,7 @@ def decorate(
         item["summary"] = manual or text
         item["source"] = "手动填写" if manual else source
         item["folder"] = folder.name
-        item["kind"] = "project" if scope in active or source else "candidate"
+        item["kind"] = "project" if scope in active else "candidate"
         item["why"] = (
             "已关联会话或登记"
             if scope in active
@@ -408,8 +408,18 @@ def workspace_index(
             projects,
             roots,
             candidates,
-            set(explicit) | {r["scope"] for r in sessions if r["assigned"]},
+            set(explicit),
         )
+    if bindings is None:
+        learned = dict(
+            db.execute("select key,value from sync_config where key glob 'local.learn.*'")
+        )
+        for project in projects:
+            scope = project["scope"]
+            for key in ("category", "summary", "related"):
+                val = learned.get("local.learn." + key + "." + scope)
+                if val:
+                    project["ai_" + key] = val
     if bindings is not None:
         bindings["local.project.evidence.v1"] = json.dumps(evidence_cache)
     return sessions, projects

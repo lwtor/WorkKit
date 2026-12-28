@@ -546,6 +546,13 @@ def main():
             if cmd == "worker" and cfg(db, "sync_pause") == "1":
                 return
             tick(db)
+            if cmd == "worker":
+                from workkit_app.application import learning
+
+                try:
+                    learning.process(db, codex_home(), "worker")
+                except Exception:
+                    print("WorkKit: learning queue unavailable", file=sys.stderr)
         except Exception as exc:
             with db:
                 setcfg(db, "error", type(exc).__name__)

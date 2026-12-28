@@ -10,6 +10,7 @@ WEB_SCRIPTS = (
     "history.js",
     "workspace.js",
     "projects.js",
+    "learning.js",
     "tasks.js",
     "memory.js",
     "library.js",
@@ -24,6 +25,9 @@ WEB_SCRIPTS = (
 )
 
 LOCAL_FILES = (
+    "workkit_app/application/learning.py",
+    "workkit_app/infrastructure/learning_input.py",
+    "workkit_app/infrastructure/codex_summary.py",
     "workkit_app/infrastructure/attribution.py",
     "workkit_app/infrastructure/mobile_graph.py",
     "workkit_app/application/code_guides.py",

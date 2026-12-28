@@ -101,4 +101,4 @@ def test_project_cards(db, workspace):
     for field in ("mode", "summary"):
         projects.update_card(db, workspace, dict(scope=scope, field=field, value=""))
     assert cards()["sample"]["source"] == "README.md"
-    assert cards()["sample"]["kind"] == "project"
+    assert cards()["sample"]["kind"] == "candidate"

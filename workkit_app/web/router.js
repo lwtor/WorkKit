@@ -3,6 +3,7 @@ function render() {
   const bodies = {
     home,
     tasks: taskView,
+    learning: learningView,
     flows: flowPage,
     memory: () =>
       title(

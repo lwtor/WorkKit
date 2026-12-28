@@ -106,6 +106,7 @@ const pages = {
   home: ["工作台", "home"],
   memory: ["记忆中心", "brain"],
   tasks: ["项目中心", "flow"],
+  learning: ["AI 整理", "brain"],
   flows: ["流程记录", "chart"],
   assets: ["能力库", "cube"],
   skills: ["本机技能", "skill"],
@@ -116,7 +117,7 @@ const pages = {
 };
 const sections = [
   ["", ["home"]],
-  ["工作空间", ["tasks", "flows", "memory"]],
+  ["工作空间", ["tasks", "learning", "flows", "memory"]],
   ["能力管理", ["skills", "assets"]],
   ["系统管理", ["tokens", "devices", "sync", "updates"]],
 ];

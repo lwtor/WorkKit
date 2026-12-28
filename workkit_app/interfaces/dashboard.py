@@ -18,6 +18,7 @@ from workkit_app.application import (
     flow_handoff,
     flows,
     knowledge,
+    learning,
     lifecycle,
     repo_knowledge,
     retrospective,
@@ -192,6 +193,7 @@ def state(db):
     sessions, projects = project_names.workspace_index(db, CODEX)
     return dict(
         projects=projects,
+        learning=learning.snapshot(db),
         projectInfo=repo_knowledge.overview(db),
         sessions=sessions,
         localOnly=LOCAL_ONLY,
@@ -256,6 +258,7 @@ LOCAL_ACTIONS = {
     "knowledge-list",
     "repo-list",
     "distill-preview",
+    "learning",
     "project-card",
     "session-project",
     "project-label",
@@ -311,6 +314,8 @@ def action(db, d):
             "本机模式未启用此操作",
         )
     body = d.get("body", "").strip()
+    if op == "learning":
+        return learning.action(db, CODEX, d)
     if op == "knowledge-evidence":
         check(isinstance(d.get("scope"), str) and isinstance(key, str), "条目无效")
         return dict(text=retrospective.original(db, d["scope"], key, CODEX, wk.project_scope))

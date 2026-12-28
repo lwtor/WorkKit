@@ -141,7 +141,18 @@ function projectView() {
       filterBar(["活跃", "归档", "全部"])
     );
   }
-  if (!selected) return header + btn("查看创建方法", "prompts");
+  if (!selected)
+    return (
+      header +
+      panel(
+        "从一次工作开始",
+        note(
+          "目录和仓库只作为候选。到 AI 整理导入历史，或在管理列表中添加项目。",
+        ) +
+          btn("整理会话", "go:learning", "primary") +
+          btn("查看创建方法", "prompts"),
+      )
+    );
   taskScope = selected.scope;
   const sessions = data.sessions.filter(
     (s) => s.assigned && s.scope === taskScope,
@@ -180,7 +191,7 @@ function projectView() {
   return (
     header +
     `<div class="pk"><div class="pkList"><select id="pkWorkspace" aria-label="工作空间" style="width:100%;margin-bottom:8px"><option value="">全部工作空间</option>${[...new Set(projects.flatMap((p) => (p.workspace || "本地项目").split(" · ")))].map((n) => `<option>${E(n)}</option>`).join("")}</select><input id="pkFind" aria-label="筛选项目" placeholder="搜索 ${projects.length} 个项目">${list}</div><select id="taskScope" aria-label="选择项目">${projects.map((p) => `<option value="${E(p.scope)}" ${selected === p ? "selected" : ""}>${E(p.name)}</option>`).join("")}</select>
-<div class="pkMain"><div class="pkHero"><div class="between"><h2>${E(selected.name)}</h2><div class="row wrap">${btn("修改显示名", "projectLabel", "link")}${btn("新建任务", "createtask:project-" + taskScope, "primary")}</div></div><small style="overflow-wrap:anywhere">${E(selected.workspace || "本地项目")} · ${E(selected.folder || selected.name)}${selected.repository ? " · Git " + E(selected.repository.slice(0, 10)) : ""}</small>${cardSummary(selected)}<div class="pkTabs">${tabs}</div></div>${body}</div></div>`
+<div class="pkMain"><div class="pkHero"><div class="between"><h2>${E(selected.name)}</h2><div class="row wrap">${btn("修改显示名", "projectLabel", "link")}${btn("新建任务", "createtask:project-" + taskScope, "primary")}</div></div><small style="overflow-wrap:anywhere">${E(selected.workspace || "本地项目")} · ${E(selected.folder || selected.name)}${selected.repository ? " · Git " + E(selected.repository.slice(0, 10)) : ""}</small>${cardSummary(selected)}${selected.ai_summary || selected.ai_category || selected.ai_related ? note("已确认 · " + [selected.ai_category, selected.ai_summary, selected.ai_related].filter(Boolean).join(" · ")) : ""}<div class="pkTabs">${tabs}</div></div>${body}</div></div>`
   );
 }
 function noteCard(item, index) {
