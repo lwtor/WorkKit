@@ -7,6 +7,7 @@ from sqlite3 import Connection
 from typing import Any
 
 from workkit_app.diagnostics import ValidationError
+from workkit_app.domain.distill import evidence_label
 from workkit_app.domain.identity import digest
 from workkit_app.domain.privacy import PRIVATE, SECRET
 from workkit_app.infrastructure.persistence.memory_repository import pin_knowledge
@@ -54,6 +55,7 @@ def entries(db: Connection, scope: str) -> list[dict[str, Any]]:
                 version=seq,
                 rev=revision(ref, body, active, seq),
                 origin=origin,
+                evidence_label=evidence_label(body),
                 sources=evidence,
                 history=versions,
                 stale=bool(modified and time.time() - modified > 90 * 86400),

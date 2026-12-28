@@ -288,6 +288,7 @@ function noteCard(item, index) {
   const [category, ...name] = topic.split("·");
   const heading = parts.length && name.length;
   const tags = [
+    item.evidence_label,
     item.origin,
     "#" + item.id,
     "v" + item.version,
@@ -456,7 +457,7 @@ async function projectAction(key, n) {
       .join(" ");
     dialog(
       "知识 #" + item.id + " · v" + item.version,
-      `<p>${E(item.body)}</p><div class="gap">${evidence || "没有可回溯的会话原文"}</div><div id="pkQuote"></div>` +
+      `<small>${E(item.evidence_label || "")}</small><p>${E(item.body)}</p><div class="gap">${evidence || "没有可回溯的会话原文"}</div><div id="pkQuote"></div>` +
         item.history
           .map(
             (h) =>

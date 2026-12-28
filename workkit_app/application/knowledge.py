@@ -8,7 +8,7 @@ from typing import Any
 
 from workkit_app.application import repo_knowledge, synthesis
 from workkit_app.diagnostics import ValidationError
-from workkit_app.domain.distill import distill
+from workkit_app.domain.distill import REQUIREMENT_LABEL, distill, evidence_label
 from workkit_app.domain.identity import digest
 from workkit_app.domain.privacy import PRIVATE, SECRET
 from workkit_app.domain.recall import query_terms
@@ -20,7 +20,7 @@ BRIEF = re.compile(
     r"(?:项目概览|项目知识库|项目知识|项目架构|项目技术栈|项目用的什么技术|(?:介绍|了解|熟悉|梳理|总结|分析|看看)(?:一下|下)?(?:这个|当前|本)?项目|这个项目.{0,8}技术栈)"
 )
 LOOKUP = re.compile(
-    r"(?:查找|搜索|查询|查看|回顾)?(?:项目知识库?|项目决策|项目约束|技术决策|项目经验)[：:\s]*(.*)"
+    r"(?:查找|搜索|查询|查看|回顾)?(?:项目知识库?|项目需求|项目决策|项目约束|技术决策|项目经验)[：:\s]*(.*)"
 )
 DEVELOP = re.compile(
     r"重构|开发|实现|修复|改造|优化|设计|迁移|调整|排查|升级|为什么|为何|用的什么|用的是什么|用什么|用了什么|是什么|怎么解决|如何解决|最低支持|选了什么|怎么选的|用的是哪"
@@ -156,7 +156,9 @@ def lookup(
     }
     if not terms and not include_all:
         return result
-    summaries = synthesis.recall(db, scope, topic, include_all)
+    prefix = prompt[: query.start(1)] if query else ""
+    requested = next((k for k in ("需求", "决策", "约束", "经验") if k in prefix), "")
+    summaries = [] if requested else synthesis.recall(db, scope, topic, include_all)
     result[:0] = summaries
     covered = (
         {
@@ -176,11 +178,14 @@ def lookup(
     for ref, body, source in facts:
         if str(ref) in covered:
             continue
-        if query and ("项目约束" in prompt or "项目经验" in prompt or "决策" in prompt):
-            if not source.startswith(("auto:", "manual:")):
+        if requested:
+            if evidence_label(body) == REQUIREMENT_LABEL:
+                category = "需求"
+            elif source.startswith(("auto:", "manual:")) and ":项目知识·" not in source:
+                category = "约束" if ":约束·" in source else "经验" if "经验·" in source else "决策"
+            else:
                 continue
-            category = "约束" if ":约束·" in source else "经验" if "经验·" in source else "决策"
-            if ":项目知识·" in source or category not in prompt:
+            if category != requested:
                 continue
         if PRIVATE.search(body) or SECRET.search(body) or not body.isprintable():
             continue
@@ -193,8 +198,12 @@ def lookup(
         origin = "从用户对话提炼的" if source.startswith("auto:") else "用户记录的"
         if source.startswith(("auto:项目知识·", "auto:项目决策·", "auto:开发经验·")):
             origin = "AI 多轮归纳的"
-        result.append(f"{origin}项目知识 #{ref}-{digest(body)[:8]}：{body}")
-    if query and "项目经验" in prompt:
+        if body.startswith("需求与决策·会话整理："):
+            origin = "AI 后台整理的"
+        label = evidence_label(body)
+        suffix = f"（{label}）" if label else ""
+        result.append(f"{origin}项目知识 #{ref}-{digest(body)[:8]}：{body}{suffix}")
+    if requested in ("经验", "需求"):
         return result
     rows = db.execute(
         """select e.id,e.sid,e.kind,e.body from events e
@@ -207,7 +216,7 @@ def lookup(
     for ref, sid, kind, body in rows:
         if PRIVATE.search(body) or SECRET.search(body) or not body.isprintable():
             continue
-        if ("项目约束" in prompt and kind != "约束") or ("决策" in prompt and kind != "决策"):
+        if requested and requested != kind:
             continue
         matched = terms.intersection(query_terms(body))
         if include_all or (

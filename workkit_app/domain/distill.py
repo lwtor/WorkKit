@@ -161,3 +161,27 @@ def distill(text: str) -> dict[str, str]:
                 continue
             result[field] = value + ("（" + reason + "）" if reason and len(matches) == 1 else "")
     return result
+
+
+REQUIREMENT_LABEL = "需求记录，交付状态待核对"
+
+
+def evidence_label(body: str) -> str:
+    """Describe what a note supports without inferring release or test status."""
+    field, sep, conclusion = body.partition("：")
+    if not sep:
+        return ""
+    category = field.partition("·")[0]
+    if category not in {"项目决策", "项目知识", "开发经验", "需求与决策", "约束", "决策"}:
+        return ""
+    if re.match(
+        r"^(?:用户|本项目|项目)?(?:要求|希望|期望|计划|拟将|需要|应当|必须)", conclusion.strip()
+    ):
+        return REQUIREMENT_LABEL
+    if category in {"项目决策", "决策", "约束"}:
+        return "决策依据，不代表已实现"
+    if category == "需求与决策":
+        return "会话整理，交付状态待核对"
+    if category == "开发经验":
+        return "历史经验，非本轮复测"
+    return ""
