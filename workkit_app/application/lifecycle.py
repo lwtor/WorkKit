@@ -1,13 +1,14 @@
 """Audit, retire and restore local project knowledge without deleting its evidence."""
 
 import json
+import re
 import time
 from difflib import SequenceMatcher
 from sqlite3 import Connection
 from typing import Any
 
 from workkit_app.diagnostics import ValidationError
-from workkit_app.domain.distill import evidence_label
+from workkit_app.domain.distill import REQUIREMENT_LABEL, evidence_label
 from workkit_app.domain.identity import digest
 from workkit_app.domain.privacy import PRIVATE, SECRET
 from workkit_app.infrastructure.persistence.memory_repository import pin_knowledge
@@ -63,6 +64,11 @@ def entries(db: Connection, scope: str) -> list[dict[str, Any]]:
             )
         )
     # Suggest comparisons only; similar topics can represent opposite rules.
+    texts = {
+        x["id"]: re.sub(r"[，。！？、\s]", "", x["body"].partition("：")[2][:240])
+        for x in items
+        if x["active"] and x["evidence_label"] == REQUIREMENT_LABEL
+    }
     for idx, r in enumerate(items):
         if not r["active"]:
             continue
@@ -71,7 +77,17 @@ def entries(db: Connection, scope: str) -> list[dict[str, Any]]:
             if not other["active"]:
                 continue
             candidate = other["body"].split("：")[0].split("·")[-1][:64].casefold()
-            if title and SequenceMatcher(None, title, candidate).ratio() >= 0.76:
+            left, right = texts.get(r["id"], ""), texts.get(other["id"], "")
+            close = False
+            if min(len(left), len(right)) >= 16:
+                match = SequenceMatcher(None, left, right)
+                close = match.quick_ratio() >= 0.8 and match.ratio() >= 0.8
+            if close or (
+                title
+                and title != "会话整理"
+                and candidate != "会话整理"
+                and SequenceMatcher(None, title, candidate).ratio() >= 0.76
+            ):
                 r["similar"].append(other["id"])
                 other["similar"].append(r["id"])
     return items

@@ -192,9 +192,17 @@ def lookup(
         score = len(terms.intersection(query_terms(body)))
         if include_all or score:
             ranked.append((score, ref, body, source))
-    for _, ref, body, source in sorted(ranked, reverse=True)[
-        : 5 if include_all or query or question else 2
-    ]:
+    limit = 5 if include_all or query or question else 2
+    seen_requirements: set[str] = set()
+    for _, ref, body, source in sorted(ranked, reverse=True):
+        if not limit:
+            break
+        if not query and evidence_label(body) == REQUIREMENT_LABEL:
+            conclusion = body.strip().rstrip("。")
+            if conclusion in seen_requirements:
+                continue
+            seen_requirements.add(conclusion)
+        limit -= 1
         origin = "从用户对话提炼的" if source.startswith("auto:") else "用户记录的"
         if source.startswith(("auto:项目知识·", "auto:项目决策·", "auto:开发经验·")):
             origin = "AI 多轮归纳的"
