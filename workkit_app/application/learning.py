@@ -264,6 +264,9 @@ def schedule_retry(db, uid):
     db.execute("insert or replace into learn_retry values(?,?,?)", (uid, n + 1, due))
 
 
+SESSION_WAIT = "预计超出今日预算，已保留队列"
+
+
 def execute(db, manual=False):
     cfg = options(db)
     if not manual and not cfg["enabled"]:
@@ -312,7 +315,7 @@ def execute(db, manual=False):
         batch.popitem()
         predicted = 13500 + len(json.dumps(batch, ensure_ascii=False).encode()) + len(batch) * 400
     if today(db) + predicted > cfg["budget"]:
-        return "预计超出今日预算，已保留队列"
+        return SESSION_WAIT
     with db:
         db.executemany("update learn_queue set state='running' where id=?", [(x,) for x in batch])
     try:
@@ -330,6 +333,8 @@ def execute(db, manual=False):
     if len(accepted) != len(batch) and not err:
         err = "部分结果未通过证据校验"
     with db:
+        if not manual:
+            write(db, "overview_next", True)
         db.execute(
             "insert into learn_usage(day,model,created,inputs,cached,outputs,batch,status) values(?,?,?,?,?,?,?,?)",
             (
@@ -404,13 +409,16 @@ def auto_merge(db, home):
     return count
 
 
+OVERVIEW_WAIT = "项目概览等待可用预算"
+
+
 def generate_overview(db):
     from workkit_app.application import project_portrait as portrait
 
     cfg = options(db)
     if not cfg["enabled"] or not cfg.get("portraits"):
         return None
-    for scope in cfg["allow"]:
+    for scope in sorted(cfg["allow"], key=lambda s: read(db, "portrait.attempt." + s, 0)):
         if (
             portrait.read(db, scope)
             or db.execute(
@@ -425,7 +433,7 @@ def generate_overview(db):
         if now - read(db, key, 0) < 86400:
             continue
         if today(db) + 27000 > cfg["budget"]:
-            return "项目概览等待可用预算"
+            return OVERVIEW_WAIT
         sid = "worker." + scope
         with db:
             stamp = portrait.revision(db, scope)
@@ -433,6 +441,7 @@ def generate_overview(db):
             if not prompt:
                 continue
             write(db, key, now)
+            write(db, "overview_next", False)
         try:
             message, usage, error = adapter.complete(prompt, cfg["model"])
         except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired):
@@ -468,6 +477,19 @@ def generate_overview(db):
     return None
 
 
+def worker_step(db):
+    # Retain the turn across budget resets. Only actual attempts consume it.
+    if read(db, "overview_next", True):
+        overview = generate_overview(db)
+        if overview and overview != OVERVIEW_WAIT:
+            return overview
+        return execute(db) or overview
+    result = execute(db)
+    if result and result != SESSION_WAIT:
+        return result
+    return generate_overview(db) or result
+
+
 def process(db, home, action):
     setup(db)
     now = int(time.time())
@@ -496,9 +518,7 @@ def process(db, home, action):
             info = scan(db, home, history=action == "scan")
             outcome = f"本地筛选新增 {info['queued']} 条"
         if action != "scan":
-            result = execute(db, manual=action == "run")
-            if not result and action == "worker":
-                result = generate_overview(db)
+            result = worker_step(db) if action == "worker" else execute(db, manual=action == "run")
             outcome = result or outcome
             auto_merge(db, home)
     except Exception as exc:
