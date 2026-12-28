@@ -42,5 +42,11 @@ with tempfile.TemporaryDirectory() as tmp:
     assert z.heartbeat(db, 4600)["events"] == 0
     assert z.latest_health(db)["checked"] == 4600
     assert z.heartbeat(db, 500)["checked"] == 500
+    with db:
+        z.setcfg(db, "error", "")
+    assert "last_sync_failed" not in z.heartbeat(db, 501)["issues"]
+    with db:
+        z.setcfg(db, "error", "InvalidToken")
+    assert "last_sync_failed" in z.heartbeat(db, 502)["issues"]
     db.close()
 print("PASS offline doctor and hourly snapshot")

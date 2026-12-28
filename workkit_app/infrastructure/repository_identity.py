@@ -38,6 +38,7 @@ def repository_key(cwd: str) -> str | None:
             cwd=cwd,
             env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
             capture_output=True,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             timeout=0.35,
             check=True,
         )

@@ -107,7 +107,12 @@ def verify_silent_workers():
     import subprocess
     from unittest.mock import patch
 
-    from workkit_app.infrastructure import github
+    from workkit_app.infrastructure import (
+        git_source,
+        github,
+        repository_identity,
+        repository_scan,
+    )
     from workkit_app.interfaces import dashboard
 
     expected = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
@@ -123,6 +128,15 @@ def verify_silent_workers():
         z.upgrade.health(Path("."))
         dashboard.job_worker("sync")
         assert dashboard.JOB["ok"] and run.call_count == 5
+        assert all(call.kwargs.get("creationflags", 0) == expected for call in run.call_args_list)
+    with patch.object(subprocess, "run", return_value=ok) as run:
+        repository_identity.repository_key(".")
+        repository_scan.git(Path("."), "status")
+        try:
+            git_source.extract(".", "demo", Path("."), 100)
+        except ValueError:
+            pass
+        assert run.call_count == 5
         assert all(call.kwargs.get("creationflags", 0) == expected for call in run.call_args_list)
     print("PASS no console: GitHub read/retry/write, update self-test, dashboard worker")
 

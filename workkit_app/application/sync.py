@@ -422,7 +422,8 @@ def heartbeat(db, now=None):
     now = int(time.time()) if now is None else now
     prev = latest_health(db)
     if prev and 0 <= now - prev["checked"] < 3600:
-        return prev
+        if bool(cfg(db, "error")) == ("last_sync_failed" in prev["issues"]):
+            return prev
     try:
         report = inspect_health(db)
     except (sqlite3.Error, ValueError, OSError):
@@ -533,19 +534,19 @@ def main():
             except Exception as exc:
                 with db:
                     setcfg(db, "update_error", type(exc).__name__)
-        if cmd == "worker":
-            try:
-                heartbeat(db)
-            except sqlite3.Error:
-                print("WorkKit: local health snapshot unavailable", file=sys.stderr)
-        if cmd == "worker" and cfg(db, "sync_pause") == "1":
-            return
         try:
+            if cmd == "worker" and cfg(db, "sync_pause") == "1":
+                return
             tick(db)
         except Exception as exc:
             with db:
                 setcfg(db, "error", type(exc).__name__)
             raise
+        finally:
+            try:
+                heartbeat(db)
+            except sqlite3.Error:
+                print("WorkKit: local health snapshot unavailable", file=sys.stderr)
     else:
         raise ValueError("Use create, join, publish-key, sync, review or status")
     if cmd != "worker":

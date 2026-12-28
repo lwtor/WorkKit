@@ -27,6 +27,7 @@ def git(root: Path, *args: str, stdin: bytes = b"", timeout: float = 1.2) -> byt
         env=env,
         input=stdin,
         capture_output=True,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         check=True,
         timeout=timeout,
     ).stdout

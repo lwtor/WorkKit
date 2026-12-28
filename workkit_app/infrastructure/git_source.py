@@ -27,6 +27,7 @@ def extract(repository: str, subdir: str, temp: Path, limit: int) -> tuple[Path,
                 cwd=temp,
                 env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
                 capture_output=True,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 timeout=60,
                 check=True,
             ).stdout
