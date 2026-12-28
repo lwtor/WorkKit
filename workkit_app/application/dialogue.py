@@ -2,6 +2,7 @@
 
 import json
 import re
+import subprocess
 import time
 from sqlite3 import Connection
 
@@ -10,6 +11,8 @@ from workkit_app.domain.identity import digest
 from workkit_app.domain.privacy import PRIVATE, SECRET
 from workkit_app.domain.recall import terms
 from workkit_app.infrastructure.persistence.memory_repository import upsert_fact
+from workkit_app.infrastructure.repository_identity import repository_key, root_for
+from workkit_app.infrastructure.repository_scan import git
 
 PREFIX = "local.dialogue."
 BLOCK = re.compile(
@@ -84,7 +87,25 @@ def cancel(db: Connection, session: str) -> None:
     db.execute("delete from sync_config where key=?", (PREFIX + session,))
 
 
-def request(db: Connection, scope: str, session: str, turn: str, prompt: str, room: int) -> str:
+def checkout_state(db: Connection, scope: str, cwd: str) -> list[str]:
+    if not cwd:
+        return []
+    root = root_for(cwd)
+    if not root:
+        return []
+    repo = repository_key(str(root)) or digest(str(root))
+    if db.execute("select repo from repo_heads where scope=?", (scope,)).fetchall() != [(repo,)]:
+        return []
+    try:
+        head = git(root, "rev-parse", "--verify", "HEAD^{commit}").decode().strip()
+    except (ValueError, OSError, subprocess.SubprocessError):
+        return []
+    return [repo, head] if re.fullmatch(r"[0-9a-f]{40,64}", head) else []
+
+
+def request(
+    db: Connection, scope: str, session: str, turn: str, prompt: str, room: int, cwd: str = ""
+) -> str:
     if (
         not turn
         or not 6 <= len(prompt) <= 600
@@ -147,18 +168,23 @@ def request(db: Connection, scope: str, session: str, turn: str, prompt: str, ro
     keys = [digest(session + t)[:16] for t in sorted(anchors(prompt))[:80]]
     db.execute(
         "insert or replace into sync_config values(?,?)",
-        (PREFIX + session, str(now) + ":" + json.dumps([turn, kind, keys])),
+        (
+            PREFIX + session,
+            str(now) + ":" + json.dumps([turn, kind, keys, checkout_state(db, scope, cwd)]),
+        ),
     )
     return hint
 
 
-def finish(db: Connection, scope: str, session: str, turn: str, message: str) -> None:
+def finish(
+    db: Connection, scope: str, session: str, turn: str, message: str, cwd: str = ""
+) -> None:
     row = db.execute("select value from sync_config where key=?", (PREFIX + session,)).fetchone()
     if not row:
         return
     stamp, _, data = row[0].partition(":")
     try:
-        expected, kind, keys = json.loads(data)
+        expected, kind, keys, *extra = json.loads(data)
     except (ValueError, TypeError):
         cancel(db, session)
         return
@@ -191,6 +217,12 @@ def finish(db: Connection, scope: str, session: str, turn: str, message: str) ->
         if len(notes) >= 3:
             return
         notes.append(match)
+    origin = "会话复盘" if kind == "历史" else "多轮对话"
+    if notes and kind != "历史" and extra and extra[0]:
+        before = extra[0]
+        after = checkout_state(db, scope, cwd)
+        if after and before[0] == after[0] and before[1] != after[1]:
+            origin += f" · 本轮 HEAD {before[1][:12]} → {after[1][:12]}（仅版本变化）"
     for match in reversed(notes):
         category, title, body, ref = match.groups()
         if kind not in ("综合", "历史", category):
@@ -222,7 +254,7 @@ def finish(db: Connection, scope: str, session: str, turn: str, message: str) ->
                     where scope=? and sid=? and kind='项目知识' and body=?""",
             (
                 ref if kind == "历史" else digest(session + turn)[:16],
-                "会话复盘" if kind == "历史" else "多轮对话",
+                origin,
                 int(time.time()),
                 scope,
                 "auto:" + field,

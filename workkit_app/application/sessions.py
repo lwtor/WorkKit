@@ -524,7 +524,7 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
             project_portrait.finish(db, w, s, t, msg)
             code_guides.finish(db, w, s, t, msg)
             synthesis.finish(db, w, s, t, msg)
-            dialogue.finish(db, w, s, t, msg)
+            dialogue.finish(db, w, s, t, msg, d["cwd"] if same_directory else "")
             review_habit.assistant_reply(db, s, msg)
             progress = re.fullmatch(
                 r"(?:进度[：:]\s*(.{3,300})|(步骤[^\n]{2,240}完成[。！]?))", msg
@@ -728,7 +728,9 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
                     db.execute("delete from sync_config where key=?", ("local.compose." + s,))
                 hint = ""
             else:
-                hint = dialogue.request(db, w, s, t, p, budget - size(context) - 2)
+                hint = dialogue.request(
+                    db, w, s, t, p, budget - size(context) - 2, d["cwd"] if same_directory else ""
+                )
             if hint:
                 context = (context + "\n\n" if context else "") + hint
         if not context:
