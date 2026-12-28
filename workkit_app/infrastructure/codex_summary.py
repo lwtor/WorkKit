@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -26,7 +27,17 @@ def models():
 
 def executable():
     if os.name != "nt":
-        return shutil.which("codex")
+        executable_path = shutil.which("codex")
+        if not executable_path and sys.platform == "darwin":
+            for app in ("ChatGPT", "Codex"):
+                path = (
+                    Path("/Applications")
+                    / (app + ".app")
+                    / "Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
+                )
+                if path.is_file() and os.access(path, os.X_OK):
+                    return str(path)
+        return executable_path
     direct = shutil.which("codex.exe")
     if direct:
         return direct

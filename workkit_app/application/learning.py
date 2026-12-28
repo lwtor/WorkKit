@@ -1,6 +1,7 @@
 """Local automatic consolidation. Only explicit user actions or opted-in scopes can run Codex."""
 
 import json
+import subprocess
 import threading
 import time
 from contextlib import closing
@@ -17,6 +18,9 @@ FIELDS = ("project", "category", "summary", "knowledge", "preference", "next", "
 
 
 def setup(db):
+    db.execute(
+        "create table if not exists learn_retry(id text primary key,attempts integer,due integer)"
+    )
     db.execute(
         "create table if not exists learn_cursor(k text primary key,n integer,stamp integer,signature text)"
     )
@@ -68,8 +72,20 @@ def today(db):
 
 def snapshot(db):
     setup(db)
+    retries = {i: (n, t) for i, n, t in db.execute("select id,attempts,due from learn_retry")}
     jobs = [
-        dict(id=i, key=k, scope=s, name=n, at=t, state=st, result=json.loads(v), children=c, peer=h)
+        dict(
+            id=i,
+            key=k,
+            scope=s,
+            name=n,
+            at=t,
+            state=st,
+            result=json.loads(v),
+            children=c,
+            peer=h,
+            retry=retries.get(i),
+        )
         for i, k, s, n, t, st, v, c, h in db.execute(
             "select id,k,scope,name,at,state,result,children,peer from learn_queue order by at desc limit 100"
         )
@@ -209,10 +225,56 @@ def clean_result(data, source):
     return obj
 
 
+def reconcile(db, home):
+    rows = db.execute(
+        "select id,k,scope,name,state,result from learn_queue where state in ('local','pending','failed','review')"
+    ).fetchall()
+    if not rows:
+        return
+    sessions, projects_list = projects.workspace_index(db, home)
+    index = {s["key"]: s for s in sessions if s["assigned"]}
+    names = {p["scope"]: p["name"] for p in projects_list}
+    with db:
+        for uid, k, old, name, state, result in rows:
+            current = index.get(k)
+            scope = current["scope"] if current else old
+            label = names.get(scope, "") if current else ""
+            if (scope, label) == (old, name):
+                continue
+            if state in ("local", "review"):
+                # Reuse only when the old conclusion independently agrees with the new assignment.
+                state = (
+                    "review"
+                    if label
+                    and json.loads(result).get("project", "").casefold() == label.casefold()
+                    else "local"
+                )
+            db.execute(
+                "update learn_queue set scope=?,name=?,state=? where id=? and state not in ('accepted','dismissed','running')",
+                (scope, label, state, uid),
+            )
+
+
+def schedule_retry(db, uid):
+    row = db.execute("select attempts from learn_retry where id=?", (uid,)).fetchone()
+    n = row[0] if row else 0
+    delays = (300, 1800, 7200)
+    due = int(time.time()) + delays[n] if n < len(delays) else 0
+    db.execute("insert or replace into learn_retry values(?,?,?)", (uid, n + 1, due))
+
+
 def execute(db, manual=False):
     cfg = options(db)
     if not manual and not cfg["enabled"]:
         return
+    if not manual:
+        with db:
+            for scope in cfg["allow"]:
+                db.execute(
+                    """update learn_queue set state='pending' where state='failed' and scope=? and name!=''
+                    and id in (select id from learn_retry where due between 1 and ?)""",
+                    (scope, int(time.time())),
+                )
     batch = {}
     evidence = {}
     group = None
@@ -252,7 +314,10 @@ def execute(db, manual=False):
         return "预计超出今日预算，已保留队列"
     with db:
         db.executemany("update learn_queue set state='running' where id=?", [(x,) for x in batch])
-    result, usage, err = adapter.run(list(batch.values()), model)
+    try:
+        result, usage, err = adapter.run(list(batch.values()), model)
+    except (subprocess.TimeoutExpired, OSError):
+        result, usage, err = [], {}, "Codex 调用失败"
     accepted = {}
     if isinstance(result, list):
         for item in result:
@@ -279,6 +344,10 @@ def execute(db, manual=False):
         )
         for uid in batch:
             obj = accepted.get(uid)
+            if not obj and err in ("Codex 调用失败", "Codex 未返回用量"):
+                schedule_retry(db, uid)
+            else:
+                db.execute("delete from learn_retry where id=?", (uid,))
             db.execute(
                 "update learn_queue set state=?,result=? where id=?",
                 ("review" if obj else "failed", json.dumps(obj or {}, ensure_ascii=False), uid),
@@ -344,13 +413,16 @@ def process(db, home, action):
         paused = action == "worker" and not options(db)["enabled"]
         if (
             paused
-            and not db.execute("select 1 from learn_queue where state='review' limit 1").fetchone()
+            and not db.execute(
+                "select 1 from learn_queue where state in ('local','review','running') limit 1"
+            ).fetchone()
         ):
             return "未启用"
         db.execute("update learn_queue set state='failed' where state='running'")
         write(db, "lease", now + 600)
     outcome = "暂无需要处理的内容"
     try:
+        reconcile(db, home)
         merged = auto_merge(db, home)
         if paused:
             outcome = f"本地自动合入 {merged} 条"
@@ -394,6 +466,7 @@ def decide(db, home, d, *, index=None, stamp=None):
     k, original, name, status, body = record
     if command == "retry" and status == "failed":
         with db:
+            db.execute("delete from learn_retry where id=?", (uid,))
             db.execute(
                 "update learn_queue set state='pending' where id=? and state='failed'", (uid,)
             )

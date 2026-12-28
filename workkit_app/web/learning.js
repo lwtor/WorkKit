@@ -24,10 +24,18 @@ function learningView() {
         `<article class="pkCard"><div class="between wrap"><b>${E(r.model)} · ${r.batch} 份</b>${pill(r.status)}</div><p>${E(timeLabel(r.created * 1000))}　输入 ${N(r.inputs)}（含缓存 ${N(r.cached)}）　输出 ${N(r.outputs)}　合计 ${N(r.inputs + r.outputs)}</p></article>`,
     )
     .join("");
+  function disposition(j) {
+    if (j.state !== "local") return "";
+    if (!j.name) return "当前会话尚未绑定正式项目。";
+    if (!j.result.project) return "模型未确认项目名称，未写入长期知识。";
+    if (j.result.project.toLowerCase() !== j.name.toLowerCase())
+      return "模型识别的项目与当前归属不一致。";
+    return "未通过自动合入校验，摘要仅保留在本机。";
+  }
   const jobs = x.jobs
     .map(
       (j) =>
-        `<article class="pkCard"><div class="between wrap"><strong>${E(j.result.project || j.name || "待识别")} · ${E(j.result.category || j.key.slice(0, 7))}</strong>${pill(state[j.state])}</div><p>${E(j.result.summary || "等待整理")}</p><small>${E(timeLabel(j.at * 1000))} · 主会话 ${E(j.key.slice(0, 7))} · ${j.children} 个子会话 · Hindsight ${j.peer}</small><div class="row wrap">${btn("查看依据", "learnDetail:" + j.id, "thin")}${j.state === "failed" ? btn("重新排队", "learnRetry:" + j.id, "link") : ""}${["pending", "failed"].includes(j.state) ? btn("忽略", "learnDismiss:" + j.id, "link") : ""}</div></article>`,
+        `<article class="pkCard"><div class="between wrap"><strong>${E(j.name || j.result.project || "待识别")} · ${E(j.result.category || j.key.slice(0, 7))}</strong>${pill(state[j.state])}</div><p>${E(j.result.summary || "等待整理")}</p>${j.state === "local" ? "<p><small>" + E(disposition(j)) + "</small></p>" : ""}${j.retry && j.state === "failed" ? "<small>" + (j.retry[1] ? "授权且预算充足时重试 · " + E(timeLabel(j.retry[1] * 1000)) : "自动重试已达上限") + "</small>" : ""}<small>${E(timeLabel(j.at * 1000))} · 主会话 ${E(j.key.slice(0, 7))} · ${j.children} 个子会话 · Hindsight ${j.peer}</small><div class="row wrap">${btn("查看依据", "learnDetail:" + j.id, "thin")}${j.state === "failed" ? btn("重新排队", "learnRetry:" + j.id, "link") : ""}${["pending", "failed"].includes(j.state) ? btn("忽略", "learnDismiss:" + j.id, "link") : ""}</div></article>`,
     )
     .join("");
   return (

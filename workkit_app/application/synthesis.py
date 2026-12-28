@@ -107,7 +107,7 @@ def view(db: Connection, scope: str) -> dict[str, Any]:
     status = state.get("status", "仅本机")
     if state and not get(db, "vault"):
         status = "等待私库配对"
-    remote = state.get("items", [])
+    remote = [] if status == MISSING else state.get("items", [])
     if state.get("own") and public(items) != remote:
         remote = []
         if status == "已同步":
@@ -127,6 +127,7 @@ def recall(db: Connection, scope: str, topic: str, overview: bool) -> list[str]:
     ]
 
 
+MISSING = "远端快照缺失，已暂停；发送「接收项目共识」或「共享项目共识」重新连接"
 CHANNEL = "local.channel."
 ACTIONS = {"共享项目共识", "接收项目共识", "撤销项目共识", "停止接收项目共识", "以本机共识覆盖冲突"}
 
@@ -155,7 +156,7 @@ def action(db: Connection, scope: str, prompt: str) -> str:
     name = digest("project:" + row[0])
     if state and name != state["name"]:
         return "项目别名变化，请停止接收后重新连接。"
-    if not state:
+    if not state or state.get("status") == MISSING:
         state = dict(name=name, base=None, items=[])
     if prompt == "接收项目共识":
         state.pop("pending", None)

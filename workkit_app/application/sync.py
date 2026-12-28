@@ -280,7 +280,15 @@ def sync_briefs(db, remote, box):
             sha, blob = remote.read()
         except FileNotFoundError:
             if state["base"]:
-                raise ValueError("Missing project history")
+                # A reset vault must not silently republish a previous workspace.
+                state.pop("pending", None)
+                state["status"] = synthesis.MISSING
+                with db:
+                    db.execute(
+                        "update sync_config set value=? where key=? and value=?",
+                        (json.dumps(state, ensure_ascii=False), key, raw),
+                    )
+                continue
             sha, items = None, []
         else:
             payload = json.loads(box.decrypt(blob))
