@@ -1429,3 +1429,88 @@ kbd {
     flex-wrap: wrap;
   }
 }
+.projectPurpose {
+  max-width: 65ch;
+  margin: 12px 0 6px;
+  font-size: 15px;
+  line-height: 1.8;
+}
+.projectMeta {
+  color: var(--muted);
+  font-size: 13px;
+}
+.pkTabs {
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.pk .pcBlock {
+  padding: 20px 24px;
+  margin: 10px 0 16px;
+}
+.pcBlock h3 {
+  font-size: 17px;
+  margin-bottom: 14px;
+}
+.pcRows {
+  display: grid;
+  gap: 14px 24px;
+}
+.pcRows.features {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.pcRows strong {
+  color: var(--accent);
+  font-size: 15px;
+}
+.pcRows p {
+  margin: 3px 0 0;
+  color: var(--muted);
+}
+.pcRows.steps > div {
+  position: relative;
+  padding-left: 42px;
+}
+.steps b {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 50%;
+  width: 28px;
+  height: 28px;
+  text-align: center;
+  line-height: 28px;
+  color: var(--accent);
+  background: var(--mint);
+}
+.steps > div:not(:last-child):before {
+  content: "";
+  position: absolute;
+  top: 32px;
+  bottom: -10px;
+  left: 13px;
+  border-left: 2px solid var(--line);
+}
+.pcBlock code {
+  color: var(--accent);
+}
+@media (max-width: 760px) {
+  .pk .pcBlock {
+    padding: 16px;
+  }
+  .pcRows.features {
+    grid-template-columns: 1fr;
+  }
+  .pkTabs {
+    gap: 0;
+    align-items: flex-end;
+  }
+  .pkTabs button {
+    font-size: 12px;
+  }
+  .pkTabs small {
+    display: none;
+  }
+  .pkHero .between {
+    flex-wrap: wrap;
+  }
+}

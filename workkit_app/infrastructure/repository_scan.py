@@ -47,6 +47,22 @@ def describe(path: str, text: str) -> tuple[str, str]:
     file = Path(path)
     values: list[str] = []
     kind = "源码"
+    if path == "docs/PROJECT.md":
+        sections: dict[str, list[str]] = {}
+        heading = ""
+        for line in text.splitlines():
+            if line.startswith("## "):
+                heading = line[3:].strip()
+            elif (
+                heading in ("用途", "已实现", "业务流程", "架构", "尚未完成")
+                and clean(line)
+                and len(line) <= 220
+            ):
+                rows = sections.setdefault(heading, [])
+                if len(rows) < 12:
+                    rows.append(line.removeprefix("- "))
+        if sections:
+            return "项目概览", json.dumps(sections, ensure_ascii=False)
     if path.startswith("docs/knowledge/") and file.suffix == ".md":
         lines = [line.strip().lstrip("# ") for line in text.splitlines() if line.strip()]
         if (

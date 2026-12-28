@@ -147,6 +147,19 @@ def lookup(db: Connection, scope: str, query: str, overview: bool = False) -> li
        where f.scope=? and f.summary!='' order by f.path limit 4000""",
         (scope,),
     ):
+        if kind == "项目概览":
+            for section, rows in json.loads(summary).items():
+                hits = terms_in & terms(section + " " + " ".join(rows))
+                if section in query or (overview and section == "用途") or len(hits) >= 2:
+                    score = (
+                        105
+                        if section in query or (overview and section == "用途")
+                        else len(hits) + 20
+                    )
+                    results.append(
+                        (score, f"项目概览 {rev[:8]} · {section}：" + "；".join(rows)[:320])
+                    )
+            continue
         common = terms_in & terms(path + " " + summary)
         if kind == "知识":
             title = summary.split(" · ")[0]
