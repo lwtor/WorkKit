@@ -1,6 +1,5 @@
 """WorkKit P1. Only the explicit outbox crosses the network."""
 
-import getpass
 import hashlib
 import json
 import re
@@ -17,7 +16,7 @@ from cryptography.fernet import Fernet
 from workkit_app.application import capabilities, synthesis
 from workkit_app.application import sessions as wk
 from workkit_app.infrastructure import upgrade
-from workkit_app.infrastructure.github import Remote, gh
+from workkit_app.infrastructure.github import FILE, Remote, gh
 from workkit_app.paths import ROOT
 
 
@@ -189,10 +188,60 @@ def identity(remote):
     return KEYSPACE, remote.id
 
 
+KEY_FILE = "keys/vault.key"
+
+
+def vault_key(remote, create=False):
+    """Never silently replace an existing key or initialize during a read."""
+    remote.select_file(KEY_FILE)
+    try:
+        try:
+            raw = remote.read()[1]
+        except FileNotFoundError:
+            if not create:
+                raise RuntimeError(
+                    "Missing keys/vault.key; run publish-key on a paired device"
+                ) from None
+            raw = Fernet.generate_key()
+            remote.put(None, raw)
+            if remote.read()[1] != raw:
+                raise RuntimeError("Vault key changed during setup")
+        Fernet(raw)
+        return raw
+    finally:
+        remote.select_file(FILE)
+
+
+def cache_key(remote, raw):
+    service, user = identity(remote)
+    key = raw.decode("ascii")
+    if keyring.get_password(service, user) != key:
+        keyring.set_password(service, user, key)
+        if keyring.get_password(service, user) != key:
+            raise RuntimeError("Key storage failed")
+
+
+def publish_key(remote):
+    key = keyring.get_password(*identity(remote))
+    if not key:
+        raise RuntimeError("No cached key")
+    raw = key.encode("ascii")
+    decode(remote.read()[1], Fernet(raw), remote.id)
+    remote.select_file(KEY_FILE)
+    try:
+        try:
+            existing = remote.read()[1]
+        except FileNotFoundError:
+            remote.put(None, raw)
+            existing = remote.read()[1]
+        if existing != raw:
+            raise RuntimeError("Existing vault key differs")
+    finally:
+        remote.select_file(FILE)
+
+
 def connect(db, repo, mode):
     remote = Remote(repo, cfg(db, "rid"))
-    service, user = identity(remote)
-    key = keyring.get_password(service, user)
     if mode == "create":
         if cfg(db, "vault"):
             raise RuntimeError("Already paired")
@@ -202,22 +251,17 @@ def connect(db, repo, mode):
             pass
         else:
             raise RuntimeError("Vault exists, use join")
-        key = key or Fernet.generate_key().decode()
-        keyring.set_password(service, user, key)
-        if keyring.get_password(service, user) != key:
-            raise RuntimeError("Key storage failed")
-        remote.put(None, encode([], Fernet(key.encode()), remote.id))
+        raw = vault_key(remote, create=True)
+        remote.put(None, encode([], Fernet(raw), remote.id))
     else:
-        if not key:
-            if not sys.stdin.isatty():
-                raise RuntimeError("Join from an interactive terminal")
-            key = getpass.getpass("Recovery code (hidden, never paste in chat): ").strip()
-        decode(remote.read()[1], Fernet(key.encode()), remote.id)
-        keyring.set_password(service, user, key)
+        raw = vault_key(remote)
+    box = Fernet(raw)
+    decode(remote.read()[1], box, remote.id)
+    cache_key(remote, raw)
     with db:
         setcfg(db, "vault", repo)
         setcfg(db, "rid", remote.id)
-    sync(db, remote, Fernet(key.encode()))
+    sync(db, remote, box)
 
 
 def sync_briefs(db, remote, box):
@@ -303,11 +347,10 @@ def tick(db):
     if not repo:
         raise ValueError("Pair a private repository first")
     remote = Remote(repo, cfg(db, "rid"))
-    key = keyring.get_password(*identity(remote))
-    if not key:
-        raise RuntimeError("No key for this device")
-    box = Fernet(key.encode())
+    raw = vault_key(remote)
+    box = Fernet(raw)
     sync(db, remote, box)
+    cache_key(remote, raw)
     sync_briefs(db, remote, box)
     remote.select_file(capabilities.FILE)
     capabilities.reconcile(db, wk.HOME, remote, box)
@@ -475,10 +518,8 @@ def main():
             for v in wk.heads(db, name):
                 print(json.dumps(v, ensure_ascii=False))
         return
-    if cmd == "recovery":
-        if not sys.stdout.isatty():
-            raise RuntimeError("Local interactive terminal only")
-        print(keyring.get_password(*identity(Remote(cfg(db, "vault"), cfg(db, "rid")))))
+    if cmd == "publish-key":
+        publish_key(Remote(cfg(db, "vault"), cfg(db, "rid")))
         return
     if cmd in ("create", "join"):
         connect(db, sys.argv[2], cmd)
@@ -506,6 +547,6 @@ def main():
                 setcfg(db, "error", type(exc).__name__)
             raise
     else:
-        raise ValueError("Use create, join, recovery, sync, review or status")
+        raise ValueError("Use create, join, publish-key, sync, review or status")
     if cmd != "worker":
         status(db)

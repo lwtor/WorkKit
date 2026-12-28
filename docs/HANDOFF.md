@@ -9,7 +9,7 @@
 
 ## 换机验收
 按 BOOTSTRAP.md 安装；仅查看项目知识不需要私库。使用 python3 -I -B kit.py project create workkit . 登记本地副本，再用 python3 -I -B kit.py project index . 建索引。已登记的机器跳过 create。打开「我的项目」，搜索“同步”，核对 sync_briefs 的行号与实际定义。
-如要接收个人共识，另行配对同一私库，发送「接收项目共识」。恢复码只在本机交互终端输入，不能提交到仓库。第二台独立设备的实际配对和召回仍需验证。
+如要接收个人共识，另行配对同一私库，发送「接收项目共识」。新设备通过私库读取密钥，访问风险见 BOOTSTRAP.md。第二台独立设备的实际配对和召回仍需验证。
 
 ## WK-106 和 WK-107
 已实现源码静态关系索引、AI 导读与版本失效。入口为 infrastructure/source_graph.py、application/code_guides.py 及 application/sessions.py 的 UserPromptSubmit 和 Stop。以上目录均在 workkit_app 下。用「谁调用了 sync_briefs？」核对调用方。用「生成项目导读」刷新当前提交的导读。只读静态证据，AI 仍可能误解语义。

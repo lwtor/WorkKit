@@ -127,6 +127,71 @@ def verify_silent_workers():
     print("PASS no console: GitHub read/retry/write, update self-test, dashboard worker")
 
 
+def verify_repo_key():
+    from unittest.mock import patch
+
+    class Store:
+        id = "test"
+        path = z.FILE
+
+        def __init__(self):
+            self.files = {}
+
+        def select_file(self, name):
+            self.path = name
+
+        def read(self):
+            if self.path not in self.files:
+                raise FileNotFoundError
+            return "sha", self.files[self.path]
+
+        def put(self, sha, blob):
+            assert sha is None and self.path not in self.files
+            self.files[self.path] = blob
+
+    remote = Store()
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        patch.object(wk, "HOME", Path(tmp)),
+        patch.object(z, "Remote", return_value=remote),
+        patch.object(z, "identity", return_value=("test", "test")),
+        patch.object(z, "keyring") as ring,
+    ):
+        cache = {}
+        ring.get_password.side_effect = lambda s, u: cache.get(u)
+        ring.set_password.side_effect = lambda s, u, k: cache.update({u: k})
+        a = wk.open_db()
+        z.connect(a, "test/test", "create")
+        a.close()
+        raw = remote.files[z.KEY_FILE]
+        cache.clear()
+        wk.HOME = Path(tmp) / "second"
+        wk.HOME.mkdir()
+        b = wk.open_db()
+        z.connect(b, "test/test", "join")
+        assert cache["test"].encode() == raw
+        del remote.files[z.KEY_FILE]
+        try:
+            z.tick(b)
+        except RuntimeError:
+            assert z.KEY_FILE not in remote.files
+        else:
+            raise AssertionError("Missing key accepted")
+        z.publish_key(remote)
+        assert remote.files[z.KEY_FILE] == raw
+        remote.files[z.KEY_FILE] = Fernet.generate_key()
+        before = remote.files.copy()
+        try:
+            z.tick(b)
+        except InvalidToken:
+            assert remote.files == before and cache["test"].encode() == raw
+        else:
+            raise AssertionError("Mismatched key accepted")
+        b.close()
+    print("PASS repository key create, join, missing, publish and mismatch")
+
+
 if __name__ == "__main__":
+    verify_repo_key()
     verify_silent_workers()
     go("--live" in sys.argv)

@@ -10,7 +10,9 @@
 4. 先执行 python sync.py status 需有依赖；新安装可直接检查 gh api repos/OWNER/WorkKit-Data/contents/workkit-v1.enc --jq .sha，只取 SHA。存在密文时用 join。仅在已确认首次初始化且没有密文时才用 create。已经安装并绑定时更新选 refresh。
 在实际完整安装前，先运行 python install.py plan-full join（按上一步判断选择 join、create 或 refresh），核对 blockers 和现有解释器。详细说明见 [维护手册](docs/MAINTENANCE.md)。
 
-5. 在用户自己的交互终端运行相应命令，OWNER 替换为真实账号。新设备通过 getpass 在本地输入恢复码，不能由 Agent 获取。旧设备用户可在本地交互终端自行运行 python -I -B ~/.workkit/runtime/sync.py recovery（Windows PowerShell 请使用 "$HOME\.workkit\runtime\sync.py"），妥善离线保管。不得把恢复码填入提示、命令参数、日志或仓库。
+5. 向用户说明以下风险，再执行对应命令。OWNER 替换为真实账号。create 生成密钥，join 从私库自动读取并验证。已有私库缺少密钥时停止，在仍能正常同步的设备上使用最新源码运行 `python -I -B sync.py publish-key`，仅在验证已有密文成功后写入缺失的密钥。不要打印密钥。
+
+**同步密钥以明文保存在个人私库的 `keys/vault.key`。任何能读取该仓库的人或应用都能解密共享内容。公开仓库、共享访问或泄露访问令牌可能暴露数据，删除文件也无法清除 Git 历史和已有副本。**
 
 ~~~sh
 # 以下三行只执行对应的一行

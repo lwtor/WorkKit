@@ -65,7 +65,9 @@ class Remote:
 
     def put(self, sha, blob):
         body = dict(
-            message="Sync encrypted WorkKit data",
+            message="Store WorkKit sync key"
+            if self.path.endswith("/keys/vault.key")
+            else "Sync encrypted WorkKit data",
             content=base64.b64encode(blob).decode(),
             branch=self.branch,
         )

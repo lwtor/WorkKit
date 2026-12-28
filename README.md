@@ -8,7 +8,9 @@
 
 > 请按 https://github.com/lwtor/WorkKit/blob/main/BOOTSTRAP.md 在这台电脑安装 WorkKit，接入 Codex 和我自己的 GitHub 私库，只同步我明确标记的内容。
 
-首次 GitHub 登录、Hook 信任和新设备配对需本人完成。详见[安装与配对](BOOTSTRAP.md)。
+**同步密钥以明文保存在个人私库的 `keys/vault.key`。任何能读取该仓库的人或应用都能解密共享内容。公开仓库、共享访问或泄露访问令牌可能暴露数据，删除文件也无法清除 Git 历史和已有副本。**
+
+首次 GitHub 登录和 Hook 信任需本人完成。新设备自动读取私库密钥。详见[安装与配对](BOOTSTRAP.md)。
 
 ## 第一次使用
 
