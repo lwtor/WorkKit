@@ -58,6 +58,7 @@ def configure(db, d):
     allow = d.get("allow", [])
     if not isinstance(allow, list) or any(not isinstance(x, str) or len(x) != 64 for x in allow):
         raise ValueError("范围无效")
+    cfg["portraits"] = d.get("portraits") is True
     cfg.update(model=model, budget=d["budget"], enabled=d.get("enabled") is True, allow=allow)
     with db:
         write(db, "config", cfg)
@@ -403,6 +404,62 @@ def auto_merge(db, home):
     return count
 
 
+def generate_overview(db):
+    from workkit_app.application import project_portrait as portrait
+
+    cfg = options(db)
+    if not cfg["enabled"] or not cfg.get("portraits"):
+        return None
+    for scope in cfg["allow"]:
+        if (
+            portrait.read(db, scope)
+            or db.execute(
+                "select 1 from repo_files where scope=? and kind='项目概览'", (scope,)
+            ).fetchone()
+        ):
+            continue
+        if db.execute(
+            "select 1 from sync_config where key=? and value='1'", ("local.distill.off." + scope,)
+        ).fetchone():
+            continue
+        key = "portrait.attempt." + scope
+        now = int(time.time())
+        if now - read(db, key, 0) < 86400:
+            continue
+        if today(db) + 27000 > cfg["budget"]:
+            return "项目概览等待可用预算"
+        sid = "worker." + scope
+        with db:
+            prompt = portrait.request(db, scope, sid, str(now))
+            if not prompt:
+                continue
+            write(db, key, now)
+        try:
+            message, usage, error = adapter.complete(prompt, cfg["model"])
+        except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired):
+            message, usage, error = "", {}, "概览生成失败"
+        with db:
+            latest = options(db)
+            allowed = latest["enabled"] and latest.get("portraits") and scope in latest["allow"]
+            ok = portrait.finish(db, scope, sid, str(now), message if allowed else "")
+            status = "项目概览已生成" if ok else error or "概览证据不足或范围变化"
+            db.execute(
+                "insert into learn_usage(day,model,created,inputs,cached,outputs,batch,status) values(?,?,?,?,?,?,?,?)",
+                (
+                    date.today().isoformat(),
+                    cfg["model"] or "Codex 默认",
+                    now,
+                    usage.get("input_tokens", 0),
+                    usage.get("cached_input_tokens", 0),
+                    usage.get("output_tokens", 0),
+                    1,
+                    status,
+                ),
+            )
+        return status
+    return None
+
+
 def process(db, home, action):
     setup(db)
     now = int(time.time())
@@ -431,7 +488,10 @@ def process(db, home, action):
             info = scan(db, home, history=action == "scan")
             outcome = f"本地筛选新增 {info['queued']} 条"
         if action != "scan":
-            outcome = execute(db, manual=action == "run") or outcome
+            result = execute(db, manual=action == "run")
+            if not result and action == "worker":
+                result = generate_overview(db)
+            outcome = result or outcome
             auto_merge(db, home)
     except Exception as exc:
         db.rollback()

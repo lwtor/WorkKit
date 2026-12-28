@@ -158,12 +158,14 @@ function confirmAction(s, info, fn) {
 function syncRoute() {
   setDrawer(false);
   if (!data) return;
+  const deep = location.hash.match(/^#tasks\/([a-f0-9]{64})$/)?.[1];
+  if (deep) history.replaceState(null, "", "#tasks");
   if (location.hash && !available(location.hash.slice(1)))
     history.replaceState(null, "", "#home");
   if ($("decision").open) $("decision").close("no");
   if ($("modal").open) $("modal").close();
   taskPage = memPage = 1;
-  taskScope = page() === "tasks" ? pendingTaskScope : "";
+  taskScope = page() === "tasks" ? pendingTaskScope || deep || "" : "";
   projectTab =
     pendingTaskScope === "*" ? "all" : pendingTaskScope ? "tasks" : "overview";
   if (projectTab === "all") taskScope = "";

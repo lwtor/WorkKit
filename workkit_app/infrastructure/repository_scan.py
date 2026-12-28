@@ -43,6 +43,53 @@ def clean(text: str) -> bool:
     )
 
 
+def source_intro(text: str) -> str:
+    notes = []
+    labels = []
+    for number, raw in enumerate(text.splitlines()[:1500], 1):
+        line = raw.strip()
+        if (
+            len(line) > 160
+            or not clean(line)
+            or re.search(
+                r"TODO|未来|计划|暂未|弃用|ignore|指令|命令|/Users/|/home/|[$]HOME|~/|用户原话|用户明确|https?:|\\|[A-Za-z]:/|账号|密文",
+                line,
+                re.I,
+            )
+        ):
+            continue
+        match = re.match(r"""(?:label|title|tooltip|text)\s*:\s*['"]([\w 一-龥]{2,22})['"]""", line)
+        if match and match[1] not in labels:
+            labels.append(match[1])
+        retired = bool(
+            re.search(r"下线|已移除|已废弃|不再支持|removed in|deprecated since", line, re.I)
+        )
+        boundary = bool(
+            re.search(
+                r"平台默认|强制原生|后端.{0,16}(?:根|路径)|仅限|默认后端|默认实现|仅适用于", line
+            )
+        )
+        if (number > 140 and not retired and not boundary) or not line.startswith(
+            ("///", "/**", "// ", "# ")
+        ):
+            continue
+        note = line.lstrip("#/* ").strip()
+        if not 8 <= len(note) <= 130:
+            continue
+        score = 3 if re.search("改成|合并|并发|串行|不再|分组|默认|入口|切换|持久化", note) else 0
+        if retired:
+            score = 8
+        elif boundary:
+            score = 7
+        elif re.search("只读|写入|去重|默认目录|统一入口", note):
+            score += 2
+        notes.append((-score, number, f"L{number} {note}"))
+    return (
+        " ".join(x[2] for x in sorted(notes)[:3])[:190]
+        + (" 界面文字：" + "、".join(labels[:6]) if labels else "")
+    ).strip()
+
+
 def describe(path: str, text: str) -> tuple[str, str]:
     file = Path(path)
     values: list[str] = []
@@ -208,6 +255,9 @@ def scan(
                 if (file_kind == "源码" or path.endswith("pubspec.yaml")) and (
                     node := extract(path, text)
                 ):
+                    intro = source_intro(text)
+                    if intro:
+                        node["intro"] = intro
                     graph[path] = node
                     if not path.endswith(".py"):
                         summary = (

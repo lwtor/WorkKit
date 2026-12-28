@@ -38,7 +38,14 @@ function cardSummary(p) {
 function projectOverview(result) {
   const p = data.projects.find((x) => x.scope === taskScope);
   const file = result.files.find((x) => x.kind === "项目概览");
-  const doc = file ? JSON.parse(file.summary) : {};
+  const auto = file ? null : result.portrait;
+  const doc = file ? JSON.parse(file.summary) : auto?.sections || {};
+  function citation(key, index) {
+    const paths = auto?.links?.[key]?.[index];
+    return paths?.length
+      ? `<details class="sourceRefs"><summary>源码依据 · ${paths.length}</summary>${paths.map((path) => `<p><code>${E(path)}</code></p>`).join("")}</details>`
+      : "";
+  }
   const readme = result.files
     .find((x) => x.path === "README.md")
     ?.summary.split(" · ")[0];
@@ -46,13 +53,13 @@ function projectOverview(result) {
     const purpose = doc["用途"]?.[0] || p.summary || readme;
     if (purpose) $("projectPurpose").textContent = purpose;
   }
-  const section = (name, rows, css = "") =>
+  const section = (name, rows, css = "", key = name) =>
     !rows?.length
       ? ""
       : `<section class="pkCard pcBlock"><h3>${E(name)}</h3><div class="pcRows ${css}">${rows
           .map((row, i) => {
             const [title, ...body] = row.split("｜");
-            return `<div>${css === "steps" ? "<b>" + (i + 1) + "</b>" : ""}<strong>${E(title)}</strong><p>${E(body.join("｜"))}</p></div>`;
+            return `<div>${css === "steps" ? "<b>" + (i + 1) + "</b>" : ""}<strong>${E(title)}</strong><p>${E(body.join("｜"))}</p>${citation(key, i)}</div>`;
           })
           .join("")}</div></section>`;
   const guides = result.guides.filter((g) => !g.path.startsWith("AI "));
@@ -77,7 +84,7 @@ function projectOverview(result) {
   const head = result.heads
     .map(
       (h) =>
-        `<div class="between wrap"><small>${E(h.name)} · ${E(h.revision)} · ${file ? "docs/PROJECT.md" : "仓库索引"}</small>${btn("检索源码", "pkTab:repo", "link")}</div>`,
+        `<div class="between wrap"><small>${E(h.name)} · ${E(h.revision)} · ${file ? "docs/PROJECT.md" : auto?.sections ? "AI 概览 · 依据已提交源码" : "仓库索引"}</small>${btn("检索源码", "pkTab:repo", "link")}</div>`,
     )
     .join("");
   const history = result.heads
@@ -87,14 +94,15 @@ function projectOverview(result) {
     )
     .join("");
   const hint = !result.heads.length
-    ? "在该项目的 Codex 会话发送「生成项目导读」，从已提交的代码建立索引。"
-    : !file && !facts.length
-      ? "还没有业务说明。可在该项目会话发送「生成项目导读」。"
+    ? "在该项目的 Codex 会话询问「项目概览」，自动索引已提交的代码并生成说明。"
+    : !file && !auto?.sections
+      ? "在项目会话询问「项目概览」，自动整理用途、功能、流程与架构。"
       : "";
   return (
     head +
+    (p.source === "手动填写" ? "" : citation("用途", 0)) +
     (hint ? note(hint) : "") +
-    section("已实现的功能", doc["已实现"], "features") +
+    section("已实现的功能", doc["已实现"], "features", "已实现") +
     section(
       doc["业务流程"]
         ? "业务流程"
@@ -108,6 +116,7 @@ function projectOverview(result) {
       doc["架构"] || arch.length ? "系统架构" : "源码分布",
       doc["架构"] || (arch.length ? arch : dirs),
       "features",
+      "架构",
     ) +
     section("尚未完成", doc["尚未完成"]) +
     history

@@ -16,6 +16,7 @@ from workkit_app.application import (
     dialogue,
     flow_handoff,
     knowledge,
+    project_portrait,
     repo_knowledge,
     retrospective,
     review_habit,
@@ -478,7 +479,7 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
     if e == "UserPromptSubmit":
         wait_peer(db, d, w)
         prompt = (d.get("prompt") or "").strip()
-        if prompt in (code_guides.COMMAND, code_guides.UPDATE) or (
+        if prompt in (code_guides.COMMAND, code_guides.UPDATE, project_portrait.COMMAND) or (
             prompt.rstrip("。？") in code_guides.AUTO
             and synthesis.get(db, "local.distill.off." + w) != "1"
         ):
@@ -494,6 +495,7 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
             active = db.execute("select active from sessions where sid=?", (s,)).fetchone()[0]
             link = task_store.bound(db, s, w).fetchone()
             msg = (d.get("last_assistant_message") or "").strip()
+            project_portrait.finish(db, w, s, t, msg)
             code_guides.finish(db, w, s, t, msg)
             synthesis.finish(db, w, s, t, msg)
             dialogue.finish(db, w, s, t, msg)
@@ -516,10 +518,27 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
         dialogue.cancel(db, s)
         db.execute("delete from sync_config where key=?", ("local.compose." + s,))
         db.execute("delete from sync_config where key=?", (code_guides.PENDING + s,))
+        db.execute("delete from sync_config where key=?", (project_portrait.PENDING + s,))
+        asked = p == project_portrait.COMMAND
+        if asked or (
+            p.rstrip("。？") in code_guides.AUTO
+            and synthesis.get(db, "local.distill.off." + w) != "1"
+            and not project_portrait.read(db, w)
+            and not db.execute(
+                "select 1 from repo_files where scope=? and kind='项目概览'", (w,)
+            ).fetchone()
+        ):
+            notice = project_portrait.request(db, w, s, t) if same_directory else ""
+            if asked and not notice:
+                notice = "缺少唯一的源码索引，请在对应的单个 Git 项目中操作。"
+            if notice:
+                db.execute("update turns set used=? where sid=? and tid=?", (size(notice), s, t))
+                return {"hookSpecificOutput": {"hookEventName": e, "additionalContext": notice}}
         explicit = p in (code_guides.COMMAND, code_guides.UPDATE)
         if explicit or (
             p.rstrip("。？") in code_guides.AUTO
             and synthesis.get(db, "local.distill.off." + w) != "1"
+            and not project_portrait.read(db, w)
             and (not code_guides.read(db, w) or code_guides.stale(db, w))
         ):
             notice = code_guides.request(

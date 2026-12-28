@@ -7,7 +7,7 @@ import time
 from sqlite3 import Connection
 from typing import Any
 
-from workkit_app.application import code_guides
+from workkit_app.application import code_guides, project_portrait
 from workkit_app.domain.identity import digest
 from workkit_app.domain.recall import query_terms, terms
 from workkit_app.infrastructure.repository_identity import repository_key, root_for
@@ -27,7 +27,7 @@ def refresh(db: Connection, scope: str, cwd: str, *, explicit: bool = False) -> 
         row = db.execute(
             "select revision from repo_heads where scope=? and repo=?", (scope, repo)
         ).fetchone()
-        marker = "local.graph3." + scope + "." + repo
+        marker = "local.graph7." + scope + "." + repo
         current = db.execute("select value from sync_config where key=?", (marker,)).fetchone()
         if current and row and row[0] == rev:
             return dict(revision=rev[:10], changed=0)
@@ -51,7 +51,7 @@ def refresh(db: Connection, scope: str, cwd: str, *, explicit: bool = False) -> 
             previous = code_guides.read(db, scope)
             code_guides.bind(db, scope, previous)
             changed = {p for p in changes if old.get(p) != blobs[p]} | removed
-            legacy = "local.graph2." + scope + "." + repo
+            legacy = "local.graph3." + scope + "." + repo
             prior = (
                 current
                 or db.execute("select value from sync_config where key=?", (legacy,)).fetchone()
@@ -96,7 +96,7 @@ def relations(db: Connection, scope: str) -> list[str]:
     return [
         edge
         for (raw,) in db.execute(
-            "select value from sync_config join repo_heads on key='local.graph3.'||scope||'.'||repo where scope=?",
+            "select value from sync_config join repo_heads on key='local.graph7.'||scope||'.'||repo where scope=?",
             (scope,),
         )
         for edge in edges(json.loads(raw))
@@ -117,6 +117,19 @@ def lookup(db: Connection, scope: str, query: str, overview: bool = False) -> li
         "实现",
     }
     results = []
+    for section, lines in project_portrait.read(db, scope).get("sections", {}).items():
+        hits = terms_in & terms(section + " " + " ".join(lines))
+        if section in query or overview or len(hits) >= 2:
+            results.append(
+                (
+                    110
+                    if section in query
+                    else 105
+                    if overview and section == "用途"
+                    else 30 + len(hits),
+                    "AI 项目概览 · " + section + "：" + "；".join(lines)[:360],
+                )
+            )
     for item in code_guides.read(db, scope):
         hits = terms_in & terms(item["title"] + " " + item["body"])
         if overview or hits:
@@ -219,6 +232,7 @@ def catalog(db: Connection, scope: str) -> dict[str, Any]:
             links.append(f"{path}:{match[1]} · {symbol}" if match else ref + "（待核对）")
         guides.append(dict(title=title, body=body, links=links, path=file["path"]))
     return dict(
+        portrait=project_portrait.read(db, scope),
         heads=heads,
         files=files,
         guides=guides,

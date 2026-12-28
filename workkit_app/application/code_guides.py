@@ -106,7 +106,7 @@ def evidence(db: Connection, scope: str) -> dict[str, str]:
         "select repo,revision from repo_heads where scope=? order by repo", (scope,)
     ):
         row = db.execute(
-            "select value from sync_config where key=?", ("local.graph3." + scope + "." + repo,)
+            "select value from sync_config where key=?", ("local.graph7." + scope + "." + repo,)
         ).fetchone()
         graph = json.loads(row[0]) if row else {}
         refs = edges(graph)
