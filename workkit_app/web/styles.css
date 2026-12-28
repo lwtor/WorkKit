@@ -1331,6 +1331,17 @@ kbd {
   margin-bottom: 16px;
   background: linear-gradient(115deg, var(--mint), var(--surface) 70%);
 }
+.pkIntro {
+  margin-top: 16px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--surface);
+}
+.pkIntro p {
+  margin: 0 0 6px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
 .pkHero h2 {
   font-size: 25px;
 }

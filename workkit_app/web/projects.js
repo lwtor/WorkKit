@@ -32,23 +32,100 @@ function attributionDialog(s) {
     },
   );
 }
+function cardSummary(p) {
+  return `<div class="pkIntro"><p>${E(p.summary || "还没有用途说明，可以补充一句简介。")}</p><div class="between wrap"><small>${E(p.source || "暂无文档摘要")}${p.release ? " · 发布仓库 " + E(p.release) : ""}</small><div class="row wrap">${btn("编辑简介", "pkIntro:" + p.scope, "link")}${btn("移出列表", "pkHide:" + p.scope, "link")}</div></div></div>`;
+}
+function projectLibrary() {
+  const sections = [
+    ["candidate", "候选目录"],
+    ["release", "发布仓库"],
+    ["hidden", "已移出"],
+    ["project", "当前项目"],
+  ];
+  return (
+    btn("返回项目", "pkTab:repo") +
+    note(
+      "这里的调整只影响本机项目列表。移出或恢复不会删除文件，也不会合并会话和记忆。",
+    ) +
+    sections
+      .map(([kind, label]) => {
+        const rows = data.projects.filter(
+          (p) => (p.kind || "project") === kind,
+        );
+        if (!rows.length) return "";
+        return (
+          "<h2>" +
+          label +
+          " · " +
+          rows.length +
+          "</h2>" +
+          rows
+            .map(
+              (p) =>
+                `<article class="pkCard"><div class="between wrap"><strong>${E(p.name)}</strong><small>${E(p.why || "已登记")}</small></div><p>${E(p.summary || "没有找到可靠的项目简介")}</p><div class="row wrap">${kind !== "project" ? btn("加入项目", "pkShow:" + p.scope, "thin") : btn("打开项目", "pkSelect:" + p.scope, "thin")}${kind !== "hidden" ? btn("移出列表", "pkHide:" + p.scope, "link") : ""}${p.why === "手动设置" ? btn("恢复自动分类", "pkReset:" + p.scope, "link") : ""}</div></article>`,
+            )
+            .join("")
+        );
+      })
+      .join("")
+  );
+}
+async function cardAction(key, scope) {
+  const p = data.projects.find((p) => p.scope === scope);
+  if (!p) return;
+  if (key === "pkIntro")
+    return dialog(
+      "编辑项目简介",
+      note(p.name + " · 仅保存在本机。清空后恢复从文档提取的简介。") +
+        `<input id="pkIntroValue" aria-label="项目简介" maxlength="180" value="${E(p.summary || "")}">`,
+      btn("保存简介", "pkSave", "primary"),
+      async () => {
+        await api("project-card", {
+          scope,
+          field: "summary",
+          value: $("pkIntroValue").value,
+        });
+        $("modal").close();
+        await refresh();
+      },
+    );
+  await api("project-card", {
+    scope,
+    field: "mode",
+    value: key === "pkShow" ? "project" : key === "pkHide" ? "hidden" : "",
+  });
+  if (key === "pkShow") {
+    taskScope = scope;
+    projectTab = "repo";
+    selectedWorkspace = "";
+  }
+  if (key === "pkHide" && taskScope === scope) {
+    taskScope = "";
+    projectTab = "library";
+  }
+  await refresh();
+}
 function projectView() {
   const stats = (s) => data.projectInfo?.[s] || {};
   const pending = data.sessions.filter((s) => !s.assigned);
   const count = (s) =>
     data.sessions.filter((r) => r.assigned && r.scope === s).length;
-  const projects = [...data.projects].sort(
-    (a, b) =>
-      count(b.scope) - count(a.scope) ||
-      (stats(b.scope).notes || 0) - (stats(a.scope).notes || 0),
-  );
+  const projects = data.projects
+    .filter((p) => !p.kind || p.kind === "project")
+    .sort(
+      (a, b) =>
+        count(b.scope) - count(a.scope) ||
+        (stats(b.scope).notes || 0) - (stats(a.scope).notes || 0),
+    );
   const selected = projects.find((p) => p.scope === taskScope) || projects[0];
   const header = title(
     `${projects.length} 个项目 · 已关联 ${data.sessions.length - pending.length} 份会话`,
-    btn("未归属 " + pending.length, "pkTab:pending", "link") +
+    btn("管理列表", "pkTab:library", "link") +
+      btn("未归属 " + pending.length, "pkTab:pending", "link") +
       btn("流程记录", "go:flows", "link") +
       btn("全部任务", "pkTab:all"),
   );
+  if (projectTab === "library") return header + projectLibrary();
   if (projectTab === "pending")
     return (
       header +
@@ -73,7 +150,7 @@ function projectView() {
   const list = projects
     .map(
       (p) =>
-        `<button data-workspace="${E(p.workspace || "本地项目")}" data-a="pkSelect:${E(p.scope)}" aria-pressed="${p === selected}"><b>${E(Array.from(p.name)[0]?.toUpperCase() || "·")}</b><span>${E(p.name)}</span><small style="margin-left:auto">${count(p.scope)}</small></button>`,
+        `<button title="${E(p.summary || p.name)}" data-workspace="${E(p.workspace || "本地项目")}" data-a="pkSelect:${E(p.scope)}" aria-pressed="${p === selected}"><b>${E(Array.from(p.name)[0]?.toUpperCase() || "·")}</b><span>${E(p.name)}</span><small style="margin-left:auto">${count(p.scope)}</small></button>`,
     )
     .join("");
   const tabs = [
@@ -103,7 +180,7 @@ function projectView() {
   return (
     header +
     `<div class="pk"><div class="pkList"><select id="pkWorkspace" aria-label="工作空间" style="width:100%;margin-bottom:8px"><option value="">全部工作空间</option>${[...new Set(projects.flatMap((p) => (p.workspace || "本地项目").split(" · ")))].map((n) => `<option>${E(n)}</option>`).join("")}</select><input id="pkFind" aria-label="筛选项目" placeholder="搜索 ${projects.length} 个项目">${list}</div><select id="taskScope" aria-label="选择项目">${projects.map((p) => `<option value="${E(p.scope)}" ${selected === p ? "selected" : ""}>${E(p.name)}</option>`).join("")}</select>
-<div class="pkMain"><div class="pkHero"><div class="between"><h2>${E(selected.name)}</h2><div class="row wrap">${btn("修改显示名", "projectLabel", "link")}${btn("新建任务", "createtask:project-" + taskScope, "primary")}</div></div><small style="overflow-wrap:anywhere">${E(selected.workspace || "本地项目")} · ${E(selected.folder || selected.name)}${selected.repository ? " · Git " + E(selected.repository.slice(0, 10)) : ""}</small><div class="pkTabs">${tabs}</div></div>${body}</div></div>`
+<div class="pkMain"><div class="pkHero"><div class="between"><h2>${E(selected.name)}</h2><div class="row wrap">${btn("修改显示名", "projectLabel", "link")}${btn("新建任务", "createtask:project-" + taskScope, "primary")}</div></div><small style="overflow-wrap:anywhere">${E(selected.workspace || "本地项目")} · ${E(selected.folder || selected.name)}${selected.repository ? " · Git " + E(selected.repository.slice(0, 10)) : ""}</small>${cardSummary(selected)}<div class="pkTabs">${tabs}</div></div>${body}</div></div>`
   );
 }
 function noteCard(item, index) {
@@ -240,6 +317,8 @@ async function loadProject() {
   }
 }
 async function projectAction(key, n) {
+  if (["pkShow", "pkHide", "pkIntro", "pkReset"].includes(key))
+    return cardAction(key, n);
   if (key === "pkMove") return attributionDialog(data.sessions[Number(n)]);
   if (key === "pkSave") return dialogFn();
   if (key === "pkSelect" || key === "pkTab") {

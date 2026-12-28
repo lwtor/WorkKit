@@ -256,6 +256,7 @@ LOCAL_ACTIONS = {
     "knowledge-list",
     "repo-list",
     "distill-preview",
+    "project-card",
     "session-project",
     "project-label",
     "history-scan",
@@ -333,6 +334,8 @@ def action(db, d):
         from workkit_app.application.packages import preview_changes
 
         return preview_changes(wk.HOME, key, d.get("old"), d.get("new"))
+    if op == "project-card":
+        return project_names.update_card(db, CODEX, d)
     if op == "session-project":
         return project_names.assign(db, CODEX, d)
     if op == "project-label":

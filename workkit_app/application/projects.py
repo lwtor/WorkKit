@@ -1,6 +1,9 @@
 """Map known workspaces to UI labels without changing project bindings."""
 
+import json
 import os
+import re
+import tomllib
 from collections import Counter
 from functools import lru_cache
 from pathlib import Path
@@ -27,6 +30,163 @@ def origin(folder: Path) -> str | None:
         return cached_origin(str(folder), (folder / ".git/config").stat().st_mtime_ns)
     except OSError:
         return repository_key(str(folder)) if (folder / ".git").is_file() else None
+
+
+def document(folder: Path, name: str) -> str:
+    file = folder / name
+    try:
+        if file.is_symlink() or not file.is_file() or file.stat().st_size > 512000:
+            return ""
+        with file.open("rb") as f:
+            return f.read(16384).decode("utf-8-sig", errors="ignore")
+    except OSError:
+        return ""
+
+
+def safe_intro(text: str) -> bool:
+    return bool(
+        text
+        and text.isprintable()
+        and not wk.PRIVATE.search(text)
+        and not wk.SECRET.search(text)
+        and not re.search(r"[<>]|[A-Za-z]:[\\/]|/(?:home|Users)/", text)
+    )
+
+
+def profile(folder: Path) -> tuple[str, str]:
+    for file in ("README.md", "README.zh-CN.md", "README", "PROJECT_CHARTER.md"):
+        doc = document(folder, file)
+        if not doc:
+            continue
+        for line in doc.splitlines()[:18]:
+            line = line.strip()
+            if line.startswith(("~~~", "```", "## ")):
+                break
+            if (
+                len(line) < 10
+                or not line[0].isalnum()
+                or line.startswith(("npm ", "python ", "git ", "curl ", "pip "))
+            ):
+                continue
+            if safe_intro(line):
+                return line[:180] + ("…" if len(line) > 180 else ""), file
+    for file in ("package.json", "pyproject.toml", "Cargo.toml"):
+        raw = document(folder, file)
+        if not raw:
+            continue
+        try:
+            if file == "package.json":
+                text = json.loads(raw).get("description")
+            else:
+                section = "project" if file == "pyproject.toml" else "package"
+                text = tomllib.loads(raw).get(section, {}).get("description")
+            if isinstance(text, str) and safe_intro(text):
+                return text[:180], file
+        except (ValueError, AttributeError, RecursionError):
+            pass
+    for config in ("settings.gradle", "settings.gradle.kts"):
+        gradle = document(folder, config)
+        modules = set(re.findall(r"(?::|/)module_([a-z0-9_]+)", gradle))
+        labels = [
+            label
+            for mod, label in (
+                ("assistant", "智能助手"),
+                ("agent_host", "Agent 宿主"),
+                ("circle2search", "圈选搜索"),
+                ("home", "首页"),
+                ("settings", "设置"),
+            )
+            if mod in modules
+        ]
+        if len(labels) >= 2:
+            return "Gradle 多模块应用，包含" + "、".join(labels[:4]) + "等模块。", config
+    for marker, label in (
+        ("settings.gradle.kts", "Gradle 多模块工程"),
+        ("settings.gradle", "Gradle 工程"),
+        ("pubspec.yaml", "Dart 工程"),
+        ("package.json", "JavaScript 工程"),
+        ("pyproject.toml", "Python 工程"),
+    ):
+        if (folder / marker).is_file():
+            return label + "，用途待补充", marker
+    return "", ""
+
+
+def decorate(
+    db: Connection,
+    projects: list[dict[str, str]],
+    roots: dict[str, str],
+    candidates: dict[str, Path],
+    active: set[str],
+) -> None:
+    prefs = dict(db.execute("select key,value from sync_config where key glob 'local.card.*'"))
+    by_scope = {p["scope"]: p for p in projects}
+    active.update(s for (s,) in db.execute("select distinct scope from tasks"))
+    for path, scope in roots.items():
+        item = by_scope.get(scope)
+        if not item:
+            continue
+        folder = candidates[path]
+        text, source = profile(folder)
+        manual = prefs.get("local.card.summary." + scope)
+        item["summary"] = manual or text
+        item["source"] = "手动填写" if manual else source
+        item["folder"] = folder.name
+        item["kind"] = "project" if scope in active or source else "candidate"
+        item["why"] = (
+            "已关联会话或登记"
+            if scope in active
+            else "仅检测到 Git 仓库"
+            if not source and (folder / ".git").exists()
+            else "项目文档或配置"
+            if source
+            else "仅工作空间目录"
+        )
+        if folder.name.lower().endswith("-release"):
+            base = (
+                roots.get(normalized(str(folder.with_name(folder.name[:-8]))))
+                if len(folder.name) > 8
+                else None
+            )
+            readme = document(folder, "README.md")
+            if (
+                base
+                and base in by_scope
+                and base != scope
+                and folder.name[:-8].lower() in readme.lower()
+                and re.search("分发|安装|installer|distribution", readme, re.I)
+                and any((folder / n).is_file() for n in ("install.ps1", "install.sh"))
+            ):
+                item.update(kind="release", why="独立安装脚本与分发说明", owner=base)
+                by_scope[base]["release"] = folder.name
+        mode = prefs.get("local.card.mode." + scope)
+        if mode in ("project", "hidden"):
+            item.update(kind=mode, why="手动设置")
+
+
+def update_card(db: Connection, home: Path, request: dict[str, Any]) -> dict[str, bool]:
+    scope = request.get("scope")
+    field = request.get("field")
+    value = request.get("value")
+    if (
+        not isinstance(scope, str)
+        or not isinstance(value, str)
+        or field not in ("mode", "summary")
+        or not known_scope(db, home, scope)
+    ):
+        raise ValidationError("项目或字段无效")
+    value = value.strip()
+    if field == "mode" and value not in ("project", "hidden", ""):
+        raise ValidationError("显示方式无效")
+    if field == "summary" and value and (len(value) > 180 or not safe_intro(value)):
+        raise ValidationError("请填写不超过 180 字的单行简介，避免敏感内容、网址和路径")
+    key = "local.card." + field + "." + scope
+    with db:
+        if value:
+            db.execute("insert or replace into sync_config values(?,?)", (key, value))
+        else:
+            db.execute("delete from sync_config where key=?", (key,))
+    return {"ok": True}
 
 
 def workspace_index(
@@ -105,8 +265,6 @@ def workspace_index(
     seen: dict[str, tuple[str, Path | None]] = {}
     evidence_cache: dict[str, Any] = {}
     if bindings is not None:
-        import json
-
         old = db.execute(
             "select value from sync_config where key='local.project.evidence.v1'"
         ).fetchone()
@@ -244,6 +402,14 @@ def workspace_index(
             project["repository"] = repos[scope]
         if scope in labels:
             project["custom"] = labels[scope]
+    if bindings is None:
+        decorate(
+            db,
+            projects,
+            roots,
+            candidates,
+            set(explicit) | {r["scope"] for r in sessions if r["assigned"]},
+        )
     if bindings is not None:
         bindings["local.project.evidence.v1"] = json.dumps(evidence_cache)
     return sessions, projects

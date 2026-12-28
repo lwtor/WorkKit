@@ -66,3 +66,39 @@ def test_session_assignment_and_isolation(db, workspace):
     assert sessions.session_scope(db, str(scratch), "main") == one
     with pytest.raises(ValidationError):
         projects.assign(db, workspace, dict(key=main, scope="unknown"))
+
+
+def test_project_cards(db, workspace):
+    folder = workspace / "code"
+    for name in ("sample", "sample-release", "empty", "empty-release"):
+        (folder / name / ".git").mkdir(parents=True)
+    (folder / "sample" / "README.md").write_text(
+        "# Sample\n\nAndroid 开发调试工具，检查模块依赖。", encoding="utf8"
+    )
+    release = folder / "sample-release"
+    (release / "README.md").write_text(
+        "# Sample 安装\n\nSample installation guide", encoding="utf8"
+    )
+    (release / "install.sh").touch()
+    (folder / "empty" / "README.md").write_text("password: private data", encoding="utf8")
+    (workspace / ".codex-global-state.json").write_text(
+        json.dumps({"local-projects": {"x": {"name": "box", "rootPaths": [str(folder)]}}})
+    )
+
+    def cards():
+        return {p["name"]: p for p in projects.workspace_index(db, workspace)[1]}
+
+    rows = cards()
+    assert rows["sample"]["release"] == "sample-release"
+    assert rows["sample-release"]["kind"] == "release"
+    assert rows["empty-release"]["kind"] == "candidate"
+    assert not rows["empty"]["summary"]
+    scope = rows["sample"]["scope"]
+    for field, value in [("mode", "hidden"), ("summary", "测试项目简介")]:
+        projects.update_card(db, workspace, dict(scope=scope, field=field, value=value))
+    assert cards()["sample"]["summary"] == "测试项目简介"
+    assert cards()["sample"]["kind"] == "hidden"
+    for field in ("mode", "summary"):
+        projects.update_card(db, workspace, dict(scope=scope, field=field, value=""))
+    assert cards()["sample"]["source"] == "README.md"
+    assert cards()["sample"]["kind"] == "project"

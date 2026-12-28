@@ -219,7 +219,7 @@ sys.path.insert(0,sys.argv[1])
 from workkit_app.interfaces import dashboard as web
 assert web.LOCAL_ONLY and "sync" not in sys.modules and "cryptography" not in sys.modules
 web.roots=lambda:{}
-web.METER.refresh=lambda:{"ready":True}
+web.METER.refresh=lambda **kwargs:{"ready":True}
 db=web.wk.open_db()
 db.execute("insert into sync_config values('vault','hidden')")
 db.commit()
