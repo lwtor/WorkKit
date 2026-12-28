@@ -1,4 +1,4 @@
-"""Local review queue. Only explicit user actions or opted-in scopes can run Codex."""
+"""Local automatic consolidation. Only explicit user actions or opted-in scopes can run Codex."""
 
 import json
 import threading
@@ -283,7 +283,55 @@ def execute(db, manual=False):
                 "update learn_queue set state=?,result=? where id=?",
                 ("review" if obj else "failed", json.dumps(obj or {}, ensure_ascii=False), uid),
             )
-    return err or f"已整理 {len(accepted)} 条，等待复核"
+    return err or f"已整理 {len(accepted)} 条"
+
+
+def auto_merge(db, home):
+    jobs = db.execute(
+        "select id,k,scope,name,result,items,at from learn_queue where state='review' order by at desc"
+    ).fetchall()
+    if not jobs:
+        return 0
+    sessions, ps = projects.workspace_index(db, home)
+    assigned = {r["key"]: r["scope"] for r in sessions if r["assigned"]}
+    names = {p["scope"]: p["name"] for p in ps}
+    count = 0
+    for uid, k, scope, name, body, items, at in jobs:
+        obj = json.loads(body)
+        evidence = json.loads(items)
+        source = next((x for x in evidence if x[0] == obj.get("source")), None)
+        if (
+            name
+            and assigned.get(k) == scope
+            and names.get(scope) == name
+            and obj.get("project", "").casefold() == name.casefold()
+            and source
+            and source[1] in ("用户", "已提炼")
+        ):
+            fields = {key: obj[key] for key in ("summary", "category", "knowledge") if obj.get(key)}
+            pref = obj.get("preference")
+            if pref and any(
+                role == "用户"
+                and pref.rstrip("。") in text
+                and any(t in text for t in ("以后", "默认", "每次", "始终", "优先"))
+                for _, role, text in evidence
+            ):
+                fields["preference"] = pref
+            try:
+                decide(
+                    db,
+                    home,
+                    dict(id=uid, choice="accept", scope=scope, fields=fields),
+                    index=(sessions, ps),
+                    stamp=at,
+                )
+                count += 1
+                continue
+            except ValueError:
+                pass
+        with db:
+            db.execute("update learn_queue set state='local' where id=? and state='review'", (uid,))
+    return count
 
 
 def process(db, home, action):
@@ -293,17 +341,26 @@ def process(db, home, action):
         db.execute("begin immediate")
         if read(db, "lease", 0) > now:
             return "任务进行中"
-        if action == "worker" and not options(db)["enabled"]:
+        paused = action == "worker" and not options(db)["enabled"]
+        if (
+            paused
+            and not db.execute("select 1 from learn_queue where state='review' limit 1").fetchone()
+        ):
             return "未启用"
         db.execute("update learn_queue set state='failed' where state='running'")
         write(db, "lease", now + 600)
     outcome = "暂无需要处理的内容"
     try:
+        merged = auto_merge(db, home)
+        if paused:
+            outcome = f"本地自动合入 {merged} 条"
+            return outcome
         if action in ("scan", "worker"):
             info = scan(db, home, history=action == "scan")
             outcome = f"本地筛选新增 {info['queued']} 条"
         if action != "scan":
             outcome = execute(db, manual=action == "run") or outcome
+            auto_merge(db, home)
     except Exception as exc:
         db.rollback()
         outcome = "整理未完成 · " + type(exc).__name__
@@ -324,7 +381,7 @@ def launch(home, action):
     threading.Thread(target=background, daemon=True).start()
 
 
-def decide(db, home, d):
+def decide(db, home, d, *, index=None, stamp=None):
     uid = d.get("id")
     command = d.get("choice")
     if not isinstance(uid, str):
@@ -352,10 +409,10 @@ def decide(db, home, d):
     scope = d.get("scope")
     if not isinstance(scope, str):
         raise ValueError("请选择项目")
-    rows, ps = projects.workspace_index(db, home)
+    rows, ps = index or projects.workspace_index(db, home)
     row = next((r for r in rows if r["key"] == k), None)
     if not row or (original != row["scope"] and scope != row["scope"]):
-        raise ValueError("会话归属已变化，请重新复核")
+        raise ValueError("会话归属已变化，稍后重试")
     result = json.loads(body)
     fields = d.get("fields", {})
     allowed = {"knowledge", "preference", "summary", "next", "category", "related"}
@@ -401,6 +458,18 @@ def decide(db, home, d):
         )
         for key, value in fields.items():
             if key in ("summary", "category", "related"):
+                if stamp is not None:
+                    marker = "auto." + key + "." + scope
+                    previous = read(db, marker, {})
+                    current = db.execute(
+                        "select value from sync_config where key=?",
+                        ("local.learn." + key + "." + scope,),
+                    ).fetchone()
+                    if stamp < previous.get("at", 0) or (
+                        current and current[0] != previous.get("value")
+                    ):
+                        continue
+                    write(db, marker, dict(at=stamp, value=value))
                 db.execute(
                     "insert or replace into sync_config values(?,?)",
                     ("local.learn." + key + "." + scope, value),

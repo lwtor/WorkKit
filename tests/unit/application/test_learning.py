@@ -54,7 +54,10 @@ def test_learn_pipeline(db, workspace, monkeypatch):
     snap = l.snapshot(db)
     assert snap["spent"] == 850 and snap["runs"][0]["cached"] == 100
     j = snap["jobs"][0]
-    assert j["state"] == "review"
+    assert j["state"] == "local"
+    # Simulate a legacy queue record with an explicit manual binding.
+    with db:
+        db.execute("update learn_queue set state='review'")
     assert not db.execute("select 1 from events").fetchone()
     req = dict(
         id=j["id"],
@@ -89,6 +92,17 @@ def test_learn_pipeline(db, workspace, monkeypatch):
     os.utime(path, (t, t))
     assert l.scan(db, workspace)["queued"] == 1
 
+    def named(batch, model):
+        results, usage, error = fake(batch, model)
+        results[0]["project"] = "示例应用"
+        return results, usage, error
+
+    monkeypatch.setattr(l.adapter, "run", named)
+    l.process(db, workspace, "worker")
+    assert db.execute("select count(*) from learn_queue where state='accepted'").fetchone()[0] == 2
+    assert l.auto_merge(db, workspace) == 0
+    assert db.execute("select count(*) from events where kind='pref'").fetchone()[0] == 1
+
 
 def test_redaction_and_grounding():
     assert not clean("请不要记录这个偏好")
@@ -106,3 +120,15 @@ def test_failure_retains_job(db, workspace, monkeypatch):
     assert job["state"] == "failed"
     l.decide(db, workspace, dict(id=job["id"], choice="retry"))
     assert l.snapshot(db)["jobs"][0]["state"] == "pending"
+
+
+def test_legacy_queue_without_model(db, workspace, monkeypatch):
+    record(workspace, "以后优先本地构建，保留离线能力")
+    l.scan(db, workspace, True)
+    monkeypatch.setattr(l.adapter, "run", fake)
+    l.execute(db, manual=True)
+    spent = l.today(db)
+    assert "本地自动合入" in l.process(db, workspace, "worker")
+    assert not db.execute("select 1 from learn_queue where state='review'").fetchone()
+    assert l.today(db) == spent
+    assert l.process(db, workspace, "worker") == "未启用"

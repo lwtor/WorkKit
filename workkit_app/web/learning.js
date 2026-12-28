@@ -12,9 +12,10 @@ function learningView() {
   const state = {
     pending: "待处理",
     running: "整理中",
-    review: "待复核",
+    review: "自动归档中",
     failed: "未完成",
-    accepted: "已采纳",
+    accepted: "已归入项目",
+    local: "仅保存会话摘要",
     dismissed: "已忽略",
   };
   const runs = x.runs
@@ -26,12 +27,12 @@ function learningView() {
   const jobs = x.jobs
     .map(
       (j) =>
-        `<article class="pkCard"><div class="between wrap"><strong>${E(j.result.project || j.name || "待识别")} · ${E(j.result.category || j.key.slice(0, 7))}</strong>${pill(state[j.state])}</div><p>${E(j.result.summary || "等待整理")}</p><small>${E(timeLabel(j.at * 1000))} · 主会话 ${E(j.key.slice(0, 7))} · ${j.children} 个子会话 · Hindsight ${j.peer}</small><div class="row wrap">${btn(j.state === "review" ? "查看并复核" : "查看依据", "learnDetail:" + j.id, "thin")}${j.state === "failed" ? btn("重新排队", "learnRetry:" + j.id, "link") : ""}${["pending", "review", "failed"].includes(j.state) ? btn("忽略", "learnDismiss:" + j.id, "link") : ""}</div></article>`,
+        `<article class="pkCard"><div class="between wrap"><strong>${E(j.result.project || j.name || "待识别")} · ${E(j.result.category || j.key.slice(0, 7))}</strong>${pill(state[j.state])}</div><p>${E(j.result.summary || "等待整理")}</p><small>${E(timeLabel(j.at * 1000))} · 主会话 ${E(j.key.slice(0, 7))} · ${j.children} 个子会话 · Hindsight ${j.peer}</small><div class="row wrap">${btn("查看依据", "learnDetail:" + j.id, "thin")}${j.state === "failed" ? btn("重新排队", "learnRetry:" + j.id, "link") : ""}${["pending", "failed"].includes(j.state) ? btn("忽略", "learnDismiss:" + j.id, "link") : ""}</div></article>`,
     )
     .join("");
   return (
     title(
-      "从工作会话提炼项目、知识和偏好。复核后才写入。",
+      "从工作会话提炼项目、知识和偏好。归属明确时自动合入，未确认归属时仅保留本地摘要。",
       btn("设置模型与预算", "learnConfig", "link") +
         btn("刷新", "learnRefresh"),
     ) +
@@ -40,7 +41,7 @@ function learningView() {
       note(
         (c.model || "Codex 默认") +
           " · " +
-          (c.enabled ? "自动整理已开启" : "仅手动") +
+          (c.enabled ? "后台模型已开启" : "独立模型调用关闭") +
           " · " +
           (x.busy ? "处理中，请稍后刷新" : x.last || "就绪"),
       ) +
@@ -77,7 +78,7 @@ async function learningAction(k, id) {
       ) +
         `<label>总结模型<select id="learnModel">${options}</select></label><label>每日 Token 预检预算<input id="learnBudget" type="number" min="0" max="300000" value="${c.budget}"></label><label><input id="learnEnabled" type="checkbox" ${c.enabled ? "checked" : ""}> 空闲 30 分钟或累计 15 轮后自动整理</label>` +
         note(
-          "自动模式需要后台任务。只允许下列项目向 Codex 发送筛选片段，首次启用可包含历史。默认全部关闭。",
+          "会话内提炼无需独立调用。后台批量总结需要后台任务。只允许下列项目向 Codex 发送筛选片段，首次启用可包含历史。默认全部关闭。",
         ) +
         data.projects
           .map(
@@ -124,50 +125,25 @@ async function learningAction(k, id) {
   const j = x.jobs.find((v) => v.id === id);
   if (!j) return;
   const r = j.result,
-    items = await send("evidence", { id }),
-    can = j.state === "review";
+    items = await send("evidence", { id });
   const evidence = items
     .map(
       ([ref, kind, body]) =>
         `<p>${ref === r.source ? "✓ " : ""}${E(kind)} · ${E(body)}</p>`,
     )
     .join("");
-  const target = can
-    ? `<label>归入项目<select id="learnScope"><option value="">请选择</option>${data.projects.map((p) => `<option value="${E(p.scope)}" ${p.scope === j.scope && j.name ? "selected" : ""}>${E(p.name)}</option>`).join("")}<option value="new">新建独立项目</option></select></label>` +
-      field("仅新建时使用的项目名称", "learnLabel", r.project || "")
-    : "";
   const form = Object.entries(learnFields)
     .filter(([key]) => r[key])
-    .map(([key, label]) =>
-      can
-        ? `<label><input type="checkbox" class="learnPick" value="${key}"> 采纳${label}<input id="lf${key}" maxlength="150" value="${E(r[key])}"></label>`
-        : note(label + " · " + r[key]),
-    )
+    .map(([key, label]) => note(label + " · " + r[key]))
     .join("");
   return dialog(
-    "复核会话 · " + j.key.slice(0, 7),
-    note(
-      "AI 归纳可能有误。选择项目会保存本地关联，仅勾选的字段会写入。已有手动简介不被覆盖。",
-    ) +
-      target +
+    "整理详情 · " + j.key.slice(0, 7),
+    note("以下为模型输出。推测的偏好和下一步不会自动写入。") +
       form +
       "<details><summary>筛选依据 · ✓ 标记主要来源</summary>" +
       evidence +
       "</details>",
-    can ? btn("确认归属和所选内容", "learnSave", "primary") : "",
-    async () => {
-      const fields = {};
-      for (const el of document.querySelectorAll(".learnPick:checked"))
-        fields[el.value] = $("lf" + el.value).value;
-      await send("review", {
-        id,
-        choice: "accept",
-        fields,
-        scope: $("learnScope").value,
-        label: $("learnLabel").value,
-      });
-      $("modal").close();
-      await refresh();
-    },
+    "",
+    () => {},
   );
 }

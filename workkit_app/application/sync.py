@@ -543,9 +543,6 @@ def main():
                     refresh_bindings(db, codex_home())
                 except (OSError, sqlite3.Error, ValueError):
                     print("WorkKit: local project index unavailable", file=sys.stderr)
-            if cmd == "worker" and cfg(db, "sync_pause") == "1":
-                return
-            tick(db)
             if cmd == "worker":
                 from workkit_app.application import learning
 
@@ -553,6 +550,9 @@ def main():
                     learning.process(db, codex_home(), "worker")
                 except Exception:
                     print("WorkKit: learning queue unavailable", file=sys.stderr)
+            if cmd == "worker" and cfg(db, "sync_pause") == "1":
+                return
+            tick(db)
         except Exception as exc:
             with db:
                 setcfg(db, "error", type(exc).__name__)
