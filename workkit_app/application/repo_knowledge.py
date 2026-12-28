@@ -15,6 +15,35 @@ from workkit_app.infrastructure.repository_scan import git, scan
 from workkit_app.infrastructure.source_graph import edges
 
 
+def record_delta(
+    db: Connection,
+    scope: str,
+    repo: str,
+    before: str,
+    after: str,
+    old: dict[str, str],
+    blobs: dict[str, str],
+) -> None:
+    groups = {
+        "新增": blobs.keys() - old.keys(),
+        "修改": {p for p in old.keys() & blobs.keys() if old[p] != blobs[p]},
+        "删除": old.keys() - blobs.keys(),
+    }
+    paths = set().union(*groups.values())
+    links = project_portrait.read(db, scope).get("links", {})
+    affected = [k for k, rows in links.items() if any(paths.intersection(row) for row in rows)]
+    delta = dict(
+        before=before[:10],
+        after=after[:10],
+        affected=affected,
+        groups=[dict(label=k, count=len(v), paths=sorted(v)[:12]) for k, v in groups.items() if v],
+    )
+    db.execute(
+        "insert or replace into sync_config values(?,?)",
+        ("local.delta." + scope + "." + repo, json.dumps(delta, ensure_ascii=False)),
+    )
+
+
 def refresh(db: Connection, scope: str, cwd: str, *, explicit: bool = False) -> dict[str, Any]:
     root = root_for(cwd)
     if not root:
@@ -48,6 +77,8 @@ def refresh(db: Connection, scope: str, cwd: str, *, explicit: bool = False) -> 
                 != row
             ):
                 return dict(skipped="其他会话已更新")
+            if row and row[0] != rev:
+                record_delta(db, scope, repo, row[0], rev, old, blobs)
             previous = code_guides.read(db, scope)
             code_guides.bind(db, scope, previous)
             changed = {p for p in changes if old.get(p) != blobs[p]} | removed
@@ -204,9 +235,14 @@ def overview(db: Connection) -> dict[str, dict[str, int]]:
 
 def catalog(db: Connection, scope: str) -> dict[str, Any]:
     heads = [
-        dict(name=name, revision=revision[:8], commits=json.loads(commits))
-        for name, revision, commits in db.execute(
-            "select name,revision,commits from repo_heads where scope=?", (scope,)
+        dict(
+            name=name,
+            revision=revision[:8],
+            commits=json.loads(commits),
+            delta=project_portrait.value(db, "local.delta." + scope + "." + repo),
+        )
+        for name, revision, commits, repo in db.execute(
+            "select name,revision,commits,repo from repo_heads where scope=?", (scope,)
         )
     ]
     files = [
@@ -231,8 +267,22 @@ def catalog(db: Connection, scope: str) -> dict[str, Any]:
             )
             links.append(f"{path}:{match[1]} · {symbol}" if match else ref + "（待核对）")
         guides.append(dict(title=title, body=body, links=links, path=file["path"]))
+    portrait = project_portrait.read(db, scope)
+    status = ""
+    if not heads:
+        status = "等待首次源码索引。请在 Git 项目根目录正常开发。"
+    elif len(heads) > 1:
+        status = "关联了多个仓库，暂不自动合并概览。"
+    elif not portrait:
+        if project_portrait.value(db, project_portrait.KEY + scope):
+            status = "源码版本已变化，旧概览已失效。"
+        else:
+            status = "当前版本尚无 AI 概览。"
+        if not project_portrait.enabled(db, scope):
+            status += "此项目已暂停自动提炼。"
     return dict(
-        portrait=project_portrait.read(db, scope),
+        portrait=portrait,
+        overview_status=status,
         heads=heads,
         files=files,
         guides=guides,

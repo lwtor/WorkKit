@@ -93,11 +93,18 @@ function projectOverview(result) {
         `<section class="pkCard pcBlock"><h3>近期提交 · ${E(h.name)}</h3>${h.commits.map((c) => `<p><code>${E(c.split(" ")[0])}</code>　${E(c.slice(c.indexOf(" ") + 1))}</p>`).join("")}</section>`,
     )
     .join("");
-  const hint = !result.heads.length
-    ? "在该项目的 Codex 会话询问「项目概览」，自动索引已提交的代码并生成说明。"
-    : !file && !auto?.sections
-      ? "在项目会话询问「项目概览」，自动整理用途、功能、流程与架构。"
-      : "";
+  const hint = file ? "" : result.overview_status;
+  const changes = result.heads
+    .filter((h) => h.delta)
+    .map((h) => {
+      const d = h.delta;
+      const affected =
+        !file && !auto?.sections && d.affected.length
+          ? "旧概览直接引用的文件有变化，涉及" + d.affected.join("、")
+          : "";
+      return `<details class="pkCard sourceRefs"><summary>${E(h.name)} · 上次索引到本次 ${E(d.before)} → ${E(d.after)} · ${E(d.groups.map((g) => g.label + " " + g.count).join(" / ") || "索引文件无变化")}</summary>${affected ? note(E(affected)) : ""}${d.groups.map((g) => `<h4>${E(g.label)} · ${g.count}</h4>${g.paths.map((f) => `<p><code>${E(f)}</code></p>`).join("")}${g.count > g.paths.length ? "仅显示前 12 项" : ""}`).join("")}</details>`;
+    })
+    .join("");
   return (
     head +
     (p.source === "手动填写" ? "" : citation("用途", 0)) +
@@ -119,6 +126,7 @@ function projectOverview(result) {
       "架构",
     ) +
     section("尚未完成", doc["尚未完成"]) +
+    changes +
     history
   );
 }
@@ -296,7 +304,7 @@ function noteCard(item, index) {
     item.stale ? "超过 90 天，建议复核" : "",
     item.similar.length ? "相近条目 #" + item.similar.join("、#") : "",
   ].filter(Boolean);
-  return `<article class="pkCard"><h3><small>${E(heading ? category : "项目知识")}</small>${E(heading ? name.join("·") : "条目 #" + item.id)}</h3><p>${E(heading ? parts.join("：") : item.body)}</p><div class="between"><small>${E(tags.join(" · "))}</small>${btn("依据与版本", "pkDetail:" + index, "link")}</div></article>`;
+  return `<article class="pkCard"><h3><small>${E(heading ? category : "项目知识")}</small>${E(heading ? name.join("·") : "条目 #" + item.id)}</h3><p>${E(heading ? parts.join("：") : item.body)}</p><div class="between"><small>${E(tags.join(" · "))}</small><div class="row wrap">${item.similar.length ? btn("对照原文", "pkCompare:" + index, "link") : ""}${btn("依据与版本", "pkDetail:" + index, "link")}</div></div></article>`;
 }
 async function loadProject() {
   const search = $("pkFind");
@@ -402,11 +410,19 @@ async function loadProject() {
       return;
     }
     projectNotes = result.items;
-    const cards = (active) =>
+    const category = (r) =>
+      r.evidence_label?.startsWith("需求记录")
+        ? "需求"
+        : r.evidence_label?.startsWith("决策依据")
+          ? "决策"
+          : r.body.startsWith("开发经验·")
+            ? "经验"
+            : "其他";
+    const cards = (active, accept = () => true) =>
       projectNotes
-        .map((r, i) => (r.active === active ? noteCard(r, i) : ""))
+        .map((r, i) => (r.active === active && accept(r) ? noteCard(r, i) : ""))
         .join("");
-    const retired = cards(false);
+
     const brief = result.brief
       .map(
         (x) =>
@@ -419,7 +435,24 @@ async function loadProject() {
       )
       .join("");
 
-    box.innerHTML = `<div class="between"><strong>项目共识 · ${E(result.status)}</strong>${btn("如何积累知识？", "pkHelp", "link")}</div>${brief || "<p>累积两条以上知识后，在项目会话发送「整合项目知识」。</p>"}<details ${brief ? "" : "open"}><summary>原始条目与历史</summary>${cards(true) || "<p>暂无生效的知识。可以在该项目的 Codex 会话发送「复盘项目历史」。</p>"}${retired ? "<details><summary>已停用</summary>" + retired + "</details>" : ""}</details>`;
+    box.innerHTML = `<div class="between"><strong>项目共识 · ${E(result.status)}</strong>${btn("如何积累知识？", "pkHelp", "link")}</div>${brief || "<p>累积两条以上知识后，在项目会话发送「整合项目知识」。</p>"}<div class="row wrap gap"><select id="pkCategory" aria-label="按笔记分类筛选">${["全部", "需求", "决策", "经验", "其他", "相近", "已停用"].map((x) => `<option>${x}</option>`).join("")}</select><input id="pkNoteSearch" type="search" aria-label="搜索项目笔记" placeholder="搜索主题、正文或编号"><small id="pkCount"></small></div><div id="pkResults"></div>`;
+    function filterNotes() {
+      const kind = $("pkCategory").value,
+        term = $("pkNoteSearch").value.trim().toLowerCase();
+      const accept = (r) =>
+        (kind === "全部" ||
+          kind === "已停用" ||
+          category(r) === kind ||
+          (kind === "相近" && r.similar.length)) &&
+        (r.body + " #" + r.id).toLowerCase().includes(term);
+      const html = cards(kind !== "已停用", accept);
+      $("pkResults").innerHTML = html || "<p>没有匹配的笔记。</p>";
+      $("pkCount").textContent =
+        $("pkResults").querySelectorAll("article").length + " 条";
+    }
+    $("pkCategory").onchange = filterNotes;
+    $("pkNoteSearch").oninput = filterNotes;
+    filterNotes();
   } catch (e) {
     box.textContent = e.message;
   }
@@ -447,12 +480,32 @@ async function projectAction(key, n) {
   const [index, version] = n.split("-");
   const item = projectNotes[index],
     scope = taskScope;
+  if (key === "pkCompare") {
+    const rows = [
+      item,
+      ...projectNotes.filter((x) => item.similar.includes(x.id)),
+    ];
+    return dialog(
+      "相近笔记对照",
+      "<p>相似内容可能表达不同约束，原文均已保留。</p>" +
+        rows
+          .map(
+            (x) =>
+              `<article class="pkCard"><small>#${x.id} · ${E(x.origin)} · v${x.version}</small><p>${E(x.body)}</p></article>`,
+          )
+          .join(""),
+      "",
+    );
+  }
   if (key === "pkDetail") {
     const evidence = item.sources
-      .map((s, j) =>
-        s.origin === "会话复盘"
-          ? btn("查看原话 " + (j + 1), "pkSource:" + index + "-" + j)
-          : E(s.origin),
+      .map(
+        (s, j) =>
+          `<p>${
+            s.origin === "会话复盘"
+              ? btn("查看原话 " + (j + 1), "pkSource:" + index + "-" + j)
+              : E(s.origin)
+          } <small>${E([s.period, timeLabel(s.at * 1000)].filter(Boolean).join(" · "))}</small></p>`,
       )
       .join(" ");
     dialog(

@@ -40,8 +40,22 @@ def entries(db: Connection, scope: str) -> list[dict[str, Any]]:
                 (ref,),
             )
         ]
+        last_change = versions[0]["at"] if versions else None
+        for entry in evidence:
+            entry["period"] = (
+                "早于当前版本"
+                if last_change and entry["at"] < last_change
+                else "与版本切换同秒，归属待核对"
+                if last_change and entry["at"] == last_change
+                else "版本切换后"
+                if last_change
+                else ""
+            )
         origin = (
-            "手动维护"
+            "AI 后台整理"
+            if body.startswith("需求与决策·会话整理：")
+            and any(e["origin"] == "AI 整理" for e in evidence)
+            else "手动维护"
             if not sid.startswith("auto:")
             else evidence[0]["origin"]
             if evidence

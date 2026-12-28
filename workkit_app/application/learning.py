@@ -291,7 +291,9 @@ def execute(db, manual=False):
     for uid, s, name, raw, num in db.execute(
         "select id,scope,name,items,children from learn_queue where state='pending' order by at desc"
     ):
-        if not manual and (group not in (None, s) or not name or not automatic_allowed(db, cfg, s)):
+        if batch and (group != s or not name or not next(iter(batch.values()))["hint"]):
+            continue
+        if not manual and (not name or not automatic_allowed(db, cfg, s)):
             continue
         group = s
         items = json.loads(raw)
@@ -326,7 +328,7 @@ def execute(db, manual=False):
         db.execute("begin immediate")
         if not manual and not automatic_allowed(db, options(db), group):
             return
-        if not manual and any(
+        if any(
             not db.execute(
                 "select 1 from learn_queue where id=? and state='pending' and scope=? and name=?",
                 (uid, group, item["hint"]),
@@ -464,6 +466,21 @@ def generate_overview(db):
             return OVERVIEW_WAIT
         sid = "worker." + scope
         with db:
+            db.execute("begin immediate")
+            latest = options(db)
+            if not automatic_allowed(db, latest, scope) or not latest.get("portraits"):
+                continue
+            if today(db) + 27000 > latest["budget"]:
+                return OVERVIEW_WAIT
+            if (
+                now - read(db, key, 0) < 86400
+                or portrait.read(db, scope)
+                or db.execute(
+                    "select 1 from repo_files where scope=? and kind='项目概览'", (scope,)
+                ).fetchone()
+            ):
+                continue
+            model = latest["model"]
             stamp = portrait.revision(db, scope)
             prompt = portrait.request(db, scope, sid, str(now))
             if not prompt:
@@ -471,7 +488,7 @@ def generate_overview(db):
             write(db, key, now)
             write(db, "overview_next", False)
         try:
-            message, usage, error = adapter.complete(prompt, cfg["model"])
+            message, usage, error = adapter.complete(prompt, model)
         except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired):
             message, usage, error = "", {}, "概览生成失败"
         with db:
@@ -492,7 +509,7 @@ def generate_overview(db):
                 "insert into learn_usage(day,model,created,inputs,cached,outputs,batch,status) values(?,?,?,?,?,?,?,?)",
                 (
                     date.today().isoformat(),
-                    cfg["model"] or "Codex 默认",
+                    model or "Codex 默认",
                     now,
                     usage.get("input_tokens", 0),
                     usage.get("cached_input_tokens", 0),
