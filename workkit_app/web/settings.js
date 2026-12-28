@@ -351,7 +351,7 @@ function projectUsage(rows, total) {
     .sort((a, b) => b.tokens - a.tokens);
   if (!groups.length) return "";
   return panel(
-    "按工作目录查看用量",
+    "按项目归属查看用量",
     "<p>近 " +
       days +
       " 天 · 输入与输出合计，包含缓存。</p>" +

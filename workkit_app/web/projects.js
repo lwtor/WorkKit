@@ -1,15 +1,61 @@
-let projectTab = "repo",
+let selectedWorkspace = "",
+  projectTab = "repo",
   projectNotes = [];
+function attributionRow(s) {
+  const i = data.sessions.indexOf(s);
+  return `<article class="pkCard"><div class="between wrap"><strong>${E(s.project)} · ${E(s.key.slice(0, 6))}</strong>${pill(s.reason, "neutral")}</div><div class="between wrap"><small>${E(timeLabel(s.updated * 1000))}</small><div class="row wrap">${btn("预览", "past:" + i, "link")}${btn("调整归属", "pkMove:" + i, "thin")}</div></div></article>`;
+}
+function attributionDialog(s) {
+  const options = data.projects
+    .map(
+      (p) =>
+        `<option value="${E(p.scope)}" ${s.assigned && s.scope === p.scope ? "selected" : ""}>${E(p.name)}</option>`,
+    )
+    .join("");
+  dialog(
+    "调整会话归属",
+    note(s.project + " · " + s.reason) +
+      `<label>目标项目<select id="pkTarget"><option value="auto">恢复自动识别</option><option value="" ${s.manual && !s.assigned ? "selected" : ""}>保持未归属</option>${options}</select></label>` +
+      note(
+        "仅修改本机会话关联和后续记忆范围。已有任务、笔记和原始对话保留在原处。",
+      ),
+    btn("保存归属", "pkSave", "primary"),
+    async () => {
+      const scope = $("pkTarget").value;
+      await api("session-project", { key: s.key, scope });
+      $("modal").close();
+      if (scope && scope !== "auto") {
+        taskScope = scope;
+        projectTab = "sessions";
+      }
+      await refresh();
+    },
+  );
+}
 function projectView() {
   const stats = (s) => data.projectInfo?.[s] || {};
+  const pending = data.sessions.filter((s) => !s.assigned);
+  const count = (s) =>
+    data.sessions.filter((r) => r.assigned && r.scope === s).length;
   const projects = [...data.projects].sort(
-    (a, b) => (stats(b.scope).notes || 0) - (stats(a.scope).notes || 0),
+    (a, b) =>
+      count(b.scope) - count(a.scope) ||
+      (stats(b.scope).notes || 0) - (stats(a.scope).notes || 0),
   );
   const selected = projects.find((p) => p.scope === taskScope) || projects[0];
   const header = title(
-    "查看项目决策、代码入口和相关会话。",
-    btn("流程记录", "go:flows", "link") + btn("全部任务", "pkTab:all"),
+    `${projects.length} 个项目 · 已关联 ${data.sessions.length - pending.length} 份会话`,
+    btn("未归属 " + pending.length, "pkTab:pending", "link") +
+      btn("流程记录", "go:flows", "link") +
+      btn("全部任务", "pkTab:all"),
   );
+  if (projectTab === "pending")
+    return (
+      header +
+      btn("返回项目", "pkTab:repo") +
+      note("没有可靠依据的会话保留在此，选择项目后可随时恢复自动识别。") +
+      (pending.map(attributionRow).join("") || blank("全部会话均已关联"))
+    );
   if (projectTab === "all") {
     taskScope = "";
     return (
@@ -20,12 +66,14 @@ function projectView() {
   }
   if (!selected) return header + btn("查看创建方法", "prompts");
   taskScope = selected.scope;
-  const sessions = data.sessions.filter((s) => s.scope === taskScope);
+  const sessions = data.sessions.filter(
+    (s) => s.assigned && s.scope === taskScope,
+  );
   const info = stats(taskScope);
   const list = projects
     .map(
       (p) =>
-        `<button data-a="pkSelect:${E(p.scope)}" aria-pressed="${p === selected}"><b>${E(Array.from(p.name)[0]?.toUpperCase() || "·")}</b><span>${E(p.name)}</span></button>`,
+        `<button data-workspace="${E(p.workspace || "本地项目")}" data-a="pkSelect:${E(p.scope)}" aria-pressed="${p === selected}"><b>${E(Array.from(p.name)[0]?.toUpperCase() || "·")}</b><span>${E(p.name)}</span><small style="margin-left:auto">${count(p.scope)}</small></button>`,
     )
     .join("");
   const tabs = [
@@ -51,16 +99,11 @@ function projectView() {
     body =
       (group ? btn("整理历史会话", "scan:" + group) : "") +
       (related ? btn("同仓库会话", "repoScan:" + repo, "link") : "") +
-      (sessions
-        .map(
-          (s) =>
-            `<div class="between kv">${E(timeLabel(s.updated * 1000))}${btn("预览", "past:" + data.sessions.indexOf(s), "thin")}</div>`,
-        )
-        .join("") || "暂无关联会话");
+      (sessions.map(attributionRow).join("") || "暂无关联会话");
   return (
     header +
-    `<div class="pk"><div class="pkList"><input id="pkFind" aria-label="筛选项目" placeholder="搜索 ${projects.length} 个项目">${list}</div><select id="taskScope" aria-label="选择项目">${projects.map((p) => `<option value="${E(p.scope)}" ${selected === p ? "selected" : ""}>${E(p.name)}</option>`).join("")}</select>
-<div class="pkMain"><div class="pkHero"><div class="between"><h2>${E(selected.name)}</h2><div class="row wrap">${btn("修改显示名", "projectLabel", "link")}${btn("新建任务", "createtask:project-" + taskScope, "primary")}</div></div><div class="pkTabs">${tabs}</div></div>${body}</div></div>`
+    `<div class="pk"><div class="pkList"><select id="pkWorkspace" aria-label="工作空间" style="width:100%;margin-bottom:8px"><option value="">全部工作空间</option>${[...new Set(projects.flatMap((p) => (p.workspace || "本地项目").split(" · ")))].map((n) => `<option>${E(n)}</option>`).join("")}</select><input id="pkFind" aria-label="筛选项目" placeholder="搜索 ${projects.length} 个项目">${list}</div><select id="taskScope" aria-label="选择项目">${projects.map((p) => `<option value="${E(p.scope)}" ${selected === p ? "selected" : ""}>${E(p.name)}</option>`).join("")}</select>
+<div class="pkMain"><div class="pkHero"><div class="between"><h2>${E(selected.name)}</h2><div class="row wrap">${btn("修改显示名", "projectLabel", "link")}${btn("新建任务", "createtask:project-" + taskScope, "primary")}</div></div><small style="overflow-wrap:anywhere">${E(selected.workspace || "本地项目")} · ${E(selected.folder || selected.name)}${selected.repository ? " · Git " + E(selected.repository.slice(0, 10)) : ""}</small><div class="pkTabs">${tabs}</div></div>${body}</div></div>`
   );
 }
 function noteCard(item, index) {
@@ -85,11 +128,26 @@ async function loadProject() {
         .querySelectorAll("button")
         .forEach(
           (b) =>
-            (b.hidden = !b
-              .querySelector("span")
-              .textContent.toLowerCase()
-              .includes(search.value.trim().toLowerCase())),
+            (b.hidden =
+              ($("pkWorkspace").value &&
+                !b.dataset.workspace
+                  .split(" · ")
+                  .includes($("pkWorkspace").value)) ||
+              !b
+                .querySelector("span")
+                .textContent.toLowerCase()
+                .includes(search.value.trim().toLowerCase())),
         );
+  if (search) {
+    const select = $("pkWorkspace");
+    if (Array.from(select.options).some((o) => o.value === selectedWorkspace))
+      select.value = selectedWorkspace;
+    select.onchange = () => {
+      selectedWorkspace = select.value;
+      search.oninput();
+    };
+    search.oninput();
+  }
   const box = $("projectBody");
   if (!box) return;
   try {
@@ -182,6 +240,8 @@ async function loadProject() {
   }
 }
 async function projectAction(key, n) {
+  if (key === "pkMove") return attributionDialog(data.sessions[Number(n)]);
+  if (key === "pkSave") return dialogFn();
   if (key === "pkSelect" || key === "pkTab") {
     if (key === "pkSelect") {
       taskScope = n;

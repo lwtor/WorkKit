@@ -1,4 +1,4 @@
-"""Read Codex project names and primary roots only. Never open its state for writing."""
+"""Read Codex project names and all roots only. Never open its state for writing."""
 
 import json
 import re
@@ -33,7 +33,7 @@ def registered(home: Path) -> list[tuple[str, str]] | None:
             ) as db:
                 db.execute("pragma trusted_schema=off")
                 rows = db.execute("""select p.name,r.path from projects p join project_roots r
-                   on p.id=r.project_id and r.position=0 order by p.position,p.id""")
+                   on p.id=r.project_id order by p.position,p.id,r.position""")
                 return [(name.strip(), path) for name, path in rows if valid(name, path)]
     except (sqlite3.Error, OSError, ValueError):
         pass
@@ -51,8 +51,10 @@ def registered(home: Path) -> list[tuple[str, str]] | None:
             if not isinstance(row, dict):
                 continue
             paths = row.get("rootPaths")
-            if isinstance(paths, list) and paths and valid(row.get("name"), paths[0]):
-                result.append((row["name"].strip(), paths[0]))
+            if isinstance(paths, list):
+                for path in paths:
+                    if valid(row.get("name"), path):
+                        result.append((row["name"].strip(), path))
         return result
     except (OSError, ValueError, KeyError, TypeError, RecursionError):
         return None

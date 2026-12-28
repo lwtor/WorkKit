@@ -20,6 +20,16 @@ SKIP = re.compile(
 )
 
 
+def recorded_scope(
+    db: Connection, cwd: str, file: Path, resolve: Callable[[Connection, str], str]
+) -> str:
+    from workkit_app.application.sessions import session_scope
+    from workkit_app.infrastructure.attribution import thread_id
+
+    sid = thread_id(file)
+    return session_scope(db, cwd, sid) if sid else resolve(db, cwd)
+
+
 def evidence(
     db: Connection, scope: str, home: Path, resolve: Callable[[Connection, str], str], budget: int
 ) -> dict[str, str]:
@@ -30,7 +40,7 @@ def evidence(
     for meta, file, cwd in discover(home):
         if time.monotonic() > end or size > 64 * 1024 * 1024:
             break
-        if resolve(db, cwd) != scope:
+        if recorded_scope(db, cwd, file, resolve) != scope:
             continue
         try:
             size += file.stat().st_size
@@ -83,7 +93,7 @@ def original(
         return ""
     end = time.monotonic() + 1.5
     for meta, file, cwd in discover(home):
-        if time.monotonic() > end or resolve(db, cwd) != scope:
+        if time.monotonic() > end or recorded_scope(db, cwd, file, resolve) != scope:
             continue
         try:
             for text in user_messages(file):

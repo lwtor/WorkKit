@@ -205,7 +205,7 @@ def state(db):
         memoryTotal=recent["total"],
         distillation=knowledge.summary(db),
         shares=shares,
-        stats=METER.refresh(),
+        stats=METER.refresh(sessions=sessions),
         job=JOB,
         hooks=hooks(),
         skills=[dict(key=k, intro=head(p), **profiles.get(k, {})) for k, p in skills().items()],
@@ -256,6 +256,7 @@ LOCAL_ACTIONS = {
     "knowledge-list",
     "repo-list",
     "distill-preview",
+    "session-project",
     "project-label",
     "history-scan",
     "history-preview",
@@ -332,6 +333,8 @@ def action(db, d):
         from workkit_app.application.packages import preview_changes
 
         return preview_changes(wk.HOME, key, d.get("old"), d.get("new"))
+    if op == "session-project":
+        return project_names.assign(db, CODEX, d)
     if op == "project-label":
         return project_names.set_label(db, CODEX, d)
     if op == "history-scan":

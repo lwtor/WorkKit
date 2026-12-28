@@ -92,7 +92,9 @@ def review(db: Connection, home: Path, key: str, selected: object = None) -> dic
             break
     else:
         raise ValidationError("找不到会话，请刷新")
-    scope = wk.project_scope(db, cwd)
+    from workkit_app.application.projects import resolve_session
+
+    scope = resolve_session(db, home, key, cwd)
     task = wk.digest("history:" + key + scope)[:32]
     items = {}
     preview = []
@@ -127,7 +129,7 @@ def review(db: Connection, home: Path, key: str, selected: object = None) -> dic
     if len(titles) > 1:
         raise ValidationError("每个会话只能选择一个任务标题")
     db.execute("begin immediate")
-    if wk.project_scope(db, cwd) != scope:
+    if resolve_session(db, home, key, cwd) != scope:
         raise ValidationError("项目映射已变化，请重新预览")
     existing = tasks.title(db, scope, task).fetchone()
     if titles and existing and existing[0] != titles[0]:

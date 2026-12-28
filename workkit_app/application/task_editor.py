@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 from sqlite3 import Connection
 
-from workkit_app.application import history, projects, sessions
+from workkit_app.application import projects, sessions
 from workkit_app.diagnostics import ValidationError
 from workkit_app.infrastructure.persistence import task_repository as tasks
 
@@ -36,9 +36,9 @@ def create(db: Connection, home: Path, request: dict[str, object]) -> dict[str, 
             if not projects.known_scope(db, home, scope):
                 raise ValidationError("项目已移除，请刷新后重新选择")
         else:
-            for meta, _, cwd in history.discover(home):
+            for meta in projects.workspace_index(db, home)[0]:
                 if meta["group"] == group:
-                    scope = sessions.project_scope(db, cwd)
+                    scope = meta["scope"]
                     break
             else:
                 raise ValidationError("找不到该目录，请刷新后重新选择")

@@ -435,6 +435,32 @@ def project_scope(db: sqlite3.Connection, path: str | Path) -> str:
     )
 
 
+def binding_key(cwd: str, sid: str) -> str:
+    return "local.session.project." + digest(directory_id(cwd) + ":" + sid)
+
+
+def session_scope(db: sqlite3.Connection, cwd: str, sid: str) -> str:
+    entry = db.execute(
+        "select value from sync_config where key=?", (binding_key(cwd, sid),)
+    ).fetchone()
+    if entry and not entry[0]:
+        return digest("isolated:" + binding_key(cwd, sid))
+    if entry is None:
+        entry = db.execute(
+            "select value from sync_config where key=?", ("auto." + binding_key(cwd, sid),)
+        ).fetchone()
+    if (
+        entry
+        and entry[0]
+        and not db.execute(
+            "select 1 from sync_config where key in (?,?)",
+            ("local.exclude." + entry[0], "local.archived." + entry[0]),
+        ).fetchone()
+    ):
+        return str(entry[0])
+    return project_scope(db, cwd)
+
+
 def context_budget(db: sqlite3.Connection) -> int:
     mode = db.execute("select value from sync_config where key='mode'").fetchone()
     return LIMITS.get(mode[0] if mode else os.getenv("WORKKIT_MODE", "balanced"), 3000)
@@ -444,9 +470,10 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
     e = d["hook_event_name"]
     if not d.get("cwd") or not d.get("session_id"):
         return {}
-    w = project_scope(db, d["cwd"])
+    w = session_scope(db, d["cwd"], d["session_id"])
+    same_directory = w == project_scope(db, d["cwd"])
     s = digest(w + d["session_id"])
-    if e == "SessionStart":
+    if e == "SessionStart" and same_directory:
         repo_knowledge.refresh(db, w, d["cwd"])
     if e == "UserPromptSubmit":
         wait_peer(db, d, w)
@@ -455,7 +482,8 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
             prompt.rstrip("。？") in code_guides.AUTO
             and synthesis.get(db, "local.distill.off." + w) != "1"
         ):
-            repo_knowledge.refresh(db, w, d["cwd"], explicit=True)
+            if same_directory:
+                repo_knowledge.refresh(db, w, d["cwd"], explicit=True)
     t = d.get("turn_id") or ""
     with db:
         db.execute(
@@ -581,7 +609,8 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
                 (scope, "policy", body),
             ).fetchone():
                 save(db, scope, "policy", "pref", body)
-                review_habit.observe(db, scope, d["cwd"], body)
+                if same_directory:
+                    review_habit.observe(db, scope, d["cwd"], body)
             return {}
         if "不要保存" in p or "不要记录" in p or PRIVATE.search(p):
             return {}
@@ -618,12 +647,12 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
             )
             task = None
             if not (PRIVATE.search(p) or TRANSFORM.search(p) or records):
-                evidence = knowledge.lookup(db, w, d["cwd"], p)
+                evidence = knowledge.lookup(db, w, d["cwd"], p, include_files=same_directory)
                 if knowledge.BRIEF.search(p) or knowledge.LOOKUP.fullmatch(p):
                     parts = evidence + parts
                 else:
                     parts.extend(evidence)
-                hint = review_habit.suggest(db, w, d["cwd"], p)
+                hint = review_habit.suggest(db, w, d["cwd"], p) if same_directory else ""
                 if hint:
                     parts.insert(0, hint)
                     if hint == review_habit.HINT:

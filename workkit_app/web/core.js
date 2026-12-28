@@ -105,7 +105,7 @@ let data,
 const pages = {
   home: ["工作台", "home"],
   memory: ["记忆中心", "brain"],
-  tasks: ["项目任务", "flow"],
+  tasks: ["项目中心", "flow"],
   flows: ["流程记录", "chart"],
   assets: ["能力库", "cube"],
   skills: ["本机技能", "skill"],

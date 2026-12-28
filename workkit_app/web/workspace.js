@@ -2,7 +2,7 @@ function sectionLinks(key) {
   if (!data.localOnly) return "";
   const groups = [
     [
-      ["tasks", "项目任务"],
+      ["tasks", "项目中心"],
       ["flows", "流程记录"],
     ],
     [

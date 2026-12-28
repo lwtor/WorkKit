@@ -535,6 +535,14 @@ def main():
                 with db:
                     setcfg(db, "update_error", type(exc).__name__)
         try:
+            if cmd == "worker":
+                from workkit_app.application.projects import refresh_bindings
+                from workkit_app.paths import codex_home
+
+                try:
+                    refresh_bindings(db, codex_home())
+                except (OSError, sqlite3.Error, ValueError):
+                    print("WorkKit: local project index unavailable", file=sys.stderr)
             if cmd == "worker" and cfg(db, "sync_pause") == "1":
                 return
             tick(db)

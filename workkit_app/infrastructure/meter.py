@@ -18,11 +18,17 @@ class Meter:
         self.lock = threading.Lock()
         self.files = {}
         self.report = {"days": [], "ready": False, "files": 0}
+        self.groups = {}
         self.last = 0
         self.encoder = None
         self.started = False
 
-    def refresh(self, *, rebuild=False):
+    def refresh(self, *, rebuild=False, sessions=None):
+        if sessions is not None:
+            current = {s["key"]: s["group"] for s in sessions}
+            if current != self.groups:
+                self.groups = current
+                self.last = 0
         if (rebuild or time.monotonic() - self.last > 45) and self.lock.acquire(False):
             if rebuild:
                 self.files.clear()
@@ -42,6 +48,7 @@ class Meter:
                     self.encoder = tiktoken.get_encoding("o200k_base")
                 except Exception:
                     self.encoder = None
+            groups = self.groups
             today = date.today()
             days = {
                 str(today - timedelta(days=i)): collections.Counter() for i in reversed(range(30))
@@ -67,6 +74,7 @@ class Meter:
                         header = read_header(self.home, f)
                         entry = {
                             "offset": 0,
+                            "key": header[0]["key"] if header else None,
                             "group": header[0]["group"] if header else "unknown",
                             "invalid": 0,
                             "last": None,
@@ -112,7 +120,7 @@ class Meter:
                             days[k].update(c)
                             if c["calls"]:
                                 days[k]["sessions"] += 1
-                                group = by_group[entry["group"]][k]
+                                group = by_group[groups.get(entry["key"], entry["group"])][k]
                                 for field in ("input", "output", "cached", "calls"):
                                     group[field] += c[field]
                 except OSError:

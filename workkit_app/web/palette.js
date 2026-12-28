@@ -80,7 +80,7 @@ function openPalette() {
     for (const p of data.projects) {
       if (hit(p.name))
         items.push([
-          "项目任务",
+          "项目中心",
           p.name,
           () => dispatch("projectTasks:project-" + p.scope),
         ]);

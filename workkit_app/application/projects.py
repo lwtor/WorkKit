@@ -1,21 +1,36 @@
 """Map known workspaces to UI labels without changing project bindings."""
 
+import os
 from collections import Counter
+from functools import lru_cache
 from pathlib import Path
 from sqlite3 import Connection
 from typing import Any
 
 from workkit_app.application import sessions as wk
 from workkit_app.diagnostics import ValidationError
+from workkit_app.infrastructure.attribution import evidence, normalized, thread_id
 from workkit_app.infrastructure.codex_projects import registered
-from workkit_app.infrastructure.repository_identity import root_for
+from workkit_app.infrastructure.repository_identity import repository_key, root_for
 from workkit_app.infrastructure.transcripts import discover
 
 PREFIX = "local.project.label."
 
 
+@lru_cache(maxsize=256)
+def cached_origin(folder: str, version: int) -> str | None:
+    return repository_key(folder)
+
+
+def origin(folder: Path) -> str | None:
+    try:
+        return cached_origin(str(folder), (folder / ".git/config").stat().st_mtime_ns)
+    except OSError:
+        return repository_key(str(folder)) if (folder / ".git").is_file() else None
+
+
 def workspace_index(
-    db: Connection, home: Path
+    db: Connection, home: Path, bindings: dict[str, str] | None = None
 ) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
     """Resolve directories once per snapshot. Explicit aliases take precedence."""
     hidden = {
@@ -25,39 +40,185 @@ def workspace_index(
         )
     }
     catalog = registered(home)
-    aliases: dict[str, str] = {}
-    for name, path in catalog or []:
-        aliases.setdefault(wk.project_scope(db, path), name)
+    rows = discover(home)
     explicit = {
         scope: name for name, scope in db.execute("select alias,scope from projects order by alias")
     }
-    for scope, name in explicit.items():
-        aliases.setdefault(scope, name)
-    scopes: dict[str, str] = {}
-    sessions: list[dict[str, Any]] = []
+    aliases: dict[str, str] = {}
+    spaces: dict[str, list[str]] = {}
+    candidates: dict[str, Path] = {}
+    containers = set()
+    primary: dict[str, str] = {}
+    for n, d in catalog or []:
+        primary.setdefault(n, normalized(d))
+    for name, path in catalog or []:
+        folder = Path(path)
+        candidates[normalized(path)] = folder
+        if folder.is_dir() and not root_for(path) and folder.parent != folder:
+            try:
+                for child in folder.iterdir():
+                    if (
+                        child.name.startswith(".")
+                        or child.is_symlink()
+                        or getattr(child, "is_junction", lambda: False)()
+                    ):
+                        continue
+                    if (child / ".git").exists():
+                        candidates[normalized(str(child))] = child
+                        containers.add(normalized(path))
+            except OSError:
+                continue
+    for cwd in sorted({c for _, _, c in rows}):
+        root = root_for(cwd)
+        if root and (catalog is not None or origin(root)):
+            candidates[normalized(str(root))] = root
     roots: dict[str, str] = {}
+    repos: dict[str, str] = {}
+    for path, folder in sorted(
+        candidates.items(), key=lambda pair: pair[0] not in primary.values()
+    ):
+        scope = wk.project_scope(db, folder)
+        if (
+            scope in hidden
+            or wk.directory_id(folder) in hidden
+            or (path in containers and scope not in explicit)
+        ):
+            continue
+        options = [n for n, d in catalog or [] if normalized(d) == path and primary[n] == path]
+        aliases.setdefault(scope, explicit.get(scope, options[0] if options else folder.name))
+        roots[path] = scope
+        groups = spaces.setdefault(scope, [])
+        for n, d in catalog or []:
+            if (
+                path == normalized(d) or path.startswith(normalized(d) + os.sep)
+            ) and n not in groups:
+                groups.append(n)
+        if (folder / ".git").exists():
+            repo = origin(folder)
+            if repo:
+                repos[scope] = repo
+    aliases.update(explicit)
+    sessions: list[dict[str, Any]] = []
     origins: dict[str, set[str]] = {}
-    for meta, _, cwd in discover(home):
-        if cwd not in scopes:
-            scopes[cwd] = wk.project_scope(db, cwd)
-        scope = scopes[cwd]
+    by_thread: dict[str, dict[str, Any]] = {}
+    ordered = tuple(sorted(roots, key=len, reverse=True))
+    seen: dict[str, tuple[str, Path | None]] = {}
+    evidence_cache: dict[str, Any] = {}
+    if bindings is not None:
+        import json
+
+        old = db.execute(
+            "select value from sync_config where key='local.project.evidence.v1'"
+        ).fetchone()
+        try:
+            cached = json.loads(old[0]) if old else {}
+        except ValueError:
+            cached = {}
+        root_key = wk.digest(json.dumps(ordered))
+    for meta, file, cwd in rows:
+        if cwd not in seen:
+            seen[cwd] = (wk.project_scope(db, cwd), root_for(cwd))
+        scope, root = seen[cwd]
         if scope in hidden or wk.directory_id(cwd) in hidden:
             continue
-        if catalog is None:
-            aliases.setdefault(scope, meta["project"])
-        if cwd not in roots:
-            root = root_for(cwd)
-            roots[cwd] = wk.directory_id(root) if root else ""
-        checkout = roots[cwd]
+        checkout = wk.directory_id(root) if root else ""
         if checkout and "repository" in meta:
             origins.setdefault(checkout, set()).add(meta["repository"])
-        sessions.append(dict(meta, scope=scope, checkout=checkout))
+        if bindings is None:
+            sid, parent, hits = evidence(file, ordered)
+        else:
+            stat = file.stat()
+            token = wk.digest(f"{root_key}:{meta['key']}:{stat.st_size}:{stat.st_mtime_ns}")
+            try:
+                sid, parent, counts = cached[token]
+                if not isinstance(sid, str) or not isinstance(parent, str):
+                    raise ValueError
+                hits = {ordered[int(i)]: int(v) for i, v in counts.items()}
+            except (KeyError, IndexError, TypeError, AttributeError, ValueError):
+                sid, parent, hits = evidence(file, ordered)
+            evidence_cache[token] = [
+                sid,
+                parent,
+                {str(ordered.index(k)): v for k, v in hits.items()},
+            ]
+        manual = db.execute(
+            "select value from sync_config where key=?", (wk.binding_key(cwd, sid or meta["key"]),)
+        ).fetchone()
+        reason = ""
+        target = ""
+        direct = roots.get(normalized(cwd))
+        repo = meta.get("repository")
+        matches = {k for k, v in repos.items() if v == repo}
+        local = roots.get(normalized(str(root))) if root else None
+        scores: Counter[str] = Counter()
+        for path, count in hits.items():
+            scores[roots[path]] += count
+        if manual:
+            target = manual[0] if manual[0] in aliases and manual[0] not in hidden else ""
+            reason = "手动指定" if target else "手动分离"
+        elif scope in explicit:
+            target, reason = scope, "已登记目录"
+        elif len(scores) > 1 or (local and scores and local not in scores):
+            reason = "涉及多个项目"
+        elif repo and local and repos.get(local, repo) != repo:
+            reason = "仓库来源已变化"
+        elif local:
+            target, reason = local, "Git 工作目录"
+        elif repo and scores and any(t in repos and repos[t] != repo for t in scores):
+            reason = "远端与操作项目不同"
+        elif len(matches) == 1:
+            target, reason = next(iter(matches)), "Git 远端匹配"
+        elif scores and max(scores.values()) >= 2:
+            target, reason = next(iter(scores)), "命令目录或文件修改"
+        elif direct:
+            target, reason = direct, "工作空间目录"
+        elif catalog is None:
+            aliases.setdefault(scope, meta["project"])
+            target, reason = scope, "会话目录"
+        row: dict[str, Any] = dict(
+            meta,
+            scope=target or scope,
+            checkout=checkout,
+            reason=reason,
+            assigned=bool(target),
+            parent=parent,
+            binding=wk.binding_key(cwd, sid or meta["key"]),
+            manual=bool(manual),
+        )
+        if sid:
+            by_thread[sid] = row
+        sessions.append(row)
     for row in sessions:
+        ancestor = by_thread.get(row["parent"])
+        for _ in range(8):
+            if not ancestor or ancestor["reason"]:
+                break
+            ancestor = by_thread.get(ancestor["parent"])
+        if not row["reason"] and ancestor and ancestor["assigned"]:
+            row.update(scope=ancestor["scope"], assigned=True, reason="继承主会话")
+    for row in sessions:
+        row.pop("parent")
+        if not row["reason"]:
+            row["reason"] = "证据不足"
+        binding = row.pop("binding")
+        if row["assigned"] and row["reason"] != "会话目录":
+            row["group"] = wk.digest("project:" + row["scope"])[:12]
+        elif not row["assigned"] and row["reason"] != "证据不足":
+            row["scope"] = wk.digest("isolated:" + binding)
+            row["group"] = row["scope"][:12]
+        if (
+            bindings is not None
+            and not row["manual"]
+            and (row["assigned"] or row["reason"] != "证据不足")
+        ):
+            bindings["auto." + binding] = row["scope"]
         root_id = row.pop("checkout")
+        if row["assigned"] and row["scope"] in repos:
+            row.setdefault("repository", repos[row["scope"]])
         if root_id and "repository" not in row:
-            matches = origins.get(root_id, set())
-            if len(matches) <= 1:
-                row["repository"] = next(iter(matches), "local-" + root_id)
+            found = origins.get(root_id, set())
+            if len(found) <= 1:
+                row["repository"] = next(iter(found), "local-" + root_id)
     labels = {
         k[len(PREFIX) :]: v
         for k, v in db.execute(
@@ -74,8 +235,17 @@ def workspace_index(
     ]
     for project in projects:
         scope = project["scope"]
+        if spaces.get(scope):
+            project["workspace"] = " · ".join(spaces[scope])
+        folders = [Path(d).name for d, t in roots.items() if t == scope]
+        if folders:
+            project["folder"] = " · ".join(folders)
+        if scope in repos:
+            project["repository"] = repos[scope]
         if scope in labels:
             project["custom"] = labels[scope]
+    if bindings is not None:
+        bindings["local.project.evidence.v1"] = json.dumps(evidence_cache)
     return sessions, projects
 
 
@@ -114,3 +284,44 @@ def set_label(db: Connection, home: Path, request: dict[str, Any]) -> dict[str, 
         else:
             db.execute("delete from sync_config where key=?", (PREFIX + scope,))
     return dict(ok=True)
+
+
+def refresh_bindings(db: Connection, home: Path) -> int:
+    bindings: dict[str, str] = {}
+    workspace_index(db, home, bindings)
+    with db:
+        db.execute("delete from sync_config where key glob 'auto.local.session.project.*'")
+        db.executemany("insert or replace into sync_config values(?,?)", bindings.items())
+    return len(bindings) - 1
+
+
+def resolve_session(db: Connection, home: Path, key: str, cwd: str) -> str:
+    for row in workspace_index(db, home)[0]:
+        if row["key"] == key:
+            return str(row["scope"])
+    return wk.project_scope(db, cwd)
+
+
+def assign(db: Connection, home: Path, request: dict[str, Any]) -> dict[str, bool]:
+    key = request.get("key")
+    target = request.get("scope")
+    if not isinstance(key, str) or not isinstance(target, str):
+        raise ValidationError("无效的会话或项目")
+    rows, projects = workspace_index(db, home)
+    row = next((r for r in rows if r["key"] == key), None)
+    if not row or (target not in ("", "auto") and not any(p["scope"] == target for p in projects)):
+        raise ValidationError("会话或项目已变化，请刷新")
+    for meta, file, cwd in discover(home):
+        if meta["key"] != key:
+            continue
+        sid = thread_id(file)
+        name = wk.binding_key(cwd, sid or key)
+        with db:
+            db.execute("delete from sync_config where key=?", ("auto." + name,))
+            if target == "auto":
+                db.execute("delete from sync_config where key=?", (name,))
+            else:
+                db.execute("insert or replace into sync_config values(?,?)", (name, target))
+        refresh_bindings(db, home)
+        return {"ok": True}
+    raise ValidationError("会话不可用")
