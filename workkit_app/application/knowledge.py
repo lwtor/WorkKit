@@ -131,6 +131,20 @@ def lookup(
 ) -> list[str]:
     if len(prompt) > 300 or "\n" in prompt or PRIVATE.search(prompt) or SECRET.search(prompt):
         return []
+    if include_files:
+        from workkit_app.application import wiki
+
+        overview_request = bool(
+            re.search("项目有哪些功能|有什么功能|功能列表|功能概览|功能地图", prompt)
+        )
+        if (
+            overview_request
+            or DEVELOP.search(prompt)
+            or re.search(r"如何|怎么|哪里|哪个|哪些|入口|函数|查询|知识库|修改|[?？]", prompt)
+        ):
+            lines = wiki.context(wiki.pages_for(db, scope), prompt, overview_request)
+            if lines and not re.search("决策|约束|经验|需求", prompt):
+                return lines
     query = LOOKUP.fullmatch(prompt)
     overview = bool(BRIEF.search(prompt)) and not query
     question = bool(re.search("调用|引用|导入|依赖|怎么|多久|几天|哪天|如何|多少|[?？]", prompt))

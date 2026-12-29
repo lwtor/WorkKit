@@ -158,7 +158,8 @@ function confirmAction(s, info, fn) {
 function syncRoute() {
   setDrawer(false);
   if (!data) return;
-  const deep = location.hash.match(/^#tasks\/([a-f0-9]{64})$/)?.[1];
+  const book = location.hash.match(/^#book\/([a-f0-9]{64})$/)?.[1];
+  const deep = book || location.hash.match(/^#tasks\/([a-f0-9]{64})$/)?.[1];
   if (deep) history.replaceState(null, "", "#tasks");
   if (location.hash && !available(location.hash.slice(1)))
     history.replaceState(null, "", "#home");
@@ -166,8 +167,13 @@ function syncRoute() {
   if ($("modal").open) $("modal").close();
   taskPage = memPage = 1;
   taskScope = page() === "tasks" ? pendingTaskScope || deep || "" : "";
-  projectTab =
-    pendingTaskScope === "*" ? "all" : pendingTaskScope ? "tasks" : "overview";
+  projectTab = book
+    ? "book"
+    : pendingTaskScope === "*"
+      ? "all"
+      : pendingTaskScope
+        ? "tasks"
+        : "overview";
   if (projectTab === "all") taskScope = "";
   pendingTaskScope = "";
   memScope = filter = q = "";

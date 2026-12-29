@@ -249,6 +249,8 @@ function projectView() {
           btn("查看创建方法", "prompts"),
       )
     );
+  if (projectTab === "book" && taskScope !== selected.scope)
+    projectTab = "overview";
   taskScope = selected.scope;
   const sessions = data.sessions.filter(
     (s) => s.assigned && s.scope === taskScope,
@@ -262,7 +264,8 @@ function projectView() {
     .join("");
   const tabs = [
     ["overview", "概览", null],
-    ["repo", "知识库", info.files],
+    ["book", "知识库", null],
+    ["repo", "检索源码", info.files],
     ["trace", "需求追踪", null],
     ["notes", "需求与决策", info.notes],
     ["sessions", "会话", sessions.length],
@@ -338,6 +341,17 @@ async function loadProject() {
   const box = $("projectBody");
   if (!box) return;
   try {
+    if (projectTab === "book") {
+      const scope = taskScope;
+      const project = data.projects.find((p) => p.scope === scope);
+      const [trace, repo] = await Promise.all(
+        ["trace-list", "repo-list"].map((op) => api(op, { scope })),
+      );
+      if (box !== $("projectBody") || !project) return;
+      box.textContent = "";
+      openHandbook(box, project, trace, repo);
+      return;
+    }
     if (projectTab === "trace") {
       const result = await api("trace-list", { scope: taskScope });
       if (box !== $("projectBody")) return;

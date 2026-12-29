@@ -330,9 +330,11 @@ def action(db, d):
             "项目已变化",
         )
         if op == "trace-list":
-            from workkit_app.application import traceability
+            from workkit_app.application import traceability, wiki
 
-            return traceability.view(db, CODEX, d["scope"])
+            result = traceability.view(db, CODEX, d["scope"])
+            result["wiki"] = wiki.pages_for(db, d["scope"])
+            return result
         if op == "repo-list":
             return repo_knowledge.catalog(db, d["scope"])
         return dict(items=lifecycle.entries(db, d["scope"]), **synthesis.view(db, d["scope"]))

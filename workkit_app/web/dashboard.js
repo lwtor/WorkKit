@@ -44,6 +44,7 @@ setInterval(async () => {
     !$("modal").open &&
     !document.hidden &&
     data &&
+    !$("projectBody")?.shadowRoot &&
     (!data.stats.ready || ["home", "tokens"].includes(page()))
   ) {
     try {
@@ -60,6 +61,7 @@ setInterval(() => {
     document.visibilityState == "visible" &&
     !sessionExpired() &&
     !$("modal").open &&
+    !$("projectBody")?.shadowRoot &&
     !$("q") &&
     (!data?.job?.op || data.job.done)
   )
