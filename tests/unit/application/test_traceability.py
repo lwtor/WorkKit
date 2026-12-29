@@ -91,3 +91,20 @@ def test_source_filter(tmp_path, monkeypatch):
     monkeypatch.setattr(t, "lookup", lambda *_: [log("main"), log("child")])
     rows = t.history(None, tmp_path, "s")
     assert len(rows) == 1 and rows[0]["key"] == "main"
+
+
+def test_current_agent_reuses_checked_evidence(index, workspace, monkeypatch):
+    t.learn.configure(index, dict(budget=0))
+    monkeypatch.setattr(t.codex_summary, "complete", lambda *_: pytest.fail("unexpected model run"))
+    packet = t.build(index, workspace, "s", packet=True)
+    response = (
+        packet.splitlines()[0] + chr(10) + "导出｜保护隐私｜新增｜1｜1｜1｜核对范围｜存在导出入口"
+    )
+    assert "拒绝" in t.build(index, workspace, "s", response="bad" + response)
+    assert "1 项" in t.build(index, workspace, "s", response=response)
+    assert t.view(index, workspace, "s")["agent"]
+    assert t.learn.today(index) == 0
+
+    update = response.replace("保护隐私", "导出时隐藏个人数据")
+    assert "1 项" in t.build(index, workspace, "s", response=update)
+    assert t.view(index, workspace, "s")["items"][0]["past"][0]["goal"] == "保护隐私"

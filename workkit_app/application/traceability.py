@@ -180,9 +180,9 @@ def parse(message, users, code, tests, files):
     result = {}
     for line in message.splitlines()[:100]:
         cells = line.strip().replace("|", "｜").split("｜")
-        if len(cells) != 7:
+        if len(cells) not in (7, 8):
             continue
-        title, goal, evolution, u, c, t, gap = cells
+        title, goal, evolution, u, c, t, gap = cells[:7]
         sources = sorted(refs(u, users, 6), key=lambda x: (x["at"], x["turn"]))
         title, goal = clean(title), clean(goal)
         if not sources or not title or not goal or not clean(gap):
@@ -202,6 +202,7 @@ def parse(message, users, code, tests, files):
             tests=cases,
             blobs=stamp,
             gap=clean(gap),
+            assessment=clean(cells[7]) if len(cells) == 8 and paths else "",
         )
     return list(result.values())
 
@@ -229,7 +230,7 @@ def prepare(records, files, cases):
     return PROMPT + "\n" + "\n".join(sections), users, code, tests
 
 
-def build(db, home, scope, *, background=False):
+def build(db, home, scope, *, background=False, packet=False, response=None):
     learn.setup(db)
     repo, rev, files = inventory(db, scope)
 
@@ -251,11 +252,23 @@ def build(db, home, scope, *, background=False):
     now = int(time.time())
     key = KEY + scope
     fingerprint = digest(json.dumps([repo, rows, sorted(cases)], ensure_ascii=False))
+    challenge = digest(json.dumps([scope, rev, fingerprint, prompt], ensure_ascii=False))
+    if packet:
+        return (
+            challenge
+            + "\n"
+            + prompt
+            + "\n可加第八列记录已读代码支持的实现判断，不能把判断当作用例证明。"
+        )
+    if response is not None and response.partition("\n")[0].strip() != challenge:
+        return "证据包已变化，拒绝关联"
     with db:
         db.execute("begin immediate")
         previous = learn.read(db, key, {})
-        if previous.get("fingerprint") == fingerprint and not any(
-            stale(r, files) for r in previous["items"]
+        if (
+            response is None
+            and previous.get("fingerprint") == fingerprint
+            and not any(stale(r, files) for r in previous["items"] if not r.get("historical"))
         ):
             return "依据未变化，复用现有结果"
         cfg = learn.options(db)
@@ -263,7 +276,7 @@ def build(db, home, scope, *, background=False):
             return "范围已变化"
         if learn.read(db, "lease", 0) > now and not background:
             return "任务进行中"
-        if learn.today(db) + LIMIT > cfg["budget"] or len(prompt) > 26000:
+        if response is None and (learn.today(db) + LIMIT > cfg["budget"] or len(prompt) > 26000):
             return "等待可用预算或缩小范围"
         model = cfg["model"]
         if not background:
@@ -271,7 +284,10 @@ def build(db, home, scope, *, background=False):
         learn.write(db, "trace.attempt." + scope, now)
     try:
         try:
-            message, usage, error = codex_summary.complete(prompt, model)
+            if response is None:
+                message, usage, error = codex_summary.complete(prompt, model)
+            else:
+                message, usage, error = response.partition("\n")[2], {}, ""
         except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired):
             message, usage, error = "", {}, "模型调用失败"
         incoming = parse(message, users, code, tests, files) if not error else []
@@ -285,7 +301,29 @@ def build(db, home, scope, *, background=False):
             ):
                 status = "范围变化，已丢弃"
             elif incoming:
-                status = f"需求追踪 {len(incoming)} 项"
+                previous_by_id = {
+                    r["id"]: r for r in previous.get("items", []) if previous.get("repo") == repo
+                }
+                for item in incoming:
+                    prior = previous_by_id.pop(item["id"], None)
+                    if not prior:
+                        continue
+                    item["past"] = prior.get("past", [])
+                    if prior["goal"] != item["goal"]:
+                        item["past"] = [
+                            *item["past"],
+                            dict(
+                                goal=prior["goal"],
+                                rev=previous["revision"][:10],
+                                keys=sorted({x["key"] for x in prior["sources"]}),
+                            ),
+                        ][-5:]
+                extracted = len(incoming)
+                for prior in previous_by_id.values():
+                    if len(incoming) >= 120:
+                        break
+                    incoming.append(dict(prior, historical=True))
+                status = f"需求追踪 {extracted} 项"
                 learn.write(
                     db,
                     key,
@@ -293,6 +331,7 @@ def build(db, home, scope, *, background=False):
                         repo=repo,
                         revision=rev,
                         items=incoming,
+                        agent=response is not None,
                         at=now,
                         fingerprint=fingerprint,
                         total=len(rows),
@@ -300,6 +339,8 @@ def build(db, home, scope, *, background=False):
                         usage=usage,
                     ),
                 )
+            if response is not None:
+                return status
             db.execute(
                 "insert into learn_usage(day,model,created,inputs,cached,outputs,batch,status) values(?,?,?,?,?,?,?,?)",
                 (
@@ -336,15 +377,18 @@ def view(db, home, scope):
     for r in data["items"]:
         if any(x["key"] not in active for x in r["sources"]):
             continue
+        r = dict(r, past=[x for x in r.get("past", []) if set(x["keys"]) <= active])
         changed = stale(r, files)
         outcomes = []
         for case in r["tests"]:
             code = run.get("cases", {}).get(case) if run.get("repo") == repo else None
-            current = not changed and run.get("revision") == rev
+            current = not changed and not r.get("historical") and run.get("revision") == rev
             label = {0: "通过", 1: "跳过", 2: "失败"}.get(code, "未运行")
             outcomes.append(dict(case=case, status=label if current else "历史 · " + label))
         status = "缺少实现依据"
-        if changed:
+        if r.get("historical"):
+            status = "历史要求待更新"
+        elif changed:
             status = "关联文件变化"
         elif r["paths"]:
             states = {o["status"] for o in outcomes}
@@ -370,6 +414,7 @@ def view(db, home, scope):
         tested=run.get("revision", "")[:10],
         platform=run.get("platform", ""),
         usage=data["usage"],
+        agent=data.get("agent", False),
         sampled=data["sampled"],
         total=data["total"],
     )
@@ -401,7 +446,7 @@ def main():
     from workkit_app.application import repo_knowledge
 
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=("analyze", "pytest", "show"))
+    parser.add_argument("command", choices=("analyze", "pytest", "show", "packet", "apply"))
     parser.add_argument("project")
     args = parser.parse_args()
     home = codex_home()
@@ -423,7 +468,15 @@ def main():
     if args.command == "pytest":
         print(verify_suite(db, scope, root))
     else:
-        print(build(db, home, scope))
+        print(
+            build(
+                db,
+                home,
+                scope,
+                packet=args.command == "packet",
+                response=sys.stdin.read(64000) if args.command == "apply" else None,
+            )
+        )
 
 
 if __name__ == "__main__":

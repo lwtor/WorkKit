@@ -608,8 +608,11 @@ function traceView(result) {
             " / " +
             result.total +
             " 条用户片段 · " +
-            N((usage.input_tokens || 0) + (usage.output_tokens || 0)) +
-            " Token · " +
+            (result.agent
+              ? "当前 Agent 归纳，无独立调用"
+              : N((usage.input_tokens || 0) + (usage.output_tokens || 0)) +
+                " Token") +
+            " · " +
             summary +
             " 项有相关测试通过。代码和用例由 AI 关联，仍需核对验收条件。",
         ) +
@@ -623,6 +626,8 @@ function traceView(result) {
         (r, i) =>
           `<article class="pkCard" data-trace="${i}" style="overflow-wrap:anywhere"><div class="between wrap"><h3>${E(r.title)}</h3>${pill(r.status)}</div><p>${E(r.goal)}</p>
        ${r.evolution && !["无", "空", "-"].includes(r.evolution) ? note("演进 · " + r.evolution) : ""}
+       ${r.assessment ? note((r.status === "关联文件变化" || r.historical ? "历史判断 · " : "实现判断 · ") + r.assessment) : ""}
+       ${r.past.map((x) => note("旧要求 · " + x.rev + " · " + x.goal)).join("")}
        <p><strong>待核实</strong>　${E(r.gap)}</p>
        <details><summary>依据 · ${r.sources.length} 条原话 · ${r.paths.length} 个代码入口 · ${r.outcomes.length} 个用例</summary>
        ${r.sources.map((x) => `<p><small>${E(x.at.replace("T", " "))} · ${E(x.key.slice(0, 7))}</small><br>${E(x.text)}</p>`).join("")}
