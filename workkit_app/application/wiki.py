@@ -217,3 +217,155 @@ def module_specs(files: dict[str, tuple[str, str, str]]) -> Iterator[Page]:
             detail="仅从源码提取符号。功能说明尚未整理。",
             refs=[path],
         )
+
+
+def update_local(db: sqlite3.Connection, scope: str) -> int:
+    """Derive a local reading index from committed files and accepted notes only."""
+    from workkit_app.application import knowledge_events, project_portrait
+    from workkit_app.domain.distill import evidence_label
+    from workkit_app.domain.identity import digest
+
+    if not project_portrait.enabled(db, scope):
+        return 0
+    heads = db.execute("select repo,revision from repo_heads where scope=?", (scope,)).fetchall()
+    if len(heads) != 1:
+        return 0
+    repo, rev = heads[0]
+    notes = db.execute(
+        """select e.id,e.body,k.seq from events e join knowledge_status k on k.ref=e.id
+        where e.scope=? and e.kind='项目知识' and k.active=1 order by e.id desc limit 100""",
+        (scope,),
+    ).fetchall()
+    run = {}
+    if db.execute(
+        "select 1 from sqlite_master where type='table' and name='learn_settings'"
+    ).fetchone():
+        row = db.execute(
+            "select v from learn_settings where k=?", ("trace.tests." + scope,)
+        ).fetchone()
+        if row:
+            data = json.loads(row[0])
+            if data.get("repo") == repo and data.get("revision") == rev:
+                run = data.get("cases", {})
+    portrait = project_portrait.read(db, scope)
+    stamp = digest(json.dumps([repo, rev, notes, run, portrait], sort_keys=True))
+    key = "local.reader." + scope
+    prior = project_portrait.value(db, key) or {}
+    if prior.get("stamp") == stamp:
+        return 0
+    pages = []
+    files = {
+        p: (b, s)
+        for p, b, s in db.execute(
+            "select path,blob,summary from repo_files where scope=? and repo=? and kind='源码' order by path",
+            (scope, repo),
+        )
+    }
+
+    def add(
+        uid: str,
+        group: str,
+        title: str,
+        summary: str,
+        detail: str,
+        paths: list[str],
+        kind: str,
+        proof: list[str],
+        result: str | None = None,
+    ) -> None:
+        entries = [
+            dict(path=p, blob=files[p][0], name="", line=1, symbols=[]) for p in paths if p in files
+        ]
+        page = dict(
+            id="reader:" + repo + ":" + uid,
+            title=title,
+            summary=summary,
+            detail=detail,
+            entries=entries,
+            group=group,
+            version=rev[:10],
+            aliases="",
+            reviewed=False,
+            stale=False,
+        )
+        knowledge_events.record_page(db, scope, rev, page, kind, proof, result)
+        pages.append(page)
+
+    for section, lines in portrait.get("sections", {}).items():
+        for n, line in enumerate(lines):
+            title, _, body = line.partition("｜")
+            paths = portrait["links"][section][n]
+            if paths and all(p in files for p in paths):
+                add(
+                    "overview:" + digest(section + title),
+                    section,
+                    title if body else section,
+                    body or title,
+                    "根据已提交源码归纳，未验证运行结果。",
+                    paths,
+                    "功能",
+                    [],
+                )
+    for ref, body, seq in notes:
+        field, _, text = body.partition("：")
+        label = evidence_label(body)
+        add(
+            "note:" + str(ref),
+            "会话沉淀",
+            field or "项目条目",
+            text or body,
+            label or "会话依据，需结合实现核对。",
+            [],
+            "条目",
+            [f"note:{ref}:{seq}"],
+        )
+    for case, code in sorted(run.items())[:100]:
+        status = {0: "通过", 2: "失败"}.get(code, "未验证")
+        add(
+            "case:" + digest(case),
+            "测试记录",
+            case,
+            status,
+            "仅反映此提交导入的测试报告。",
+            [],
+            "验证",
+            [rev + ":" + case],
+            status,
+        )
+    groups: dict[str, list[str]] = {}
+    for path in files:
+        if "tests" not in Path(path).parts and not Path(path).name.startswith("_"):
+            groups.setdefault(str(Path(path).parent), []).append(path)
+    for folder, paths in list(groups.items())[:80]:
+        add(
+            "dir:" + folder,
+            "源码目录",
+            folder if folder != "." else "根目录",
+            f"{len(paths)} 个索引文件",
+            "\n".join(p + " · " + files[p][1][:180] for p in paths[:24]),
+            paths[:24],
+            "模块",
+            [],
+        )
+    db.execute(
+        "insert or replace into sync_config values(?,?)",
+        (key, json.dumps(dict(stamp=stamp, repo=repo, rev=rev, pages=pages), ensure_ascii=False)),
+    )
+    return len(pages)
+
+
+def reader_pages(db: sqlite3.Connection, scope: str) -> list[Page]:
+    from workkit_app.application import project_portrait
+
+    if not project_portrait.enabled(db, scope):
+        return []
+    with db:
+        db.execute("begin immediate")
+        update_local(db, scope)
+        pack = project_portrait.value(db, "local.reader." + scope)
+        heads = db.execute(
+            "select repo,revision from repo_heads where scope=?", (scope,)
+        ).fetchall()
+        if not pack or heads != [(pack["repo"], pack["rev"])]:
+            return []
+        return list(pack["pages"])

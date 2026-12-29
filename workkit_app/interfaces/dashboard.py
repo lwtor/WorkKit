@@ -333,7 +333,7 @@ def action(db, d):
             from workkit_app.application import traceability, wiki
 
             result = traceability.view(db, CODEX, d["scope"])
-            result["wiki"] = wiki.pages_for(db, d["scope"])
+            result["wiki"] = wiki.pages_for(db, d["scope"]) + wiki.reader_pages(db, d["scope"])
             return result
         if op == "repo-list":
             return repo_knowledge.catalog(db, d["scope"])

@@ -479,6 +479,9 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
     same_directory = w == project_scope(db, d["cwd"])
     s = digest(w + d["session_id"])
     skip_key = "local.skip_index." + s
+    refresh_reader = (
+        same_directory and e in ("SessionStart", "Stop") and not synthesis.get(db, skip_key)
+    )
     if e == "UserPromptSubmit":
         with db:
             db.execute("delete from sync_config where key=?", (skip_key,))
@@ -518,6 +521,10 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
             "insert into sessions(sid,last_event) values(?,?) on conflict(sid) do update set last_event=excluded.last_event",
             (s, e),
         )
+        if e == "SessionStart" and refresh_reader:
+            from workkit_app.application import wiki
+
+            wiki.update_local(db, w)
         if e == "Stop":
             active = db.execute("select active from sessions where sid=?", (s,)).fetchone()[0]
             link = task_store.bound(db, s, w).fetchone()
@@ -526,6 +533,10 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
             code_guides.finish(db, w, s, t, msg)
             synthesis.finish(db, w, s, t, msg)
             dialogue.finish(db, w, s, t, msg, d["cwd"] if same_directory else "")
+            if refresh_reader:
+                from workkit_app.application import wiki
+
+                wiki.update_local(db, w)
             review_habit.assistant_reply(db, s, msg)
             progress = re.fullmatch(
                 r"(?:进度[：:]\s*(.{3,300})|(步骤[^\n]{2,240}完成[。！]?))", msg

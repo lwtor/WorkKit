@@ -93,7 +93,15 @@ def append(db: Connection, scope: str, event: Record) -> str:
     return "applied"
 
 
-def record_page(db: Connection, scope: str, rev: str, page: Record) -> None:
+def record_page(
+    db: Connection,
+    scope: str,
+    rev: str,
+    page: Record,
+    kind: str = "功能",
+    proof: list[str] | None = None,
+    result: str | None = None,
+) -> None:
     entity = page["id"]
     rows = history(db, scope, entity)
     data = dict(
@@ -101,7 +109,8 @@ def record_page(db: Connection, scope: str, rev: str, page: Record) -> None:
         summary=page["summary"],
         detail=page["detail"],
         reviewed=page.get("reviewed") is True,
-        evidence=[r["path"] + "@" + r["blob"] for r in page["entries"]],
+        result=result,
+        evidence=proof or [r["path"] + "@" + r["blob"] for r in page["entries"]],
         links=[dict(relation="源码", target="file:" + r["path"]) for r in page["entries"]],
     )
     if rows and all(rows[-1].get(k) == v for k, v in data.items()):
@@ -116,7 +125,7 @@ def record_page(db: Connection, scope: str, rev: str, page: Record) -> None:
         device=device,
         agent="wiki",
         commit=rev,
-        kind="功能",
+        kind=kind,
         op="update" if rows else "create",
         visibility="local",
         **data,
