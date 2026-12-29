@@ -326,7 +326,12 @@ def execute(db, manual=False):
         return SESSION_WAIT
     with db:
         db.execute("begin immediate")
-        if not manual and not automatic_allowed(db, options(db), group):
+        latest = options(db)
+        if not manual and not automatic_allowed(db, latest, group):
+            return
+        if today(db) + predicted > latest["budget"]:
+            return SESSION_WAIT
+        if latest["model"] != model:
             return
         if any(
             not db.execute(
@@ -535,6 +540,17 @@ def worker_step(db):
     return generate_overview(db) or result
 
 
+def local_revision(db):
+    # Detect changes to explicit and inferred bindings even when the model is paused.
+    pairs = db.execute("""select key,value from sync_config where key glob '*local.session.project.*'
+      or key glob 'local.card.*' or key glob 'local.project.label.*' order by key""").fetchall()
+    projects_list = db.execute("select * from projects order by 1,2").fetchall()
+    jobs = db.execute(
+        "select id,scope,name from learn_queue where state='local' order by id"
+    ).fetchall()
+    return wk.digest(json.dumps([pairs, projects_list, jobs]))
+
+
 def process(db, home, action):
     setup(db)
     now = int(time.time())
@@ -546,10 +562,13 @@ def process(db, home, action):
         if (
             paused
             and not db.execute(
-                "select 1 from learn_queue where state in ('local','review','running') limit 1"
+                "select 1 from learn_queue where state in ('review','running') limit 1"
             ).fetchone()
         ):
-            return "未启用"
+            if not db.execute("select 1 from learn_queue where state='local' limit 1").fetchone():
+                return "未启用"
+            if now < read(db, "recheck_at", 0) and local_revision(db) == read(db, "local_revision"):
+                return "未启用"
         db.execute("update learn_queue set state='failed' where state='running'")
         write(db, "lease", now + 600)
     outcome = "暂无需要处理的内容"
@@ -557,6 +576,9 @@ def process(db, home, action):
         reconcile(db, home)
         merged = auto_merge(db, home)
         if paused:
+            with db:
+                write(db, "local_revision", local_revision(db))
+                write(db, "recheck_at", now + 900)
             outcome = f"本地自动合入 {merged} 条"
             return outcome
         if action in ("scan", "worker"):

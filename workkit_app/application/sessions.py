@@ -127,7 +127,8 @@ def peer(d: dict[str, Any]) -> list[str]:
     try:
         path = Path(tempfile.gettempdir()) / "hindsight-codex" / (sid + ".json")
         stat = path.stat()
-        if 0 <= time.time() - stat.st_mtime < 8 and stat.st_size <= 256000:
+        # Windows file timestamps may slightly lead the process wall clock.
+        if -0.25 <= time.time() - stat.st_mtime < 8 and stat.st_size <= 256000:
             data = json.loads(path.read_bytes())
             ans = data.get("reflectAnswer")
             if (

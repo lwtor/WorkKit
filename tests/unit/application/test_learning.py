@@ -132,3 +132,48 @@ def test_legacy_queue_without_model(db, workspace, monkeypatch):
     assert not db.execute("select 1 from learn_queue where state='review'").fetchone()
     assert l.today(db) == spent
     assert l.process(db, workspace, "worker") == "未启用"
+
+    with db:
+        db.execute("insert or replace into sync_config values('local.session.project.test','new')")
+    assert "本地自动合入" in l.process(db, workspace, "worker")
+    assert l.today(db) == spent
+
+
+def test_budget_changed_before_dispatch(db, workspace, monkeypatch):
+    record(workspace, "以后优先本地构建，保留离线能力")
+    l.scan(db, workspace, True)
+    initial = l.options(db)
+    configs = iter([initial, dict(initial, budget=0)])
+    monkeypatch.setattr(l, "options", lambda db: next(configs))
+    monkeypatch.setattr(l.adapter, "run", lambda *_: pytest.fail("budget changed"))
+    assert l.execute(db, manual=True) == l.SESSION_WAIT
+    assert db.execute("select state from learn_queue").fetchone() == ("pending",)
+
+
+def test_isolated_batch_and_revocation(db, workspace, monkeypatch):
+    record(workspace, "以后优先本地构建，保留离线能力")
+    l.scan(db, workspace, True)
+    a, b = "a" * 64, "b" * 64
+    with db:
+        db.execute("update learn_queue set scope=?,name='first'", (a,))
+        db.execute(
+            "insert into learn_queue select 'other',k,?,'second',at-1,items,state,result,children,peer from learn_queue",
+            (b,),
+        )
+    l.configure(db, dict(enabled=True, allow=[a, b], budget=30000))
+    monkeypatch.setattr(l.project_portrait, "enabled", lambda *_: True)
+
+    def revoke(batch, model):
+        assert [x["hint"] for x in batch] == ["first"]
+        l.configure(db, dict(enabled=True, allow=[b], budget=30000))
+        return fake(batch, model)
+
+    monkeypatch.setattr(l.adapter, "run", revoke)
+    l.execute(db)
+    assert l.today(db) == 850
+    assert (
+        db.execute(
+            "select count(*) from learn_queue where state='pending' and result='{}'"
+        ).fetchone()[0]
+        == 2
+    )

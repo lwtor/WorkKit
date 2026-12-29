@@ -34,6 +34,12 @@ def test_peer_ignores_untrusted_rows_before_compaction_and_stale_cache(workspace
     cache.parent.mkdir()
     cache.write_text(json.dumps({"turns": 2, "injectedAtTurn": 2, "reflectAnswer": "fresh"}))
     assert sessions.peer(event) == ["<hindsight_memory>kept", "fresh"]
+    stamp = cache.stat().st_mtime
+    with monkeypatch.context() as m:
+        m.setattr(time, "time", lambda: stamp - 0.1)
+        assert sessions.peer(event)[-1] == "fresh"
+        m.setattr(time, "time", lambda: stamp - 5)
+        assert "fresh" not in sessions.peer(event)
     old = time.time() - 60
     os.utime(cache, (old, old))
     assert sessions.peer(event) == ["<hindsight_memory>kept"]
