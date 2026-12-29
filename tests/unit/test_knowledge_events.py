@@ -47,3 +47,26 @@ def test_protocol_replay():
             append(db, "a", item)
         del item["result"]
         assert append(db, "a", item) == "applied"
+
+
+def test_reader_is_scoped_and_idempotent():
+    from contextlib import closing
+
+    from workkit_app.application import sessions, wiki
+
+    with closing(sessions.open_db()) as db:
+        with db:
+            db.execute("insert into repo_heads values('p','repo','rev',1,'name','[]')")
+            db.execute("insert into repo_files values('p','repo','a/src.dart','b','源码','entry')")
+            db.execute(
+                "insert into events(scope,sid,kind,body) values('p','manual:title','项目知识','决策·标题：正文')"
+            )
+            assert wiki.update_local(db, "p") == 2
+            assert not wiki.update_local(db, "p")
+        assert wiki.reader_pages(db, "other") == []
+        pages = wiki.reader_pages(db, "p")
+        assert {p["group"] for p in pages} == {"会话沉淀", "源码目录"}
+        assert not wiki.pages_for(db, "p")
+        with db:
+            db.execute("update knowledge_status set active=0")
+        assert [p["group"] for p in wiki.reader_pages(db, "p")] == ["源码目录"]

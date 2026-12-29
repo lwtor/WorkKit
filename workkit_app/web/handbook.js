@@ -838,43 +838,57 @@ function openHandbook(box, project, trace, repo) {
   const reader = $("reader"),
     dlg = $("dlg"),
     items = trace.wiki?.length
-      ? trace.wiki.map((w) => {
-          const a = trace.items.find((r) => r.id === w.id);
-          return {
-            ...a,
-            id: w.id,
-            title: w.title,
-            wiki: w,
-            goal: w.summary,
-            assessment: w.detail,
-            evolution: a?.evolution || "",
-            past: a?.past || [],
-            gap: a?.gap || "",
-            status: w.stale ? "关联文件变化" : a?.status || "待验证",
-            paths: w.entries.map(
-              (r) => r.path + (r.name ? "::" + r.name : "") + ":" + r.line,
-            ),
-            summaries: w.entries.map((r) => r.symbols.join(" · ")),
-            outcomes: a?.outcomes || [],
-            tests: a?.tests || [],
-          };
-        })
+      ? trace.wiki
+          .map((w) => {
+            const a = trace.items.find((r) => r.id === w.id);
+            return {
+              ...a,
+              id: w.id,
+              title: w.title,
+              wiki: w,
+              goal: w.summary,
+              assessment: w.detail,
+              evolution: a?.evolution || "",
+              past: a?.past || [],
+              gap: a?.gap || "",
+              status: w.stale
+                ? "关联文件变化"
+                : w.group === "测试记录"
+                  ? w.summary
+                  : w.group || a?.status || "待验证",
+              paths: w.entries.map(
+                (r) => r.path + (r.name ? "::" + r.name : "") + ":" + r.line,
+              ),
+              summaries: w.entries.map((r) => r.symbols.join(" · ")),
+              outcomes: a?.outcomes || [],
+              tests: a?.tests || [],
+            };
+          })
+          .concat(
+            trace.items.filter((a) => !trace.wiki.some((w) => w.id === a.id)),
+          )
       : trace.items,
     heads = repo.heads,
     rev = trace.revision || heads[0]?.revision || "未索引";
-  // Classify titles only. Evidence and conclusions always come from the selected project.
+  const groupName = (a) => a.wiki?.group || (a.wiki ? "功能说明" : "需求追踪");
   const groups = [
-    ["同步与升级", /同步|设备|升级|发布|Skills|共享|密钥|个人数据/i],
-    ["对话与记忆", /会话自动|偏好|上下文|记忆|Hindsight|对话/],
-    ["安装与使用", /初始化|安装|平台|后台|接入|启动/],
-    ["项目与知识", /项目|知识|追踪|计划|归属|任务恢复/],
-    ["自动整理", /自动整理|模型|进化|提炼|习惯/],
-    ["其他主题", /.*/],
-  ];
+    "用途",
+    "已实现",
+    "架构",
+    "业务流程",
+    "功能说明",
+    "会话沉淀",
+    "需求追踪",
+    "测试记录",
+    "源码目录",
+    "尚未完成",
+    "其他主题",
+  ].map((x) => [x]);
   const buckets = groups.map(() => []);
-  items.forEach((a, i) =>
-    buckets[groups.findIndex(([, re]) => re.test(a.title))].push(i),
-  );
+  items.forEach((a, i) => {
+    const g = groups.findIndex(([name]) => name === groupName(a));
+    buckets[g < 0 ? groups.length - 1 : g].push(i);
+  });
   const order = buckets.flat(),
     key = "wk.book." + project.scope + ".";
   function read(k) {
@@ -954,9 +968,9 @@ function openHandbook(box, project, trace, repo) {
   function home() {
     if (trace.wiki?.length) {
       const last = items.findIndex((a) => a.id === read("last"));
-      return `<div class="hero"><div><div class="eyebrow">项目 Wiki　/　${items.length} 个功能 · 索引 ${e(rev)}</div><h1>${e(project.name)}</h1><p class="lead">${e(project.summary || project.ai_summary || "按模块查看功能和实现")}</p></div>${art}</div>
-      <div class="between"><h2>功能地图</h2>${last >= 0 ? btnBook("read:" + last, "继续阅读 · " + e(items[last].title), "link") : btnBook("searchBox", "查找功能或函数 →", "link")}</div>
-      ${buckets.map((b, g) => (b.length ? `<h3 class="unit">${groups[g][0]} · ${b.length}</h3><div class="topics">${b.map((i) => btnBook("read:" + i, `<span class="tile blue">${ic("book")}</span><div class="txt"><strong>${e(items[i].title)}</strong><p>${items[i].wiki.stale ? "需重核 · " : ""}${e(items[i].goal)}</p></div>`, "row")).join("")}</div>` : "")).join("")}`;
+      return `<div class="hero"><div><div class="eyebrow">项目 Wiki　/　${items.length} 篇条目 · 索引 ${e(rev)}</div><h1>${e(project.name)}</h1><p class="lead">${e(items.find((x) => x.wiki?.group === "用途")?.goal || project.summary || project.ai_summary || "按模块查看功能和实现")}</p></div>${art}</div>
+      <div class="between"><h2>按主题阅读</h2>${last >= 0 ? btnBook("read:" + last, "继续阅读 · " + e(items[last].title), "link") : btnBook("searchBox", "查找功能或函数 →", "link")}</div>
+      ${buckets.map((b, g) => (b.length ? `<h3 class="unit">${groups[g][0]} · ${b.length}</h3><div class="topics">${b.map((i) => btnBook("read:" + i, `<span class="tile blue">${ic("book")}</span><div class="txt"><strong>${e(items[i].title)}</strong><p>${items[i].wiki?.stale ? "需重核 · " : ""}${e(items[i].goal)}</p></div>`, "row")).join("")}</div>` : "")).join("")}`;
     }
     const last = items.findIndex((a) => a.id === read("last"));
     const ranked = order
@@ -985,7 +999,7 @@ function openHandbook(box, project, trace, repo) {
       ),
     ].slice(0, 3);
     return (
-      `<div class="hero"><div><div class="eyebrow">项目手册　 /　 索引 ${e(rev)}</div><h1>${e(project.name)}</h1><p class="lead">${e(project.summary || project.ai_summary || "暂无项目简介")}</p></div>${art}</div>` +
+      `<div class="hero"><div><div class="eyebrow">项目手册　 /　 索引 ${e(rev)}</div><h1>${e(project.name)}</h1><p class="lead">${e(items.find((x) => x.wiki?.group === "用途")?.goal || project.summary || project.ai_summary || "暂无项目简介")}</p></div>${art}</div>` +
       (!a
         ? empty
         : `<div class="summary"><div style="flex:1"><h3>${e(a.title)} · ${e(a.status)}</h3><p>${e(a.gap || a.assessment || a.goal)}</p></div>${btnBook("read:" + focus, "查看详情 →")}</div>` +
@@ -1022,11 +1036,15 @@ function openHandbook(box, project, trace, repo) {
     const a = items[i],
       j = order.indexOf(i);
     return `<article class="read">${btnBook("back", "← 返回列表", "link")}<div class="eyebrow">${groups[expanded][0]}　 /　 ${j + 1} 共 ${items.length} 篇</div><h1>${e(a.title)}</h1><p class="lead">${e(a.wiki ? a.goal : a.assessment || "暂无实现结论")}</p><div class="hint">${e(a.status)} · ${stamp}</div>
-${a.wiki ? `<h2>如何实现</h2><p class="hint">${a.wiki.stale ? "关联源码已变，以下为历史说明" : a.wiki.reviewed ? "已核对入口" : "索引草稿，需核对"} · ${e(a.wiki.version)}</p><p>${e(a.assessment)}</p><h2>代码入口</h2><div class="evidence">${a.paths.map((path) => '<div class="item"><code>' + e(path) + "</code></div>").join("")}</div>` : `<h2>想解决什么</h2><p>${e(a.goal)}</p>`}
+${a.wiki ? `<h2>${a.wiki.group === "源码目录" ? "文件与符号" : a.wiki.group ? "依据与范围" : "如何实现"}</h2><p class="hint">${a.wiki.stale ? "关联源码已变，以下为历史说明" : a.wiki.group ? "本地索引" : a.wiki.reviewed ? "已核对入口" : "索引草稿，需核对"} · ${e(a.wiki.version)}</p><p style="white-space:pre-line;overflow-wrap:anywhere">${e(a.assessment)}</p>${a.paths.length ? `<details><summary>展开来源 · ${a.paths.length}</summary><div class="evidence">${a.paths.map((path) => '<div class="item"><code>' + e(path) + "</code></div>").join("")}</div></details>` : ""}` : `<h2>想解决什么</h2><p>${e(a.goal)}</p>`}
 ${a.evolution ? `<h2>历史需求与演变</h2><p>${e(a.evolution)}</p>` : ""}
 ${a.past.map((x) => `<p class="hint">${e(x.rev)} · ${e(x.goal)}</p>`).join("")}
-<div class="call"><b>还需要验证</b><p>${e(a.gap || "未记录具体缺口，不能据此认定已完成。")}</p></div>
-<div class="actions flex">${btnBook("proof:" + i, "查看依据 · " + a.paths.length + " 个文件 / " + a.outcomes.length + " 项测试", "primary")}${btnBook("gap", "其他缺口", "outline")}</div><div class="pager between">${j ? btnBook("read:" + order[j - 1], "← " + e(items[order[j - 1]].title)) : "<span></span>"}${j + 1 < order.length ? btnBook("read:" + order[j + 1], e(items[order[j + 1]].title) + " →") : btnBook("home", "回到概览")}</div></article>`;
+${
+  a.wiki?.group
+    ? ""
+    : `<div class="call"><b>还需要验证</b><p>${e(a.gap || "未记录具体缺口，不能据此认定已完成。")}</p></div>
+<div class="actions flex">${btnBook("proof:" + i, "查看依据 · " + a.paths.length + " 个文件 / " + a.outcomes.length + " 项测试", "primary")}${btnBook("gap", "其他缺口", "outline")}</div>`
+}<div class="pager between">${j ? btnBook("read:" + order[j - 1], "← " + e(items[order[j - 1]].title)) : "<span></span>"}${j + 1 < order.length ? btnBook("read:" + order[j + 1], e(items[order[j + 1]].title) + " →") : btnBook("home", "回到概览")}</div></article>`;
   }
   function gaps() {
     const sections = [
@@ -1041,6 +1059,7 @@ ${a.past.map((x) => `<p class="hint">${e(x.rev)} · ${e(x.goal)}</p>`).join("")}
           let rows = order.filter((i) => {
             let a = items[i];
             return (
+              (!a.wiki?.group || a.status === "失败") &&
               (a.gap || a.status !== "相关测试通过") &&
               sections.findIndex(([, r]) => r.test(a.status)) === n
             );

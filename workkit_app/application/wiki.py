@@ -248,7 +248,11 @@ def update_local(db: sqlite3.Connection, scope: str) -> int:
             if data.get("repo") == repo and data.get("revision") == rev:
                 run = data.get("cases", {})
     portrait = project_portrait.read(db, scope)
-    stamp = digest(json.dumps([repo, rev, notes, run, portrait], sort_keys=True))
+    doc = db.execute(
+        "select path,blob,summary from repo_files where scope=? and repo=? and kind='项目概览' limit 1",
+        (scope, repo),
+    ).fetchone()
+    stamp = digest(json.dumps([2, repo, rev, notes, run, portrait, doc], sort_keys=True))
     key = "local.reader." + scope
     prior = project_portrait.value(db, key) or {}
     if prior.get("stamp") == stamp:
@@ -291,7 +295,23 @@ def update_local(db: sqlite3.Connection, scope: str) -> int:
         knowledge_events.record_page(db, scope, rev, page, kind, proof, result)
         pages.append(page)
 
-    for section, lines in portrait.get("sections", {}).items():
+    if doc:
+        files[doc[0]] = (doc[1], "")
+        for section, lines in json.loads(doc[2]).items():
+            for line in lines:
+                title, _, body = line.partition("｜")
+                add(
+                    "doc:" + digest(section + title),
+                    section,
+                    title if body else section,
+                    body or title,
+                    "来自项目说明文档，不能代替运行验证。",
+                    [doc[0]],
+                    "功能",
+                    [],
+                )
+        del files[doc[0]]
+    for section, lines in ({} if doc else portrait.get("sections", {})).items():
         for n, line in enumerate(lines):
             title, _, body = line.partition("｜")
             paths = portrait["links"][section][n]
@@ -360,7 +380,8 @@ def reader_pages(db: sqlite3.Connection, scope: str) -> list[Page]:
     if not project_portrait.enabled(db, scope):
         return []
     with db:
-        db.execute("begin immediate")
+        if not db.in_transaction:
+            db.execute("begin immediate")
         update_local(db, scope)
         pack = project_portrait.value(db, "local.reader." + scope)
         heads = db.execute(
