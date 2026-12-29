@@ -27,6 +27,8 @@ WEB_SCRIPTS = (
 )
 
 LOCAL_FILES = (
+    "workkit_app/infrastructure/source_notes.py",
+    "workkit_app/application/project_reader.py",
     "workkit_app/application/traceability.py",
     "workkit_app/application/project_portrait.py",
     "workkit_app/application/chapter_refresh.py",

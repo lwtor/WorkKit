@@ -411,6 +411,14 @@ def workspace_index(
             set(explicit),
         )
     if bindings is None:
+        # Auxiliary checkouts must not change a registered project's display name.
+        active_names = Counter(
+            names[p["scope"]] for p in projects if p.get("kind", "project") == "project"
+        )
+        for p in projects:
+            label = names[p["scope"]]
+            if p.get("kind", "project") == "project" and active_names[label] == 1:
+                p["name"] = label
         learned = dict(
             db.execute("select key,value from sync_config where key glob 'local.learn.*'")
         )

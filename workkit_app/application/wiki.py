@@ -425,7 +425,7 @@ def reader_pages(db: sqlite3.Connection, scope: str) -> list[Page]:
         for page in pack["pages"]:
             if page["id"].startswith("reader:" + pack["repo"] + ":overview:"):
                 page["evolution"] = [
-                    dict(commit=r["commit"][:10], summary=r["summary"])
+                    dict(commit=r["commit"][:10], summary=r["summary"], rules=r.get("rules", []))
                     for r in knowledge_events.history(db, scope, page["id"])[-6:-1]
                 ]
         return list(pack["pages"])

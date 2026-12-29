@@ -261,6 +261,8 @@ LOCAL_ACTIONS = {
     "repo-list",
     "trace-list",
     "shelf",
+    "project-index",
+    "project-read",
     "distill-preview",
     "learning",
     "project-card",
@@ -318,6 +320,30 @@ def action(db, d):
             "本机模式未启用此操作",
         )
     body = d.get("body", "").strip()
+    if op in ("project-index", "project-read"):
+        from workkit_app.application import project_reader
+
+        sessions, projects = project_names.workspace_index(db, CODEX)
+        if op == "project-index":
+            rows = project_reader.catalog(db, projects)
+            last = {}
+            for item in sessions:
+                if item.get("assigned"):
+                    s = item["scope"]
+                    last[s] = max(last.get(s, 0), item.get("updated") or 0)
+            return dict(
+                projects=sorted(rows, key=lambda p: -last.get(p["scope"], 0)),
+                ver=wk.VERSION,
+                job={},
+                localOnly=LOCAL_ONLY,
+            )
+        scope = d.get("scope")
+        found = next(
+            (p for p in projects if p["scope"] == scope and p.get("kind", "project") == "project"),
+            None,
+        )
+        check(bool(scope and found), "项目不可用，请检查本机项目目录和同步状态")
+        return project_reader.read(db, scope)
     if op == "shelf":
         from workkit_app.application import wiki
 

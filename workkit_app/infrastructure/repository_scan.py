@@ -10,6 +10,7 @@ from pathlib import Path
 
 from workkit_app.domain.privacy import PRIVATE, SECRET
 from workkit_app.infrastructure.source_graph import Graph, extract
+from workkit_app.infrastructure.source_notes import extract_notes
 
 
 def git(root: Path, *args: str, stdin: bytes = b"", timeout: float = 1.2) -> bytes:
@@ -191,7 +192,11 @@ def describe(path: str, text: str) -> tuple[str, str]:
 
 
 def scan(
-    root: Path, rev: str, old: dict[str, str], graph: Graph | None = None
+    root: Path,
+    rev: str,
+    old: dict[str, str],
+    graph: Graph | None = None,
+    notes: dict[str, list[tuple[int, str]]] | None = None,
 ) -> tuple[dict[str, str], dict[str, tuple[str, str]], list[str]]:
     blobs: dict[str, str] = {}
     changes: dict[str, tuple[str, str]] = {}
@@ -250,6 +255,10 @@ def scan(
             length = int(info[2])
             text = raw[offset : offset + length].decode(errors="replace")
             file_kind, summary = describe(path, text)
+            if notes is not None:
+                notes.pop(path, None)
+                if snippets := extract_notes(path, file_kind, text):
+                    notes[path] = snippets
             if graph is not None:
                 graph.pop(path, None)
                 if (file_kind == "源码" or path.endswith("pubspec.yaml")) and (

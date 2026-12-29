@@ -113,6 +113,8 @@ def record_page(
         evidence=proof or [r["path"] + "@" + r["blob"] for r in page["entries"]],
         links=[dict(relation="源码", target="file:" + r["path"]) for r in page["entries"]],
     )
+    if page.get("rules") or (rows and rows[-1].get("rules")):
+        data["rules"] = page.get("rules", [])
     if rows and all(rows[-1].get(k) == v for k, v in data.items()):
         return
     db.execute("insert or ignore into sync_config values('local.kb.device',?)", (uuid.uuid4().hex,))

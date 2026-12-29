@@ -58,16 +58,24 @@ def refresh(db: Connection, scope: str, cwd: str, *, explicit: bool = False) -> 
         ).fetchone()
         marker = "local.graph7." + scope + "." + repo
         current = db.execute("select value from sync_config where key=?", (marker,)).fetchone()
-        if current and row and row[0] == rev:
+        note_key = "local.citations." + scope + "." + repo
+        citations = project_portrait.value(db, note_key)
+        if current and row and row[0] == rev and citations is not None:
             return dict(revision=rev[:10], changed=0)
         old = dict(
             db.execute("select path,blob from repo_files where scope=? and repo=?", (scope, repo))
         )
         graph = json.loads(current[0]) if current else {}
-        blobs, changes, commits = scan(root, rev, old if current else {}, graph)
+        indexed = current and citations is not None
+        notes = citations or {}
+        blobs, changes, commits = scan(root, rev, old if indexed else {}, graph, notes)
+        # A format upgrade must not invalidate unmodified guides.
+        if current and not indexed:
+            changes = {p: v for p, v in changes.items() if blobs[p] != old.get(p)}
         removed = old.keys() - blobs.keys()
         for path in removed:
             graph.pop(path, None)
+            notes.pop(path, None)
         with db:
             db.execute("begin immediate")
             if (
@@ -96,6 +104,10 @@ def refresh(db: Connection, scope: str, cwd: str, *, explicit: bool = False) -> 
             db.execute("delete from sync_config where key=?", (legacy,))
             db.execute(
                 "insert or replace into sync_config values(?,?)", (marker, json.dumps(graph))
+            )
+            db.execute(
+                "insert or replace into sync_config values(?,?)",
+                (note_key, json.dumps(notes, ensure_ascii=False)),
             )
             db.executemany(
                 "delete from repo_files where scope=? and repo=? and path=?",
@@ -153,22 +165,21 @@ def lookup(db: Connection, scope: str, query: str, overview: bool = False) -> li
         "实现",
     }
     results = []
-    pack = project_portrait.value(db, "local.reader." + scope)
-    if (
-        pack
-        and project_portrait.enabled(db, scope)
-        and db.execute("select repo,revision from repo_heads where scope=?", (scope,)).fetchall()
-        == [(pack["repo"], pack["rev"])]
-    ):
+    from workkit_app.application import project_reader
+
+    pack = project_reader.published(db, scope)
+    if pack:
         for p in pack["pages"]:
-            if not p.get("automatic") or p["stale"] or p.get("historical"):
-                continue
-            hits = terms_in & terms(p["title"] + " " + p["summary"])
+            rules = "。".join(x["when"] + "，" + x["outcome"] for x in p.get("rules", []))
+            hits = terms_in & terms(p["title"] + " " + p["summary"] + " " + rules)
             if len(hits) >= 2 or p["title"] in query:
+                label = "AI 差异归纳（未实测）" if p.get("automatic") else "项目章节（未实测）"
+                if p.get("historical"):
+                    label = "原版本说明（直接来源未变，未复测）"
                 results.append(
                     (
                         50 + len(hits) * 4,
-                        f"AI 差异归纳（未实测） {p['version']} · {p['title']}：{p['summary']}",
+                        f"{label} {p['version']} · {p['title']}：{p['summary']} {rules}"[:350],
                     )
                 )
     for section, lines in project_portrait.read(db, scope).get("sections", {}).items():
