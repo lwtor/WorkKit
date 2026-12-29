@@ -233,6 +233,9 @@ def previous_chapters(prior: Page, repo: str, files: dict[str, tuple[str, str]])
                 changes.append("当前索引未收录 · " + path)
             elif entry["blob"] != files[path][0]:
                 changes.append("已修改 · " + path + "\n" + files[path][1][:240])
+        if old.get("automatic") and not changes:
+            yield old
+            continue
         yield dict(
             old,
             historical=True,
@@ -417,4 +420,12 @@ def reader_pages(db: sqlite3.Connection, scope: str) -> list[Page]:
         ).fetchall()
         if not pack or heads != [(pack["repo"], pack["rev"])]:
             return []
+        from workkit_app.application import knowledge_events
+
+        for page in pack["pages"]:
+            if page["id"].startswith("reader:" + pack["repo"] + ":overview:"):
+                page["evolution"] = [
+                    dict(commit=r["commit"][:10], summary=r["summary"])
+                    for r in knowledge_events.history(db, scope, page["id"])[-6:-1]
+                ]
         return list(pack["pages"])

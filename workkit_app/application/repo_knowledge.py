@@ -153,6 +153,24 @@ def lookup(db: Connection, scope: str, query: str, overview: bool = False) -> li
         "实现",
     }
     results = []
+    pack = project_portrait.value(db, "local.reader." + scope)
+    if (
+        pack
+        and project_portrait.enabled(db, scope)
+        and db.execute("select repo,revision from repo_heads where scope=?", (scope,)).fetchall()
+        == [(pack["repo"], pack["rev"])]
+    ):
+        for p in pack["pages"]:
+            if not p.get("automatic") or p["stale"] or p.get("historical"):
+                continue
+            hits = terms_in & terms(p["title"] + " " + p["summary"])
+            if len(hits) >= 2 or p["title"] in query:
+                results.append(
+                    (
+                        50 + len(hits) * 4,
+                        f"AI 差异归纳（未实测） {p['version']} · {p['title']}：{p['summary']}",
+                    )
+                )
     for section, lines in project_portrait.read(db, scope).get("sections", {}).items():
         hits = terms_in & terms(section + " " + " ".join(lines))
         if section in query or overview or len(hits) >= 2:

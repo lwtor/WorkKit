@@ -84,7 +84,7 @@ async function learningAction(k, id) {
       note(
         "仅使用本机 Codex 授权。这里只影响整理，不修改日常对话。列表来自本机缓存，不保证账号权限或价格。失败不自动切换。",
       ) +
-        `<label>总结模型<select id="learnModel">${options}</select></label><label>每日 Token 预检预算<input id="learnBudget" type="number" min="0" max="300000" value="${c.budget}"></label><label><input id="learnEnabled" type="checkbox" ${c.enabled ? "checked" : ""}> 空闲 30 分钟或累计 15 轮后自动整理</label><label><input type="checkbox" id="learnPortraits" ${c.portraits ? "checked" : ""}> 后台自动生成项目概览（向 Codex 提供所选项目的文件名、符号、部分注释及界面文字，每项目每天最多一次，共用预算）</label><label><input id="learnTrace" type="checkbox" ${c.trace ? "checked" : ""}> 需求追踪 · 有新增归档时向 Codex 提交所选项目的历史用户片段、源码索引摘要与用例名。每项目至少间隔一小时，共用预算。</label>` +
+        `<label>总结模型<select id="learnModel">${options}</select></label><label>每日 Token 预检预算<input id="learnBudget" type="number" min="0" max="300000" value="${c.budget}"></label><label><input id="learnEnabled" type="checkbox" ${c.enabled ? "checked" : ""}> 空闲 30 分钟或累计 15 轮后自动整理</label><label><input type="checkbox" id="learnPortraits" ${c.portraits ? "checked" : ""}> 后台自动生成项目概览（向 Codex 提供所选项目的文件名、符号、部分注释及界面文字，每项目每天最多一次，共用预算）</label><label><input id="learnChapters" type="checkbox" ${c.chapters ? "checked" : ""}> 对话结束后独立调用 Codex 更新受影响的业务说明（所选项目的旧说明、索引和已提交代码差异片段，每项目每天最多一次，共用预算）</label><label><input id="learnTrace" type="checkbox" ${c.trace ? "checked" : ""}> 需求追踪 · 有新增归档时向 Codex 提交所选项目的历史用户片段、源码索引摘要与用例名。每项目至少间隔一小时，共用预算。</label>` +
         note(
           "会话内提炼无需独立调用。后台批量总结需要后台任务。只允许下列项目向 Codex 发送筛选片段，首次启用可包含历史。默认全部关闭。",
         ) +
@@ -100,6 +100,7 @@ async function learningAction(k, id) {
           model: $("learnModel").value,
           budget: Number($("learnBudget").value),
           enabled: $("learnEnabled").checked,
+          chapters: $("learnChapters").checked,
           portraits: $("learnPortraits").checked,
           trace: $("learnTrace").checked,
           allow: Array.from(

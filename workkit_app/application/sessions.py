@@ -537,6 +537,7 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
                 from workkit_app.application import wiki
 
                 wiki.update_local(db, w)
+                d["_reader_updated"] = True
             review_habit.assistant_reply(db, s, msg)
             progress = re.fullmatch(
                 r"(?:进度[：:]\s*(.{3,300})|(步骤[^\n]{2,240}完成[。！]?))", msg

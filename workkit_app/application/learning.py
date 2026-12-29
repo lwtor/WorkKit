@@ -63,6 +63,7 @@ def configure(db, d):
     if not isinstance(allow, list) or any(not isinstance(x, str) or len(x) != 64 for x in allow):
         raise ValueError("范围无效")
     cfg["trace"] = d.get("trace", cfg.get("trace", False)) is True
+    cfg["chapters"] = d.get("chapters") is True
     cfg["portraits"] = d.get("portraits") is True
     cfg.update(model=model, budget=d["budget"], enabled=d.get("enabled") is True, allow=allow)
     with db:
