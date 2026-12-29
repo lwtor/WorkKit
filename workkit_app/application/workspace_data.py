@@ -124,11 +124,17 @@ def project_commands(commands):
 
 def project_action(db, args, wk):
     if args.operation == "index":
-        from workkit_app.application import repo_knowledge
+        from workkit_app.application import repo_knowledge, wiki
 
-        return repo_knowledge.refresh(
-            db, wk.project_scope(db, args.directory), str(args.directory), explicit=True
-        )
+        scope = wk.project_scope(db, args.directory)
+        result = repo_knowledge.refresh(db, scope, str(args.directory), explicit=True)
+        # The CLI has no Stop hook to publish the new reader revision.
+        # Also repair an older installation when HEAD is unchanged.
+        if result.get("revision"):
+            with db:
+                db.execute("begin immediate")
+                wiki.update_local(db, scope)
+        return result
     if args.operation == "list":
         return [
             dict(alias=a, scope=w, linked=n)

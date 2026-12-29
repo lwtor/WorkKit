@@ -96,3 +96,21 @@ def test_reader_retains_original_fingerprint_across_revisions():
         page = old["pages"][0]
         assert page["historical"] and page["stale"] is stale
         assert page["version"] == "base" and page["entries"][0]["blob"] == "base"
+
+
+def test_explicit_index_publishes_shelf_even_on_unchanged_head(monkeypatch, tmp_path):
+    from contextlib import closing
+    from types import SimpleNamespace
+
+    from workkit_app.application import repo_knowledge, sessions, wiki, workspace_data
+
+    with closing(sessions.open_db()) as db:
+        with db:
+            db.execute("insert into repo_heads values('p','repo','rev',1,'name','[]')")
+            db.execute("insert into repo_files values('p','repo','a/src.dart','b','源码','entry')")
+        monkeypatch.setattr(repo_knowledge, "refresh", lambda *a, **kw: dict(revision="rev"))
+        args = SimpleNamespace(operation="index", directory=tmp_path)
+        wk = SimpleNamespace(project_scope=lambda db, directory: "p")
+        assert not wiki.shelf(db, "p")["chapters"]
+        workspace_data.project_action(db, args, wk)
+        assert wiki.shelf(db, "p")["chapters"][0]["group"] == "源码目录"
