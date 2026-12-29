@@ -39,6 +39,7 @@ LOCAL_FILES = (
     "workkit_app/application/lifecycle.py",
     "workkit_app/application/repo_knowledge.py",
     "workkit_app/application/wiki.py",
+    "workkit_app/application/knowledge_events.py",
     "workkit_app/interfaces/wiki_cli.py",
     "workkit_app/infrastructure/repository_scan.py",
     "workkit_app/application/retrospective.py",

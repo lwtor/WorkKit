@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 
+from workkit_app.application import knowledge_events as events
 from workkit_app.application.wiki import (
     KEY,
     compile_pages,
@@ -50,7 +51,9 @@ def main():
     from workkit_app.paths import codex_home
 
     parser = argparse.ArgumentParser()
-    parser.add_argument("op", choices=["packet", "build", "search", "overview", "read", "context"])
+    parser.add_argument(
+        "op", choices=["packet", "build", "search", "overview", "read", "context", "history"]
+    )
     parser.add_argument("arg", nargs="?", default="")
     parser.add_argument(
         "--expand",
@@ -64,6 +67,9 @@ def main():
     repo, rev, files = t.inventory(db, scope)
     if not repo or repo != repository_key(str(root)):
         raise SystemExit("请在已关联且已索引的单仓库项目根目录运行")
+    if args.op == "history":
+        print(json.dumps(events.history(db, scope, args.arg), ensure_ascii=False))
+        return
     if args.op in ("build", "packet"):
         if not repo_knowledge.refresh(db, scope, str(root), explicit=True).get("revision"):
             raise SystemExit("索引刷新失败")
@@ -123,6 +129,11 @@ def main():
             prior = {k: v for k, v in prior.items() if not k.startswith("module:")}
         prior.update({p["id"]: p for p in new})
         with db:
+            db.execute("begin immediate")
+            if t.inventory(db, scope)[:2] != (repo, rev):
+                raise SystemExit("源码索引已变更，请重新构建")
+            for page in new:
+                events.record_page(db, scope, rev, page)
             db.execute(
                 "insert or replace into sync_config values(?,?)",
                 (
