@@ -1,63 +1,46 @@
 function nav() {
-  const local = data.localOnly;
-  if (local) {
-    for (const [key, label] of Object.entries({
-      home: "首页",
-      tasks: "我的项目",
-      memory: "我的记忆",
-      assets: "我的能力",
-      tokens: "使用统计",
-      devices: "设置",
-    }))
-      pages[key][0] = label;
-  }
-  const navigation = local
-    ? [
-        ["", ["home", "projects", "books", "tasks", "memory", "assets"]],
-        ["工具", ["tokens", "devices"]],
-      ]
-    : sections;
-  const selected = local
-    ? { flows: "tasks", skills: "assets" }[page()] || page()
-    : page();
-
-  let counts = {
-    memory: data.memoryTotal,
-    assets: data.assets.length,
-    skills: data.skills.length,
-  };
-  counts.projects = visibleProjects().length;
-  if (local)
-    counts = { tasks: data.projects.length, assets: data.skills.length };
-  $("nav").innerHTML = navigation
-    .map(([group, keys]) => {
-      const links = keys
-        .filter(available)
-        .map((key) => {
-          const [label, icon] = pages[key];
-          const active =
-            key === selected ? 'class="on" aria-current="page"' : "";
-          return `<button data-a="go:${key}" ${active}>${ic(icon)}${label}${key in counts ? "<em>" + counts[key] + "</em>" : ""}</button>`;
-        })
-        .join("");
-      if (!local && group)
-        return `<details class="navSection" ${keys.includes(selected) ? "open" : ""}><summary>${group}</summary>${links}</details>`;
-      return links && group
-        ? '<div class="label">' + group + "</div>" + links
-        : links;
-    })
+  const active = ["home", "projects", "tasks"].includes(page())
+    ? "home"
+    : page() === "books"
+      ? "books"
+      : "manage";
+  $("nav").innerHTML = ["home", "books", "manage"]
+    .map(
+      (key) =>
+        `<button data-a="go:${key}" ${active === key ? 'aria-current="page"' : ""}>${pages[key][0]}</button>`,
+    )
     .join("");
-  $("foot").innerHTML =
-    '<button data-a="go:devices">' +
-    ic("pc") +
-    '<div class="grow line" style="text-align:left">' +
-    E(data.alias) +
-    "<br><small>本机 · v" +
-    E(data.ver) +
-    "</small></div></button>";
-  $("crumb").textContent = pages[page()][0];
+  $("version").textContent = "WorkKit  " + data.ver;
   document.title = pages[page()][0] + " · WorkKit";
-  $("refresh").innerHTML = ic("sync", 14) + "刷新";
+  document.body.dataset.page = bookScope() ? "reading" : page();
+}
+function manage() {
+  return (
+    '<h1>管理</h1><div class="directory">' +
+    sections
+      .map(
+        ([label, keys]) =>
+          "<section><h2>" +
+          label +
+          "</h2>" +
+          keys
+            .filter(available)
+            .map(
+              (key) =>
+                `<button data-a="go:${key}">${ic(pages[key][1])}<span>${pages[key][0]}</span>${ic("arrow", 15)}</button>`,
+            )
+            .join("") +
+          "</section>",
+      )
+      .join("") +
+    '</div><div class="shortcuts">' +
+    btn("新建任务", "createtask") +
+    btn("新建流程", "newrun") +
+    btn("新增记忆", "newmem") +
+    btn("历史会话", "archive") +
+    btn("提示语示例", "prompts") +
+    "</div>"
+  );
 }
 function title(desc, actions = "") {
   return (
@@ -196,11 +179,15 @@ function syncPanel() {
   );
 }
 function home() {
-  if (data.localOnly) return localHome();
-
-  return welcome(data);
+  return shelfPage();
 }
-
+function guide() {
+  return data.localOnly
+    ? localHome()
+    : title("常用操作", btn("提示语示例", "prompts")) +
+        archivePanel() +
+        templatePanel();
+}
 function templateHint(key) {
   return (
     {

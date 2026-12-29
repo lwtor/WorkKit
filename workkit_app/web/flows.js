@@ -275,12 +275,14 @@ const {
       );
     return (
       title(
-        "流程是手动清单。选模板、核对步骤，再逐项填写结果。所有项目共用，未结束和已结束各显示最近 15 项。",
+        "继续未完成的流程，或从模板开始。",
         btn("查找全部运行", "findruns") +
           btn("流程复盘", "insights:1") +
           btn("新建流程", "newrun", "primary", "plus"),
       ) +
+      '<details class="fold"><summary>查看内置模板</summary>' +
       templatePanel() +
+      "</details>" +
       '<div class="col"><div class="tabs">' +
       ["全部", ...Object.values(flowStates)]
         .map((v) =>

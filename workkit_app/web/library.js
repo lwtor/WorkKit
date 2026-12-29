@@ -3,17 +3,13 @@ function skillSearchText(x) {
   return [x.key, x.intro, x.category, ...(x.tags || [])].join(" ");
 }
 function filterBar(labels) {
-  return (
-    '<div class="between wrap"><div class="tabs">' +
-    labels
-      .map((x, i) =>
-        btn(x, "filter:" + x, filter === x || (!filter && !i) ? "on" : ""),
-      )
-      .join("") +
-    '</div><input type="search" id="q" aria-label="筛选当前列表" class="search" placeholder="搜索名称或内容" value="' +
-    E(q) +
-    '"></div><div id="results" class="gap"></div>'
-  );
+  const choices = labels
+    .map(
+      (label, i) =>
+        `<option ${filter === label || (!filter && !i) ? "selected" : ""}>${E(label)}</option>`,
+    )
+    .join("");
+  return `<div class="listControls"><select id="listFilter" aria-label="筛选类别">${choices}</select><input type="search" id="q" aria-label="筛选当前列表" placeholder="搜索名称或内容" value="${E(q)}"></div><div id="results" class="gap"></div>`;
 }
 function results() {
   if (!$("results")) return;

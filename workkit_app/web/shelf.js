@@ -11,58 +11,46 @@ function visibleProjects() {
     .map((p) => ({ ...p, time: recent.get(p.scope) || 0 }))
     .sort((a, b) => b.time - a.time);
 }
-function welcome(d) {
-  const actions = d.localOnly
-    ? localWelcomeActions(d)
-    : [
-        btn("历史会话", "archive"),
-        d.sessions.length ? btn("新建任务", "createtask", "", "plus") : "",
-        btn("新建流程", "newrun", "", "plus"),
-        btn("新增记忆", "newmem", "", "brain"),
-        btn("提示语示例", "prompts", "", "rule"),
-      ].join("");
-  return (
-    title(d.localOnly ? "仅本机工作台" : "") +
-    '<div id="liveShelf" aria-live="polite">正在读取项目…</div><div class="row wrap quickActions">' +
-    actions +
-    "</div>" +
-    (!d.localOnly && (d.activeCount || d.runs.open.length)
-      ? '<details class="fold"><summary>继续任务与流程</summary>' +
-        resumePanel() +
-        "</details>"
-      : "")
-  );
-}
 function shelfPage() {
+  const books = page() === "books",
+    manageList = page() === "projects";
+  const actions = manageList
+    ? btn("管理列表", "manageProjects") + btn("全部任务", "allTasks")
+    : books
+      ? ""
+      : btn("新建任务", "createtask", "primary", "plus");
+  return `<div class="desk"><div class="deskHead"><h1>${books ? "知识库" : manageList ? "全部项目" : "我的项目"}</h1><div class="row wrap">${actions}</div></div>
+ ${books || manageList ? '<input id="shelfQuery" type="search" aria-label="搜索项目和知识" placeholder="查找项目、章节或关键词">' : ""}
+ <div id="liveShelf" aria-live="polite">正在读取项目…</div></div>`;
+}
+function chapterButton(p, c) {
+  return `<button class="chapterLink" data-a="readPage:${E(p.scope)}:${E(encodeURIComponent(c.id))}"><b>${E(c.title)}</b><small>${c.old ? "旧版参考" : E(c.group)}</small><p>${E(c.summary)}</p></button>`;
+}
+function projectRow(p, index, books) {
+  if (books) {
+    const topics = new Map();
+    for (const c of p.chapters) {
+      const name = c.group || "其他";
+      if (!topics.has(name)) topics.set(name, []);
+      topics.get(name).push(c);
+    }
+    return `<section class="volume"><button class="entryBody" data-a="readPage:${E(p.scope)}"><strong>${E(p.name)}</strong><small>打开手册 →</small></button>
+ <div class="topics">${[...topics].map(([name, list]) => `<details name="topic"><summary>${E(name)} <small>${list.length}</small></summary><div>${list.map((c) => chapterButton(p, c)).join("")}</div></details>`).join("")}</div></section>`;
+  }
+  return `<article class="entry"><button class="entryBody" data-a="projectHome:${E(p.scope)}"><span aria-hidden="true" class="glyph color${index % 4}">${ic("cube", 24)}</span>
+ <span><strong>${E(p.name)}</strong><span class="excerpt">${E(p.purpose || "查看项目详情")}</span><small>${p.time ? "最近会话 · " + timeLabel(p.time * 1000) : "暂无关联会话"}</small></span></button>
+ <button class="readLink" data-a="readPage:${E(p.scope)}">${p.chapters.length ? p.chapters.length + " 篇知识" : "查看知识库"} ${ic("arrow", 16)}</button></article>`;
+}
+function projectList(rows) {
   const books = page() === "books";
-  return (
-    title(
-      books
-        ? "搜索项目名称、章节标题和业务说明"
-        : "按最近会话排列，候选目录可在管理列表中查看",
-      books
-        ? ""
-        : btn("管理列表", "manageProjects", "link") +
-            btn("全部任务", "allTasks"),
-    ) +
-    '<input class="shelfSearch" id="shelfQuery" type="search" aria-label="搜索项目和知识" placeholder="搜索项目、知识…"><div id="liveShelf" aria-live="polite">正在读取项目…</div>'
-  );
-}
-function shelfCard(p) {
-  return `<article class="panel shelfCard"><button class="projectName" data-a="projectHome:${E(p.scope)}"><span class="ico">${E(Array.from(p.name)[0] || "·")}</span>${E(p.name)}</button><p>${E(p.purpose || "暂无项目简介")}</p><div class="between wrap"><small>${p.time ? "最近会话 " + timeLabel(p.time * 1000) : "暂无关联会话"}</small>${btn(p.chapters.length + " 篇知识 →", "readPage:" + p.scope, "link")}</div></article>`;
-}
-function shelfHome(rows) {
-  const p = rows[0];
-  if (!p)
-    return panel(
-      "开始使用",
-      note("在项目中进行开发对话，或从管理列表添加项目。") +
-        btn("管理列表", "manageProjects", "primary"),
+  const list = rows.map((p, i) => projectRow(p, i, books)).join("");
+  if (!list)
+    return (
+      '<div class="blank">还没有可显示的项目。' +
+      btn("管理项目", "manageProjects", "link") +
+      "</div>"
     );
-  const others = rows.slice(1, 4);
-  return `<header class="welcome"><small>${p.time ? "继续上次工作　 /　" + timeLabel(p.time * 1000) : "我的项目"}</small><h2>${E(p.name)}</h2><p>${E(p.purpose)}</p><div class="row wrap">${btn("阅读知识库　→", "readPage:" + p.scope)}${btn("项目概览", "projectHome:" + p.scope)}</div></header>
-  ${others.length ? '<div class="between shelfHeading"><h2>其他项目</h2>' + btn("全部项目 →", "go:projects", "link") + "</div>" + others.map((x) => '<div class="between wrap shelfLine">' + btn(x.name, "projectHome:" + x.scope, "link") + btn(x.chapters.length + " 篇知识 →", "readPage:" + x.scope, "link") + "</div>").join("") : ""}
-  ${p.commits.length ? '<details class="fold"><summary>最近提交 · ' + E(p.name) + "</summary>" + p.commits.map((c) => '<p class="shelfLine">' + E(c) + "</p>").join("") + "</details>" : ""}`;
+  return list;
 }
 function shelfSnapshot(snapshot) {
   if (!shelfCache.has(snapshot))
@@ -82,7 +70,7 @@ async function loadShelf() {
   try {
     const { shelves } = await shelfSnapshot(snapshot);
     if (node !== $("liveShelf")) return;
-    const rows = visibleProjects().map((p) => {
+    const allRows = visibleProjects().map((p) => {
       const { chapters = [], commits = [] } = shelves[p.scope] || {};
       const purpose =
         (p.source === "手动填写" && p.summary) ||
@@ -93,38 +81,58 @@ async function loadShelf() {
       return { ...p, chapters, commits, purpose };
     });
     if (!input) {
-      node.innerHTML = shelfHome(rows);
+      node.innerHTML =
+        projectList(allRows.slice(0, 6)) +
+        '<div class="deskEnd">' +
+        btn("全部项目", "go:projects", "link") +
+        btn("全部任务", "allTasks", "link") +
+        "</div>" +
+        (data.activeCount || data.runs.open.length
+          ? '<details class="fold"><summary>继续任务与流程</summary>' +
+            resumePanel() +
+            "</details>"
+          : "");
       return;
     }
+    const spaces = (p) => (p.workspace || "本地项目").split(" · ");
+    const options = [...new Set(allRows.flatMap(spaces))];
+    const workspace = document.createElement("select");
+    if (options.length > 1) {
+      workspace.setAttribute("aria-label", "工作空间");
+      workspace.add(new Option("全部工作空间", ""));
+      options.forEach((x) => workspace.add(new Option(x, x)));
+      if (options.includes(history.state?.workspace))
+        workspace.value = history.state.workspace;
+      workspace.onchange = () => {
+        history.replaceState(
+          { ...history.state, workspace: workspace.value },
+          "",
+        );
+        show();
+      };
+      input.after(workspace);
+    }
     function show() {
+      const rows = allRows.filter(
+        (p) => !workspace.value || spaces(p).includes(workspace.value),
+      );
       const term = input.value.trim().toLowerCase();
       const match = (s) => s.toLowerCase().includes(term);
       const cards = rows.filter((p) => match(p.name + " " + p.purpose));
-      let result =
-        page() === "projects" && cards.length
-          ? '<div class="shelfGrid">' + cards.map(shelfCard).join("") + "</div>"
-          : "";
-      if (!term && page() === "books")
-        result = rows
-          .filter((p) => p.chapters.length)
-          .map(
-            (p) =>
-              `<button class="bookCover" data-a="readPage:${E(p.scope)}"><b>${E(p.name)}</b><small>${p.chapters.length} 篇　→</small><p>${E(p.purpose)}</p></button>`,
+      let result = !term
+        ? projectList(
+            page() === "books" ? rows.filter((p) => p.chapters.length) : rows,
           )
-          .join("");
+        : page() === "projects" && cards.length
+          ? projectList(cards)
+          : "";
       if (term)
         for (const p of rows) {
           const hits = p.chapters.filter((c) =>
             match([p.name, c.group, c.title, c.summary].join(" ")),
           );
           if (!hits.length) continue;
-          result += `<section class="panel"><div class="between wrap"><h2>${E(p.name)}</h2>${btn("全部 " + p.chapters.length + " 篇 →", "readPage:" + p.scope, "link")}</div>${hits
-            .slice(0, term ? hits.length : 4)
-            .map(
-              (c) =>
-                `<button class="chapterLink" data-a="readPage:${E(p.scope)}:${E(encodeURIComponent(c.id))}"><b>${E(c.title)}</b><small class="${c.old ? "warn" : ""}">${c.old ? "旧版参考" : E(c.group)}</small><p>${E(c.summary)}</p></button>`,
-            )
-            .join("")}</section>`;
+          result += `<section class="panel"><div class="between wrap"><h2>${E(p.name)}</h2>${btn("全部 " + p.chapters.length + " 篇 →", "readPage:" + p.scope, "link")}</div>${hits.map((c) => chapterButton(p, c)).join("")}</section>`;
         }
       node.innerHTML =
         result ||
@@ -132,7 +140,11 @@ async function loadShelf() {
           term ? "没有匹配的项目或章节" : "暂无内容，可到管理列表查看项目。",
         );
     }
-    input.oninput = show;
+    input.value = history.state?.query || "";
+    input.oninput = () => {
+      history.replaceState({ ...history.state, query: input.value }, "");
+      show();
+    };
     show();
   } catch (error) {
     if (node === $("liveShelf")) node.textContent = error.message;

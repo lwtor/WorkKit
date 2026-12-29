@@ -29,8 +29,9 @@ function tokens() {
       N(sum("calls")) + " 次模型调用",
       "sand",
     ) +
-    '</div><div class="split">' +
+    "</div>" +
     chart() +
+    '<details class="fold"><summary>统计口径与注入开销</summary>' +
     panel(
       "记忆注入开销",
       kv(
@@ -53,11 +54,12 @@ function tokens() {
           : "未安装分词器，仅显示插件正文字节。") +
         "不含后端模型用量。</p>",
     ) +
-    "</div>" +
     note(
       "输入已包含缓存，输出已包含推理。插件正文是请求的一部分，不要重复相加。按会话累计量变化过滤重复快照，不等于账单。",
     ) +
+    "</details>" +
     projectUsage(a, total) +
+    '<details class="fold"><summary>每日明细</summary>' +
     panel(
       "每日明细",
       '<div style="overflow:auto"><table style="width:100%;text-align:right;white-space:nowrap;border-spacing:12px"><thead><tr><th>日期</th><th>模型调用</th><th>输入</th><th>缓存输入</th><th>输出</th><th>合计</th></tr></thead><tbody>' +
@@ -82,7 +84,7 @@ function tokens() {
           .join("") +
         "</tbody></table></div>",
     ) +
-    "</div>"
+    "</details></div>"
   );
 }
 function hooksReady() {

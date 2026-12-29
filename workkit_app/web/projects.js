@@ -1,5 +1,4 @@
-let selectedWorkspace = "",
-  projectTab = "overview",
+let projectTab = "overview",
   projectNotes = [];
 function attributionRow(s) {
   const i = data.sessions.indexOf(s);
@@ -106,6 +105,13 @@ function projectOverview(result) {
     })
     .join("");
   return (
+    result.heads
+      .map((h) =>
+        h.commits.length
+          ? `<div class="latest"><small>最近提交 · ${E(h.name)}</small><p>${E(h.commits[0])}</p></div>`
+          : "",
+      )
+      .join("") +
     head +
     (p.source === "手动填写" ? "" : citation("用途", 0)) +
     (hint ? note(hint) : "") +
@@ -198,7 +204,6 @@ async function cardAction(key, scope) {
   if (key === "pkShow") {
     taskScope = scope;
     projectTab = "overview";
-    selectedWorkspace = "";
   }
   if (key === "pkHide" && taskScope === scope) {
     taskScope = "";
@@ -263,12 +268,6 @@ function projectView() {
     (s) => s.assigned && s.scope === taskScope,
   );
   const info = stats(taskScope);
-  const list = projects
-    .map(
-      (p) =>
-        `<button title="${E(p.summary || p.name)}" data-workspace="${E(p.workspace || "本地项目")}" data-a="pkSelect:${E(p.scope)}" aria-pressed="${p === selected}"><b>${E(Array.from(p.name)[0]?.toUpperCase() || "·")}</b><span>${E(p.name)}</span><small style="margin-left:auto">${count(p.scope)}</small></button>`,
-    )
-    .join("");
   const tabs = [
     ["overview", "概览", null],
     ["book", "知识库", null],
@@ -280,7 +279,7 @@ function projectView() {
   ]
     .map(
       ([key, label, count]) =>
-        `<button aria-pressed="${projectTab === key}" data-a="pkTab:${key}">${label} ${count === null ? "" : "<small>" + (count || 0) + "</small>"}</button>`,
+        `<option value="${key}" ${projectTab === key ? "selected" : ""}>${label}${count ? " · " + count : ""}</option>`,
     )
     .join("");
   const group = sessions[0]?.group;
@@ -296,11 +295,12 @@ function projectView() {
       (group ? btn("整理历史会话", "scan:" + group) : "") +
       (related ? btn("同仓库会话", "repoScan:" + repo, "link") : "") +
       (sessions.map(attributionRow).join("") || "暂无关联会话");
-  return (
-    header +
-    `<div class="pk"><div class="pkList"><select id="pkWorkspace" aria-label="工作空间" style="width:100%;margin-bottom:8px"><option value="">全部工作空间</option>${[...new Set(projects.flatMap((p) => (p.workspace || "本地项目").split(" · ")))].map((n) => `<option>${E(n)}</option>`).join("")}</select><input id="pkFind" aria-label="筛选项目" placeholder="搜索 ${projects.length} 个项目">${list}</div><select id="taskScope" aria-label="选择项目">${projects.map((p) => `<option value="${E(p.scope)}" ${selected === p ? "selected" : ""}>${E(p.name)}</option>`).join("")}</select>
-<div class="pkMain"><div class="pkHero"><div class="between"><h2>${E(selected.name)}</h2><div class="row wrap">${btn("修改显示名", "projectLabel", "link")}${btn("新建任务", "createtask:project-" + taskScope, "primary")}</div></div>${cardSummary(selected)}<div class="pkTabs">${tabs}</div></div>${body}</div></div>`
-  );
+  return `<div class="workspace"><div class="projectPath"><a href="#home">项目</a> / <select id="taskScope" aria-label="切换项目">${projects.map((p) => `<option value="${E(p.scope)}" ${selected === p ? "selected" : ""}>${E(p.name)}</option>`).join("")}</select>${btn("管理列表", "manageProjects", "link")}</div>
+<div class="between wrap"><h1>${E(selected.name)}</h1>${btn("阅读知识库", "pkTab:book", "primary")}</div>
+${projectTab === "overview" ? cardSummary(selected) : ""}
+<div class="between wrap viewBar"><select aria-label="查看项目内容" id="viewChoice">${tabs}</select>
+<div class="row wrap">${btn("修改显示名", "projectLabel", "link")}${btn("新建任务", "createtask:project-" + taskScope, "link", "plus")}</div></div>
+${body}</div>`;
 }
 function noteCard(item, index) {
   const [topic, ...parts] = item.body.split("：");
@@ -318,33 +318,6 @@ function noteCard(item, index) {
   return `<article class="pkCard"><h3><small>${E(heading ? category : "项目知识")}</small>${E(heading ? name.join("·") : "条目 #" + item.id)}</h3><p>${E(heading ? parts.join("：") : item.body)}</p><div class="between"><small>${E(tags.join(" · "))}</small><div class="row wrap">${item.similar.length ? btn("对照原文", "pkCompare:" + index, "link") : ""}${btn("依据与版本", "pkDetail:" + index, "link")}</div></div></article>`;
 }
 async function loadProject() {
-  const search = $("pkFind");
-  if (search)
-    search.oninput = () =>
-      search.parentNode
-        .querySelectorAll("button")
-        .forEach(
-          (b) =>
-            (b.hidden =
-              ($("pkWorkspace").value &&
-                !b.dataset.workspace
-                  .split(" · ")
-                  .includes($("pkWorkspace").value)) ||
-              !b
-                .querySelector("span")
-                .textContent.toLowerCase()
-                .includes(search.value.trim().toLowerCase())),
-        );
-  if (search) {
-    const select = $("pkWorkspace");
-    if (Array.from(select.options).some((o) => o.value === selectedWorkspace))
-      select.value = selectedWorkspace;
-    select.onchange = () => {
-      selectedWorkspace = select.value;
-      search.oninput();
-    };
-    search.oninput();
-  }
   const box = $("projectBody");
   if (!box) return;
   try {

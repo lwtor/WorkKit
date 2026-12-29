@@ -2,6 +2,8 @@ function render() {
   nav();
   const bodies = {
     home,
+    manage,
+    guide,
     projects: shelfPage,
     books: () =>
       bookScope()
@@ -96,7 +98,10 @@ function render() {
   };
   $("content").innerHTML =
     (data.job.op && !data.job.done ? note("后台操作进行中，请稍候…") : "") +
-    (page() === "tasks" ? "" : sectionLinks(page())) +
+    (sections.flatMap((x) => x[1]).includes(page()) &&
+    !["tasks", "projects"].includes(page())
+      ? '<a class="trail" href="#manage">← 管理</a>' + sectionLinks(page())
+      : "") +
     bodies[page()]();
   if ($("liveShelf")) loadShelf();
   if (bookScope()) {
@@ -104,6 +109,8 @@ function render() {
       $("projectBody").textContent = "项目不可用，请返回知识库选择项目。";
     else loadProject();
   }
+  if ($("viewChoice"))
+    $("viewChoice").onchange = (ev) => projectAction("pkTab", ev.target.value);
   if (page() === "tasks") {
     const view = { taskScope, projectTab };
     if (
@@ -113,6 +120,9 @@ function render() {
       history.replaceState(view, "");
     loadProject();
   }
+  if ($("listFilter"))
+    $("listFilter").onchange = (ev) =>
+      dispatch("filter:" + ev.target.value).catch(err);
   results();
   if ($("q"))
     $("q").oninput = (e) => {
@@ -177,7 +187,7 @@ function confirmAction(s, info, fn) {
 }
 
 function syncRoute(restore = false) {
-  setDrawer(false);
+  closeOptions();
   if (!data) return;
   const book = bookScope();
   if (!book) pendingChapter = "";
@@ -200,7 +210,7 @@ function syncRoute(restore = false) {
   // Only restore the current history entry on startup. Explicit links win.
   const saved = history.state;
   if (
-    restore === true &&
+    (restore === true || restore?.type === "hashchange") &&
     page() === "tasks" &&
     !deep &&
     !pendingTaskScope &&

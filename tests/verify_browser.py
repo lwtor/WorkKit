@@ -21,6 +21,22 @@ def check(port, smoke=False):
         page.wait_for_selector("#content h1")
 
         def click(action):
+            if action.startswith("go:") and action not in ("go:home", "go:books", "go:manage"):
+                page.click('#nav [data-a="go:manage"]')
+                page.wait_for_selector(".directory")
+            if action in ("prompts", "newmem"):
+                page.click('#nav [data-a="go:manage"]')
+                page.wait_for_selector(".shortcuts")
+                page.locator(f'.shortcuts [data-a="{action}"]').click()
+                return
+            if action.startswith("filter:") and page.locator("#listFilter").count():
+                page.select_option("#listFilter", label=action.split(":")[1])
+                return
+            if action == "pkTab:repo":
+                page.select_option("#viewChoice", "repo")
+                return
+            if action in ("pkTab:pending", "pkTab:all"):
+                page.click('[data-a="manageProjects"]')
             target = page.locator('[data-a="' + action + '"]').first
             section = target.locator("xpath=ancestor::details[not(@open)]")
             if section.count():
@@ -72,14 +88,16 @@ def check(port, smoke=False):
               await refresh();
               release();
               await first;
-              return !document.getElementById('foot').textContent.includes('obsolete-state-fixture');
+              return data.alias !== 'obsolete-state-fixture';
             }""")
             page.emulate_media(color_scheme="dark")
             page.wait_for_selector('html[data-theme="dark"]')
+            page.click("#menu")
             page.select_option("#theme", "light")
             page.reload()
             page.wait_for_selector("#content h1")
             assert page.locator("html").get_attribute("data-theme") == "light"
+            page.click("#menu")
             page.select_option("#theme", "system")
             page.emulate_media(color_scheme="light")
             page.wait_for_selector('html[data-theme="light"]')
@@ -435,8 +453,11 @@ def check_local(dash):
             errors = []
             page.on("pageerror", lambda err: errors.append(str(err)))
             page.goto("http://" + server.authority + "/#sync")
-            page.get_by_text("仅本机工作台", exact=False).wait_for()
+            page.wait_for_selector("#content h1")
             assert page.url.endswith("#home")
+            page.click('[data-a="go:manage"]')
+            page.click('[data-a="go:guide"]')
+            page.get_by_text("仅本机工作台", exact=False).wait_for()
             page.get_by_text("初次使用", exact=True).wait_for()
             page.click('[data-a="distillDemo"]')
             trial = page.locator("#distillResult")
@@ -455,11 +476,11 @@ def check_local(dash):
                 "document.querySelector('#modal').scrollWidth<=document.querySelector('#modal').clientWidth"
             )
             page.keyboard.press("Escape")
-            assert page.locator("#nav button").count() == 8
+            assert page.locator("#nav button").count() == 3
             page.get_by_role("button", name="找技能帮忙", exact=False).click()
             page.locator(".workspaceTabs [data-a='go:assets']").click()
             page.get_by_role("button", name="浏览全部技能").wait_for()
-            page.evaluate("location.hash='home'")
+            page.evaluate("location.hash='guide'")
             page.click('[data-a="past:0"]')
             page.get_by_text("任务 · 检查首页", exact=False).wait_for()
             assert page.locator("#modal select").input_value() == ""
@@ -473,13 +494,13 @@ def check_local(dash):
             page.click('[data-a="uncheckpast"]')
             assert page.locator("#modal [data-a=ok]").is_disabled()
             page.click('#modal [data-a="close"]')
-            page.click('[data-a="prompts"]')
+            page.locator('#content [data-a="prompts"]').first.click()
             assert "共享" not in page.locator("#promptKind").inner_text()
             page.keyboard.press("Escape")
             page.click("#menu")
-            page.locator("aside.open").wait_for()
+            page.locator("#options:popover-open").wait_for()
             page.keyboard.press("Escape")
-            assert page.locator("#menu").get_attribute("aria-expanded") == "false"
+            assert not page.locator("#options").is_visible()
             page.set_viewport_size({"width": 320, "height": 720})
             assert page.evaluate("document.body.scrollWidth<=innerWidth")
             assert not page.locator(
@@ -530,7 +551,7 @@ def check_local(dash):
             page.locator(".usageItem").get_by_role("button", name="查看会话").click()
             page.locator("#modal").get_by_text("历史会话", exact=True).wait_for()
             page.keyboard.press("Escape")
-            page.evaluate("location.hash='home'")
+            page.evaluate("location.hash='guide'")
             page.get_by_role("button", name="查看任务", exact=True).click()
             page.wait_for_selector('[data-a="task:0"]')
             assert page.locator("#taskScope option:checked").inner_text() == "demo"
@@ -567,7 +588,7 @@ def check_local(dash):
             assert "+<b>change</b>" in page.locator("#modal pre").inner_text()
             assert not page.locator("#modal pre b").count()
             page.keyboard.press("Escape")
-            page.evaluate("location.hash='home'")
+            page.evaluate("location.hash='guide'")
             page.get_by_role("button", name="新建任务", exact=True).click()
             page.locator("#taskProject").select_option(label="demo")
             page.fill("#taskTitle", "不要自动重试")

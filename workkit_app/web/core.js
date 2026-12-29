@@ -103,7 +103,9 @@ let data,
   jobTimer,
   dialogFn;
 const pages = {
-  home: ["工作台", "home"],
+  home: ["项目", "home"],
+  manage: ["管理", "pc"],
+  guide: ["使用指南", "rule"],
   memory: ["记忆中心", "brain"],
   projects: ["项目中心", "flow"],
   books: ["知识库", "rule"],
@@ -118,10 +120,9 @@ const pages = {
   tokens: ["Token 用量", "chart"],
 };
 const sections = [
-  ["", ["home", "projects", "books"]],
-  ["工作空间", ["tasks", "learning", "flows", "memory"]],
-  ["能力管理", ["skills", "assets"]],
-  ["系统管理", ["tokens", "devices", "sync", "updates"]],
+  ["项目与任务", ["projects", "tasks", "flows", "guide"]],
+  ["知识与记忆", ["memory", "learning", "skills", "assets"]],
+  ["系统", ["tokens", "devices", "sync", "updates"]],
 ];
 const available = (key) =>
   Object.hasOwn(pages, key) &&

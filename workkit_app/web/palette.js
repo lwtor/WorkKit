@@ -16,7 +16,7 @@ document.addEventListener("keydown", (event) => {
 });
 function openPalette() {
   if (!data) return;
-  setDrawer(false);
+  closeOptions();
   dialog(
     "搜索与快捷命令",
     '<input type="search" id="findText" maxlength="120" placeholder="查找项目、知识、任务、记忆、技能或流程" aria-label="搜索工作台"><div id="matches" class="gap"></div>',

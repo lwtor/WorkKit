@@ -10,40 +10,45 @@
     </style>
   </head>
   <body>
-    <div id="shade" hidden></div>
-    <aside id="rail">
-      <div class="row brand"><span class="mark">W</span>WorkKit</div>
-      <nav id="nav" aria-label="工作台导航"></nav>
-      <footer id="foot"></footer>
-    </aside>
-    <main>
-      <div class="topbar">
-        <div class="row">
-          <button
-            class="mobile thin"
-            id="menu"
-            aria-label="打开导航"
-            aria-expanded="false"
-            aria-controls="rail"
-          >
-            ☰</button
-          ><span class="hide">个人工作台　 / </span><b id="crumb"></b>
-        </div>
-        <div class="row">
+    <header class="mast">
+      <div class="frame">
+        <a class="wordmark" href="#home" aria-label="WorkKit 首页"
+          ><svg viewBox="0 0 36 32" width="34" height="32" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M0 4h7l5 16L18 4h6l-9 24H8zm19 20L27 4h7l-9 24h-5z"
+            /></svg
+          ><strong>WorkKit</strong></a
+        >
+        <div id="nav" role="navigation" aria-label="主导航"></div>
+        <div class="utilities">
           <button
             id="find"
             aria-label="搜索与快捷命令"
             aria-keyshortcuts="Meta+k Control+k"
           >
             搜索</button
-          ><span class="row tight hide"><i class="dot"></i>本地运行</span
-          ><select id="theme" aria-label="外观主题" class="thin">
-            <option value="system">跟随系统</option>
-            <option value="light">浅色</option>
-            <option value="dark">深色</option></select
-          ><button id="refresh" aria-label="刷新" class="thin">刷新</button>
+          ><button id="menu" popovertarget="options" aria-label="工作台选项">
+            •••
+          </button>
         </div>
       </div>
+    </header>
+    <div id="options" popover>
+      <div id="version"></div>
+      <label
+        >外观
+        <select id="theme" aria-label="外观主题">
+          <option value="system">跟随系统</option>
+          <option value="light">浅色</option>
+          <option value="dark">深色</option>
+        </select></label
+      >
+      <button id="refresh">刷新数据</button>
+      <button data-a="prompts">提示语示例</button>
+      <button data-a="archive">历史会话</button>
+    </div>
+    <main>
       <div id="expired" class="notice" role="alert" hidden>
         当前页面的连接已失效。请先复制未保存的内容，再重新载入。旧操作不会自动重试。
         <button id="reloadPage" class="primary">重新载入工作台</button>

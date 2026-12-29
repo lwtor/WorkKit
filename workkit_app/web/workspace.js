@@ -61,7 +61,7 @@ function localHome() {
   const d = data;
   const started = d.activeCount || d.runs.open.length;
   return (
-    welcome(d) +
+    title("仅本机工作台", localWelcomeActions(d)) +
     '<div class="col">' +
     distillPanel(true) +
     (started

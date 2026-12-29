@@ -1,9 +1,7 @@
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-a]");
-  if (!b) {
-    if (!e.target.closest("aside,#menu")) setDrawer(false);
-    return;
-  }
+  if (!b) return;
+  closeOptions();
   if ($("modal").open && $("error")) $("error").textContent = "";
   b.disabled = true;
   try {
@@ -14,29 +12,20 @@ document.addEventListener("click", async (e) => {
     b.disabled = false;
   }
 });
-function setDrawer(open) {
-  const rail = $("rail");
-  rail.classList.toggle("open", open);
-  $("menu").setAttribute("aria-expanded", String(open));
-  $("shade").hidden = !open;
-  document.querySelector("main").inert = open;
-  if (open) rail.querySelector("button.on")?.focus();
+function closeOptions() {
+  if ($("options").matches(":popover-open")) $("options").hidePopover();
 }
-$("menu").onclick = () => setDrawer(true);
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !$("shade").hidden) {
-    setDrawer(false);
-    $("menu").focus();
-  }
-});
-matchMedia("(max-width:800px)").addEventListener("change", () =>
-  setDrawer(false),
-);
 $("reloadPage").onclick = () => location.reload();
-$("refresh").onclick = () =>
+$("refresh").onclick = () => {
+  closeOptions();
   sessionExpired() ? location.reload() : refresh().catch(err);
+};
 
 window.onhashchange = syncRoute;
+window.addEventListener("popstate", () => {
+  if (bookScope() && $("projectBody")?.shadowRoot && taskScope === bookScope())
+    syncRoute(true);
+});
 refresh().catch(err);
 setInterval(async () => {
   if (
@@ -45,7 +34,7 @@ setInterval(async () => {
     !document.hidden &&
     data &&
     !$("projectBody")?.shadowRoot &&
-    (!data.stats.ready || ["home", "tokens"].includes(page()))
+    page() === "tokens"
   ) {
     try {
       let x = await api("meter");
