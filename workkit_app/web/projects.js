@@ -109,6 +109,7 @@ function projectOverview(result) {
     head +
     (p.source === "手动填写" ? "" : citation("用途", 0)) +
     (hint ? note(hint) : "") +
+    '<details class="fold"><summary>功能、流程与架构</summary>' +
     section("已实现的功能", doc["已实现"], "features", "已实现") +
     section(
       doc["业务流程"]
@@ -126,8 +127,13 @@ function projectOverview(result) {
       "架构",
     ) +
     section("尚未完成", doc["尚未完成"]) +
-    changes +
-    history
+    "</details>" +
+    (changes || history
+      ? '<details class="fold"><summary>代码变更与提交</summary>' +
+        changes +
+        history +
+        "</details>"
+      : "")
   );
 }
 function projectLibrary() {
@@ -350,11 +356,6 @@ async function loadProject() {
       );
       if (box !== $("projectBody") || !project) return;
       box.textContent = "";
-      const purpose = trace.wiki?.find(
-        (w) => w.group === "用途" && !w.stale && !w.historical,
-      )?.summary;
-      if (purpose && project.source !== "手动填写")
-        $("projectPurpose").textContent = purpose;
       openHandbook(box, project, trace, repo);
       return;
     }
@@ -507,6 +508,7 @@ async function projectAction(key, n) {
     return cardAction(key, n);
   if (key === "pkMove") return attributionDialog(data.sessions[Number(n)]);
   if (key === "pkSave") return dialogFn();
+  if (key === "pkTab" && n === "book") return dispatch("readPage:" + taskScope);
   if (key === "pkSelect" || key === "pkTab") {
     if (key === "pkSelect") {
       taskScope = n;

@@ -8,6 +8,7 @@ async function dispatch(a) {
     const [, scope, chapter] = a.split(":");
     if (!visibleProjects().some((p) => p.scope === scope)) return;
     pendingChapter = chapter ? decodeURIComponent(chapter) : "";
+    if (k === "readPage" && scope === bookScope()) return syncRoute();
     location.hash = (k === "readPage" ? "book/" : "tasks/") + scope;
     return;
   }

@@ -1684,3 +1684,52 @@ kbd {
     font-size: 22px;
   }
 }
+.fold,
+.bookCover {
+  display: block;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 16px 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin: 12px 0;
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.fold summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.fold[open] summary {
+  margin-bottom: 12px;
+}
+.bookCover small {
+  margin-left: 14px;
+}
+.bookCover p {
+  margin-top: 8px;
+}
+.bookCover b {
+  font-size: 18px;
+}
+.bookCover:hover {
+  border-color: var(--green);
+}
+.navSection {
+  border-top: 1px solid var(--line);
+  padding: 9px 0;
+}
+.navSection summary {
+  cursor: pointer;
+  padding: 10px 12px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.navSection summary:hover {
+  color: var(--green);
+}
+#rail nav .navSection button {
+  padding-left: 22px;
+}

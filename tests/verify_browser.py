@@ -21,7 +21,11 @@ def check(port, smoke=False):
         page.wait_for_selector("#content h1")
 
         def click(action):
-            page.locator('[data-a="' + action + '"]').first.click()
+            target = page.locator('[data-a="' + action + '"]').first
+            section = target.locator("xpath=ancestor::details[not(@open)]")
+            if section.count():
+                section.locator("summary").first.click()
+            target.click()
 
         def ok():
             page.locator("#modal [data-a=ok]").click()
@@ -149,6 +153,8 @@ def check(port, smoke=False):
             click("pkTab:book")
             book = page.locator("#projectBody #reader")
             book.wait_for()
+            assert page.url.split("#")[-1].startswith("book/")
+            assert not page.locator(".pkHero,dialog#reader").count()
             scope = page.evaluate("taskScope")
             page.reload()
             book.wait_for()

@@ -1,3 +1,180 @@
+// A thematic suggestion is not evidence of a runtime dependency.
+function chapterContext(items, repo, groupName) {
+  const files = new Map(
+    repo.files.filter((f) => f.kind === "源码").map((f) => [f.path, f.summary]),
+  );
+  const words = (text) => {
+    const result = new Set();
+    for (const word of text
+      .toLowerCase()
+      .match(/[a-z][a-z0-9_]+|[\u3400-\u9fff]+/g) || []) {
+      if (/^[a-z]/.test(word)) result.add(word);
+      else
+        for (let j = 1; j < word.length; j++)
+          result.add(word.slice(j - 1, j + 1));
+    }
+    for (const w of [
+      "项目",
+      "用户",
+      "当前",
+      "功能",
+      "实现",
+      "记录",
+      "根据",
+      "支持",
+      "可以",
+      "使用",
+      "本地",
+      "相关",
+      "管理",
+      "通过",
+      "代码",
+      "文件",
+    ])
+      result.delete(w);
+    return result;
+  };
+  const metadata = items.map((a) => ({
+    paths: new Set(
+      (a.wiki?.entries || []).map((x) => x.path).filter((x) => files.has(x)),
+    ),
+    terms: words(a.title + " " + a.goal),
+    title: words(a.title),
+  }));
+  const overlap = (a, b) => [...a].filter((x) => b.has(x));
+  return function context(i) {
+    const a = items[i],
+      m = metadata[i],
+      group = groupName(a);
+    function jump(j, label) {
+      const b = items[j];
+      return `<button class="branch" data-cmd="read:${j}"><small>${E(label)}　·　${E(groupName(b))}</small><strong>${E(b.title)} →</strong><span>${E(b.goal)}</span></button>`;
+    }
+    const related = items
+      .map((b, j) => {
+        if (
+          j === i ||
+          b.wiki?.stale ||
+          b.wiki?.historical ||
+          groupName(b) === "源码目录"
+        )
+          return null;
+        const n = metadata[j],
+          paths = overlap(m.paths, n.paths);
+        const terms = overlap(m.terms, n.terms);
+        const hits = terms.filter((t) => m.title.has(t) || n.title.has(t));
+        if (
+          !paths.length &&
+          terms.length < 3 &&
+          !(hits.length && terms.length >= 2)
+        )
+          return null;
+        return {
+          j,
+          paths,
+          terms: hits.length ? hits : terms,
+          score: paths.length * 10 + hits.length * 2 + terms.length,
+        };
+      })
+      .filter(Boolean)
+      .sort((a, b) => b.score - a.score);
+    let html = "";
+    const flow = new Set(
+      related
+        .filter((r) => groupName(items[r.j]) === "业务流程")
+        .map((r) => r.j),
+    );
+    if (["用途", "已实现", "业务流程"].includes(group)) {
+      const steps = items.flatMap((b, j) =>
+        groupName(b) === "业务流程" &&
+        (group !== "已实现" || flow.has(j)) &&
+        !b.wiki?.stale &&
+        !b.wiki?.historical
+          ? [j]
+          : [],
+      );
+      if (steps.length)
+        html +=
+          '<h2>业务流程</h2><ol class="journey">' +
+          steps
+            .map(
+              (j) =>
+                `<li>${j === i ? "<b>" + E(a.title) + " · 当前步骤</b>" : `<button class="link" data-cmd="read:${j}">${E(items[j].title)}</button><p>${E(items[j].goal)}</p>`}</li>`,
+            )
+            .join("") +
+          "</ol>";
+    }
+    const selected = [];
+    for (const kind of [
+      "源码导读",
+      "架构",
+      "已实现",
+      "会话沉淀",
+      "业务流程",
+      "测试记录",
+    ]) {
+      const hit = related.find((r) => groupName(items[r.j]) === kind);
+      if (hit) selected.push(hit);
+    }
+    const links = [...new Set([...selected, ...related])]
+      .filter((x) => !html || !flow.has(x.j))
+      .slice(0, 4);
+    const guides = links.filter((x) => groupName(items[x.j]) === "源码导读");
+    if (guides.length)
+      html +=
+        "<h2>实现导读</h2>" +
+        guides
+          .map((x) =>
+            jump(
+              x.j,
+              x.paths.length
+                ? "共同来源 · " + x.paths[0]
+                : "主题匹配 · " + x.terms.slice(0, 3).join("、"),
+            ),
+          )
+          .join("");
+    const paths = [...m.paths];
+    if (paths.length && !a.wiki?.stale && group !== "源码目录") {
+      const calls = repo.relations
+        .filter((line) => paths.some((path) => line.includes(path + ":")))
+        .slice(0, 6);
+      html +=
+        "<h2>实现位置</h2>" +
+        paths
+          .slice(0, 6)
+          .map((path) => {
+            const j = metadata.findIndex(
+              (n, k) =>
+                k !== i &&
+                groupName(items[k]) === "源码目录" &&
+                n.paths.has(path),
+            );
+            return `<div class="source"><code>${E(path)}</code><p>${E(files.get(path).split(" · ").slice(0, 6).join(" · "))}</p>${j < 0 ? "" : `<button class="link" data-cmd="read:${j}">进入目录 ${E(items[j].title)} →</button>`}</div>`;
+          })
+          .join("");
+      if (calls.length)
+        html +=
+          "<details><summary>静态调用关系</summary>" +
+          calls.map((c) => "<p><code>" + E(c) + "</code></p>").join("") +
+          "</details>";
+    }
+    const rest = links.filter((x) => !guides.includes(x));
+    if (rest.length)
+      html +=
+        "<h2>关联阅读</h2>" +
+        rest
+          .map((x) =>
+            jump(
+              x.j,
+              x.paths.length
+                ? "共同来源 · " + x.paths[0]
+                : "相近主题 · " + x.terms.slice(0, 2).join("、"),
+            ),
+          )
+          .join("");
+    return html;
+  };
+}
 function openHandbook(box, project, trace, repo) {
   const root = box.attachShadow({ mode: "open" }),
     $ = (id) => root.getElementById(id),
@@ -27,6 +204,7 @@ function openHandbook(box, project, trace, repo) {
         color: var(--ink);
         background: var(--paper);
       }
+      :host-context([data-theme="dark"]) .reader:not(.day),
       .reader.night {
         --ink: #e1e6f0;
         --soft: #a7b2c4;
@@ -154,8 +332,10 @@ function openHandbook(box, project, trace, repo) {
       }
       aside {
         width: 262px;
-        position: fixed;
-        inset: 0 auto 0 0;
+        position: sticky;
+        float: left;
+        top: 0;
+        height: 100%;
         background: var(--rail);
         border-right: 1px solid var(--line);
         display: flex;
@@ -722,15 +902,16 @@ function openHandbook(box, project, trace, repo) {
         }
       }
 
-      dialog.reader {
-        border: 0;
+      .reader {
+        position: relative;
+        border: 1px solid var(--line);
         padding: 0;
         margin: 0;
         max-height: none;
         max-width: none;
         width: 100%;
-        height: 100%;
-        border-radius: 0;
+        height: calc(100dvh - 123px);
+        border-radius: 14px;
         overflow: auto;
         overscroll-behavior: contain;
         overflow-wrap: anywhere;
@@ -765,18 +946,94 @@ function openHandbook(box, project, trace, repo) {
           padding-right: 75px;
         }
       }
+      nav details {
+        padding-left: 8px;
+        border-left: 1px solid var(--line);
+      }
+      nav summary {
+        cursor: pointer;
+        padding: 6px;
+      }
+      .branch,
+      .source {
+        display: block;
+        width: 100%;
+        padding: 15px 0;
+        border-bottom: 1px solid var(--line);
+        overflow-wrap: anywhere;
+      }
+      .branch strong,
+      .branch span {
+        display: block;
+        margin-top: 6px;
+      }
+      .branch span,
+      .source p,
+      .journey p {
+        font-size: 15px;
+        line-height: 1.8;
+        color: var(--soft);
+      }
+      .journey li {
+        padding: 6px 0;
+      }
+      .reader main {
+        padding: 26px clamp(16px, 3vw, 40px) 60px;
+      }
+      .reader h1 {
+        font-size: 28px;
+      }
+      .reader header {
+        padding: 0 14px;
+      }
+      .reader .crumb b {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 12vw;
+      }
+      @media (max-width: 1200px) {
+        .reader header .search span,
+        .reader .crumb b,
+        .reader .sep {
+          display: none;
+        }
+        .reader header .search {
+          width: auto;
+        }
+      }
+      @media (max-width: 850px) {
+        .reader.nav aside {
+          position: absolute;
+          top: 0;
+          left: 0;
+        }
+        .reader.nav #shade {
+          position: absolute;
+        }
+        .reader.nav {
+          overflow: hidden;
+        }
+      }
+      @media (max-width: 600px) {
+        .reader header {
+          gap: 2px;
+          padding: 0 8px;
+        }
+        .toolbar {
+          gap: 3px;
+        }
+        .reader header button {
+          padding: 5px;
+        }
+        .reader .crumb .muted {
+          display: none;
+        }
+      }
     </style>
-    <dialog class="reader" id="reader" aria-label="项目手册">
+    <section class="reader" id="reader" aria-label="项目手册">
       <aside>
-        <div class="brand flex">
-          <svg width="30" height="32" viewBox="0 0 32 32">
-            <rect width="32" height="32" rx="9" fill="#3556ce" />
-            <path
-              d="M6 9l4 14h4l2-8 2 8h4l4-14h-4l-2.2 9-2-9h-3.6l-2 9L10 9z"
-              fill="white"
-            /></svg
-          ><b>WorkKit</b><span>知识库</span>
-        </div>
+        <div class="brand flex"><b>阅读目录</b></div>
         <nav id="nav"></nav>
         <div class="foot">
           <button data-cmd="repo">检索源码</button>　<button data-cmd="trace">
@@ -806,13 +1063,13 @@ function openHandbook(box, project, trace, repo) {
             ></button
             ><button data-cmd="prefs" aria-label="阅读设置" title="阅读设置">
               <b style="font:600 18px Georgia">Aa</b></button
-            ><button data-cmd="exit" class="outline">退出阅读</button>
+            ><button data-cmd="exit" class="outline">项目详情</button>
           </div>
         </header>
         <main id="page"></main>
       </div>
       <dialog id="dlg"></dialog>
-    </dialog>`;
+    </section>`;
   const icons = {
     menu: "M3 6h18M3 12h18M3 18h18",
     book: "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14",
@@ -872,20 +1129,38 @@ function openHandbook(box, project, trace, repo) {
       : trace.items,
     heads = repo.heads,
     rev = trace.revision || heads[0]?.revision || "未索引";
+  for (const guide of repo.guides) {
+    const entries = guide.links.map((x) => ({
+      path: x.split(" · ")[0].replace(/^[a-f0-9]{7,40} /, ""),
+      line: 1,
+      symbols: [],
+    }));
+    items.push({
+      id: "guide:" + guide.path + ":" + guide.title,
+      title: guide.title,
+      goal: guide.body,
+      assessment: guide.links.join("\n"),
+      wiki: { group: "源码导读", entries, version: rev },
+      paths: guide.links,
+      summaries: [],
+      past: [],
+      tests: [],
+      outcomes: [],
+      status: "源码导读",
+    });
+  }
   const groupName = (a) => a.wiki?.group || (a.wiki ? "功能说明" : "需求追踪");
-  const groups = [
-    "用途",
-    "已实现",
-    "架构",
-    "业务流程",
-    "功能说明",
-    "会话沉淀",
-    "需求追踪",
-    "测试记录",
-    "源码目录",
-    "尚未完成",
-    "其他主题",
-  ].map((x) => [x]);
+  const sections = [
+    ["业务全貌", ["用途", "已实现", "业务流程", "功能说明"]],
+    ["技术实现", ["架构", "源码导读", "源码目录"]],
+    [
+      "决策与验证",
+      ["会话沉淀", "需求追踪", "测试记录", "尚未完成", "其他主题"],
+    ],
+  ];
+  const groups = sections.flatMap(([part, names]) =>
+    names.map((name) => [name, part]),
+  );
   const buckets = groups.map(() => []);
   items.forEach((a, i) => {
     const g = groups.findIndex(([name]) => name === groupName(a));
@@ -911,6 +1186,7 @@ function openHandbook(box, project, trace, repo) {
     previousTop = 0;
   function style() {
     reader.classList.toggle("night", read("dark") === "1");
+    reader.classList.toggle("day", read("dark") === "0");
     reader.style.setProperty(
       "--sz",
       ([15, 17, 20].includes(+read("size")) ? +read("size") : 17) + "px",
@@ -919,7 +1195,42 @@ function openHandbook(box, project, trace, repo) {
   function btnBook(cmd, label, cls = "") {
     return `<button data-cmd="${cmd}" class="${cls}">${label}</button>`;
   }
+  function contents(b) {
+    const leaf = (i) =>
+      btnBook("read:" + i, e(items[i].title), current === i ? "active" : "");
+    if (groupName(items[b[0]]) !== "源码目录") return b.map(leaf).join("");
+    const tree = () => ({ children: new Map(), pages: [] });
+    const base = tree();
+    for (const i of b) {
+      let node = base;
+      for (const part of items[i].title.split("/").slice(0, -1)) {
+        if (!node.children.has(part)) node.children.set(part, tree());
+        node = node.children.get(part);
+      }
+      node.pages.push(i);
+    }
+    const branch = (node) =>
+      node.pages.map(leaf).join("") +
+      [...node.children]
+        .map(([name, child]) => {
+          const inner = branch(child);
+          return `<details ${inner.includes('class="active"') ? "open" : ""}><summary>${e(name)}</summary>${inner}</details>`;
+        })
+        .join("");
+    return branch(base);
+  }
   function nav() {
+    let lastSection = "";
+    function sectionLabel(g) {
+      const section = groups[g][1];
+      if (lastSection === section) return "";
+      lastSection = section;
+      return (
+        '<div class="eyebrow" style="margin:20px 12px 6px">' +
+        section +
+        "</div>"
+      );
+    }
     $("nav").innerHTML =
       [
         ["home", "book", "项目概览"],
@@ -930,24 +1241,14 @@ function openHandbook(box, project, trace, repo) {
           btnBook(id, ic(k) + t, current === id ? "active" : ""),
         )
         .join("") +
-      `<div class="eyebrow" style="margin:24px 12px">主题目录　·　${items.length}</div>` +
       buckets
         .map((b, g) =>
           !b.length
             ? ""
-            : `<button class="group" data-cmd="group:${g}" aria-expanded="${expanded === g}">${groups[g][0]}<span class="num right">${b.length}</span>${ic("right")}</button>` +
+            : sectionLabel(g) +
+              `<button class="group" data-cmd="group:${g}" aria-expanded="${expanded === g}">${groups[g][0]}<span class="num right">${b.length}</span>${ic("right")}</button>` +
               (expanded === g
-                ? '<div class="sub">' +
-                  b
-                    .map((i) =>
-                      btnBook(
-                        "read:" + i,
-                        e(items[i].title),
-                        current === i ? "active" : "",
-                      ),
-                    )
-                    .join("") +
-                  "</div>"
+                ? '<div class="sub">' + contents(b) + "</div>"
                 : ""),
         )
         .join("");
@@ -970,10 +1271,25 @@ function openHandbook(box, project, trace, repo) {
   function home() {
     if (trace.wiki?.length) {
       const last = items.findIndex((a) => a.id === read("last"));
-      return `<div class="hero"><div><div class="eyebrow">项目 Wiki　/　${items.length} 篇条目 · 索引 ${e(rev)}</div><h1>${e(project.name)}</h1><p class="lead">${e(items.find((x) => x.wiki?.group === "用途" && !x.wiki.historical)?.goal || project.summary || project.ai_summary || "按模块查看功能和实现")}</p></div>${art}</div>
+      return `<div class="hero"><div><div class="eyebrow">知识库　/　${trace.wiki.length} 篇知识 · ${repo.guides.length} 篇导读 · 索引 ${e(rev)}</div><h1>${e(project.name)}</h1><p class="lead">${e(items.find((x) => x.wiki?.group === "用途" && !x.wiki.historical)?.goal || project.summary || project.ai_summary || "按模块查看功能和实现")}</p></div>${art}</div>
       ${items.some((a) => a.wiki?.historical) ? `<div class="call"><b>已对照当前提交</b><p>旧版章节中，${items.filter((a) => a.wiki?.historical && !a.wiki.stale).length} 篇直接来源未变，${items.filter((a) => a.wiki?.historical && a.wiki.stale).length} 篇需要复核。展开章节可查看变化。</p></div>` : ""}
       <div class="between"><h2>按主题阅读</h2>${last >= 0 ? btnBook("read:" + last, "继续阅读 · " + e(items[last].title), "link") : btnBook("searchBox", "查找功能或函数 →", "link")}</div>
-      ${buckets.map((b, g) => (b.length ? `<h3 class="unit">${groups[g][0]} · ${b.length}</h3><div class="topics">${b.map((i) => btnBook("read:" + i, `<span class="tile blue">${ic("book")}</span><div class="txt"><strong>${e(items[i].title)}</strong><p>${items[i].wiki?.stale ? "需重核 · " : items[i].wiki?.historical ? "旧版参考 · " : ""}${e(items[i].goal)}</p></div>`, "row")).join("")}</div>` : "")).join("")}`;
+      <div class="topics">${buckets
+        .map((b, g) =>
+          b.length
+            ? btnBook(
+                "read:" + b[0],
+                `<div class="txt"><strong>${groups[g][0]} · ${b.length}</strong><p>${e(
+                  b
+                    .slice(0, 3)
+                    .map((i) => items[i].title)
+                    .join("、"),
+                )}</p></div>`,
+                "row",
+              )
+            : "",
+        )
+        .join("")}</div>`;
     }
     const last = items.findIndex((a) => a.id === read("last"));
     const ranked = order
@@ -1035,10 +1351,12 @@ function openHandbook(box, project, trace, repo) {
       `<p class="hint">${stamp}。记录仅反映已索引版本。</p>`
     );
   }
+  const context = chapterContext(items, repo, groupName);
   function article(i) {
     const a = items[i],
       j = order.indexOf(i);
-    return `<article class="read">${btnBook("back", "← 返回列表", "link")}<div class="eyebrow">${groups[expanded][0]}　 /　 ${j + 1} 共 ${items.length} 篇</div><h1>${e(a.title)}</h1><p class="lead">${e(a.wiki ? (a.wiki.stale ? "历史说明 · " : a.wiki.historical ? "旧版参考 · " : "") + a.goal : a.assessment || "暂无实现结论")}</p><div class="hint">${e(a.status)} · ${stamp}</div>
+    return `<article class="read">${btnBook("back", "← 返回列表", "link")}<div class="eyebrow">${e(project.name)}　 /　 ${groups[expanded][1]}　 /　 ${groups[expanded][0]}</div><h1>${e(a.title)}</h1><p class="lead">${e(a.wiki ? (a.wiki.stale ? "历史说明 · " : a.wiki.historical ? "旧版参考 · " : "") + a.goal : a.assessment || "暂无实现结论")}</p><div class="hint">${e(a.status)} · ${stamp}</div>
+${context(i)}
 ${a.wiki ? `<h2>${a.wiki.group === "源码目录" ? "文件与符号" : a.wiki.group ? "依据与范围" : "如何实现"}</h2><p class="hint">${a.wiki.stale ? "关联源码已变，以下为历史说明" : a.wiki.automatic && !a.wiki.historical ? "AI 依据提交差异更新" : a.wiki.historical ? "旧版参考，直接来源未变" : a.wiki.group ? "本地索引" : a.wiki.reviewed ? "已核对入口" : "索引草稿，需核对"} · ${e(a.wiki.version)}</p><p style="white-space:pre-line;overflow-wrap:anywhere">${e(a.assessment)}</p>${a.paths.length ? `<details><summary>展开来源 · ${a.paths.length}</summary><div class="evidence">${a.paths.map((path) => '<div class="item"><code>' + e(path) + "</code></div>").join("")}</div></details>` : ""}` : `<h2>想解决什么</h2><p>${e(a.goal)}</p>`}
 ${a.wiki?.evolution?.length ? `<details><summary>业务说明演进 · ${a.wiki.evolution.length} 个旧版本</summary>${a.wiki.evolution.map((r) => `<p><code>${e(r.commit)}</code>　${e(r.summary)}</p>`).join("")}</details>` : ""}
 ${a.evolution ? `<h2>历史需求与演变</h2><p>${e(a.evolution)}</p>` : ""}
@@ -1159,7 +1477,7 @@ ${
       save("last", items[next].id);
     }
     current = next;
-    if (history.state?.projectTab === "book")
+    if (bookScope())
       history.replaceState(
         { ...history.state, chapter: items[next]?.id || "" },
         "",
@@ -1177,17 +1495,21 @@ ${
             ? timeline()
             : article(next);
     reader.scrollTop = 0;
+    const active = $("nav").querySelector(".sub .active");
+    if (active)
+      $("nav").scrollTop = Math.max(
+        0,
+        active.offsetTop - $("nav").clientHeight / 2,
+      );
   }
   function exit(tab) {
-    reader.close();
-    projectAction("pkTab", tab);
+    history.pushState(
+      { taskScope: project.scope, projectTab: tab },
+      "",
+      "#tasks",
+    );
+    syncRoute(true);
   }
-  reader.addEventListener("cancel", (ev) => {
-    if (ev.target === reader) {
-      ev.preventDefault();
-      exit("overview");
-    }
-  });
   root.addEventListener("keydown", (ev) => {
     if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "k") {
       ev.preventDefault();
@@ -1268,5 +1590,4 @@ ${
   const target = items.findIndex((item) => item.id === requested);
   pendingChapter = "";
   renderBook(target >= 0 ? target : "home");
-  reader.showModal();
 }

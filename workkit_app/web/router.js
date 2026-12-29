@@ -3,7 +3,10 @@ function render() {
   const bodies = {
     home,
     projects: shelfPage,
-    books: shelfPage,
+    books: () =>
+      bookScope()
+        ? '<div id="projectBody" aria-live="polite">正在读取知识库…</div>'
+        : shelfPage,
     tasks: taskView,
     learning: learningView,
     flows: flowPage,
@@ -17,7 +20,9 @@ function render() {
           (data.localOnly ? "" : btn("新建共享记录", "newshare")) +
           btn("新增记忆", "newmem", "primary", "plus"),
       ) +
+      '<details class="fold"><summary>记忆提炼与示例</summary>' +
       distillPanel(false) +
+      "</details>" +
       panel(
         "记忆记录",
         '<div class="gap">' +
@@ -94,6 +99,11 @@ function render() {
     (page() === "tasks" ? "" : sectionLinks(page())) +
     bodies[page()]();
   if ($("liveShelf")) loadShelf();
+  if (bookScope()) {
+    if (!visibleProjects().some((p) => p.scope === bookScope()))
+      $("projectBody").textContent = "项目不可用，请返回知识库选择项目。";
+    else loadProject();
+  }
   if (page() === "tasks") {
     const view = { taskScope, projectTab };
     if (
@@ -169,16 +179,17 @@ function confirmAction(s, info, fn) {
 function syncRoute(restore = false) {
   setDrawer(false);
   if (!data) return;
-  const book = location.hash.match(/^#book\/([a-f0-9]{64})$/)?.[1];
+  const book = bookScope();
   if (!book) pendingChapter = "";
   const deep = book || location.hash.match(/^#tasks\/([a-f0-9]{64})$/)?.[1];
-  if (deep) history.replaceState(null, "", "#tasks");
-  if (location.hash && !available(location.hash.slice(1)))
+  if (deep && !book) history.replaceState(null, "", "#tasks");
+  if (!book && location.hash && !available(location.hash.slice(1)))
     history.replaceState(null, "", "#home");
   if ($("decision").open) $("decision").close("no");
   if ($("modal").open) $("modal").close();
   taskPage = memPage = 1;
-  taskScope = page() === "tasks" ? pendingTaskScope || deep || "" : "";
+  taskScope =
+    book || (page() === "tasks" ? pendingTaskScope || deep || "" : "");
   projectTab = book
     ? "book"
     : pendingTaskScope === "*"
@@ -209,6 +220,10 @@ function syncRoute(restore = false) {
   ) {
     taskScope = saved.taskScope;
     projectTab = saved.projectTab;
+  }
+  if (!book && projectTab === "book") {
+    location.replace("#book/" + taskScope);
+    return;
   }
   if (pendingTaskScope === "library") {
     taskScope = "";

@@ -15,6 +15,7 @@ function welcome(d) {
   const actions = d.localOnly
     ? localWelcomeActions(d)
     : [
+        btn("历史会话", "archive"),
         d.sessions.length ? btn("新建任务", "createtask", "", "plus") : "",
         btn("新建流程", "newrun", "", "plus"),
         btn("新增记忆", "newmem", "", "brain"),
@@ -24,7 +25,12 @@ function welcome(d) {
     title(d.localOnly ? "仅本机工作台" : "") +
     '<div id="liveShelf" aria-live="polite">正在读取项目…</div><div class="row wrap quickActions">' +
     actions +
-    "</div>"
+    "</div>" +
+    (!d.localOnly && (d.activeCount || d.runs.open.length)
+      ? '<details class="fold"><summary>继续任务与流程</summary>' +
+        resumePanel() +
+        "</details>"
+      : "")
   );
 }
 function shelfPage() {
@@ -34,7 +40,10 @@ function shelfPage() {
       books
         ? "搜索项目名称、章节标题和业务说明"
         : "按最近会话排列，候选目录可在管理列表中查看",
-      btn("管理列表", "manageProjects", "link") + btn("全部任务", "allTasks"),
+      books
+        ? ""
+        : btn("管理列表", "manageProjects", "link") +
+            btn("全部任务", "allTasks"),
     ) +
     '<input class="shelfSearch" id="shelfQuery" type="search" aria-label="搜索项目和知识" placeholder="搜索项目、知识…"><div id="liveShelf" aria-live="polite">正在读取项目…</div>'
   );
@@ -50,25 +59,10 @@ function shelfHome(rows) {
       note("在项目中进行开发对话，或从管理列表添加项目。") +
         btn("管理列表", "manageProjects", "primary"),
     );
-  const ready = rows.filter((x) => x.chapters.length);
-  const cards = (ready.length ? ready : rows).slice(0, 4);
-  return `<header class="welcome"><small>${p.time ? "继续上次工作　 /　最近会话 " + timeLabel(p.time * 1000) : "我的项目"}</small><h2>${E(p.name)}</h2><p>${E(p.purpose)}</p><div class="row wrap">${btn("阅读知识库　→", "readPage:" + p.scope)}${btn("项目概览", "projectHome:" + p.scope)}</div></header>
- <div class="between shelfHeading"><h2>${ready.length ? "已建库项目" : "我的项目"}</h2>${btn("全部项目 →", "go:projects", "link")}</div><div class="shelfGrid">${cards.map(shelfCard).join("")}</div>
- ${p.commits.length ? panel("近期提交 · " + p.name, p.commits.map((c) => '<p class="shelfLine">' + E(c) + "</p>").join("")) : ""}
- ${
-   ready.length
-     ? panel(
-         "知识状态",
-         ready
-           .slice(0, 5)
-           .map((x) => {
-             const old = x.chapters.filter((c) => c.old).length;
-             return `<div class="between wrap shelfLine"><b>${E(x.name)}</b>${btn(x.chapters.length + " 篇　" + (old ? old + " 篇旧版参考" : "查看目录") + " →", "readPage:" + x.scope, "link")}</div>`;
-           })
-           .join(""),
-       )
-     : ""
- }`;
+  const others = rows.slice(1, 4);
+  return `<header class="welcome"><small>${p.time ? "继续上次工作　 /　" + timeLabel(p.time * 1000) : "我的项目"}</small><h2>${E(p.name)}</h2><p>${E(p.purpose)}</p><div class="row wrap">${btn("阅读知识库　→", "readPage:" + p.scope)}${btn("项目概览", "projectHome:" + p.scope)}</div></header>
+  ${others.length ? '<div class="between shelfHeading"><h2>其他项目</h2>' + btn("全部项目 →", "go:projects", "link") + "</div>" + others.map((x) => '<div class="between wrap shelfLine">' + btn(x.name, "projectHome:" + x.scope, "link") + btn(x.chapters.length + " 篇知识 →", "readPage:" + x.scope, "link") + "</div>").join("") : ""}
+  ${p.commits.length ? '<details class="fold"><summary>最近提交 · ' + E(p.name) + "</summary>" + p.commits.map((c) => '<p class="shelfLine">' + E(c) + "</p>").join("") + "</details>" : ""}`;
 }
 function shelfSnapshot(snapshot) {
   if (!shelfCache.has(snapshot))
@@ -110,7 +104,15 @@ async function loadShelf() {
         page() === "projects" && cards.length
           ? '<div class="shelfGrid">' + cards.map(shelfCard).join("") + "</div>"
           : "";
-      if (term || page() === "books")
+      if (!term && page() === "books")
+        result = rows
+          .filter((p) => p.chapters.length)
+          .map(
+            (p) =>
+              `<button class="bookCover" data-a="readPage:${E(p.scope)}"><b>${E(p.name)}</b><small>${p.chapters.length} 篇　→</small><p>${E(p.purpose)}</p></button>`,
+          )
+          .join("");
+      if (term)
         for (const p of rows) {
           const hits = p.chapters.filter((c) =>
             match([p.name, c.group, c.title, c.summary].join(" ")),

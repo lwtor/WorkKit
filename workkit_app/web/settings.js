@@ -237,7 +237,9 @@ function syncPage() {
         '<p class="gap">任务依赖本机登录及网络。仅本机记忆不会上传。暂停不影响手动同步和版本检查。</p>',
     ) +
     "</div>" +
+    '<details class="fold"><summary>本机巡检</summary>' +
     healthPanel(d.health) +
+    "</details>" +
     panel(
       "待处理与冲突",
       d.assets

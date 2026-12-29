@@ -40,6 +40,8 @@ function nav() {
           return `<button data-a="go:${key}" ${active}>${ic(icon)}${label}${key in counts ? "<em>" + counts[key] + "</em>" : ""}</button>`;
         })
         .join("");
+      if (!local && group)
+        return `<details class="navSection" ${keys.includes(selected) ? "open" : ""}><summary>${group}</summary>${links}</details>`;
       return links && group
         ? '<div class="label">' + group + "</div>" + links
         : links;
@@ -196,80 +198,7 @@ function syncPanel() {
 function home() {
   if (data.localOnly) return localHome();
 
-  let { sum, ratio, total } = totals(),
-    d = data,
-    rec = d.memories.slice(0, 3),
-    installed = Object.values(d.hooks).filter((x) => x === 1).length;
-  return (
-    welcome(d) +
-    '<div class="col">' +
-    (d.activeCount || d.runs.open.length
-      ? resumePanel()
-      : panel(
-          "初次使用",
-          note("创建任务，写下下一步，保存后复制摘要到新会话。") +
-            (d.sessions.length ? btn("从历史会话创建任务", "scan") : ""),
-        )) +
-    archivePanel() +
-    '<div class="cards">' +
-    card(
-      "brain",
-      "本地记忆",
-      N(d.memoryTotal),
-      d.shares.length + " 条跨设备记录",
-    ) +
-    card(
-      "cube",
-      "共享能力",
-      N(d.assets.length),
-      d.skills.length + " 个本机 Skills",
-      "blue",
-    ) +
-    card(
-      "chart",
-      "近 " + days + " 天 Token",
-      d.stats.ready ? short(total) : "…",
-      N(sum("calls")) + " 次模型调用",
-      "purple",
-    ) +
-    card(
-      "clock",
-      "输入缓存命中率",
-      ratio,
-      short(sum("cached")) + " 已缓存输入",
-      "sand",
-    ) +
-    '</div><div class="split">' +
-    chart() +
-    syncPanel() +
-    '</div><div class="split">' +
-    panel(
-      "最近记忆",
-      rec.map((x, i) => memRow(x, i)).join("") || blank("还没有本地记忆"),
-      btn("查看全部", "go:memory", "link", "arrow"),
-    ) +
-    panel(
-      "本机环境",
-      listrow("pc", d.alias, d.system + " · 本机", pill("当前设备")) +
-        listrow(
-          "skill",
-          "Codex 接入",
-          installed +
-            " / 3 个钩子已配置 · " +
-            (d.turns ? "曾收到请求" : "尚未收到请求"),
-          btn("详情", "go:devices", "link"),
-          "blue",
-        ) +
-        listrow(
-          "up",
-          "WorkKit v" + d.ver,
-          d.updates ? "自动升级已开启" : "自动升级未开启",
-          btn("管理", "go:updates", "link"),
-          "purple",
-        ),
-    ) +
-    "</div></div>"
-  );
+  return welcome(data);
 }
 
 function templateHint(key) {

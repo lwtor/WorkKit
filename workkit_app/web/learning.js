@@ -59,8 +59,14 @@ function learningView() {
         btn("本地筛选历史", "learnScan") +
         btn("整理待处理项", "learnRun", "primary"),
     ) +
-    panel("整理记录 · " + x.jobs.length, jobs || blank("暂无记录")) +
-    panel("调用用量", runs || blank("没有模型调用"))
+    '<details class="fold"><summary>整理记录 · ' +
+    x.jobs.length +
+    "</summary>" +
+    (jobs || blank("暂无记录")) +
+    "</details>" +
+    '<details class="fold"><summary>调用用量</summary>' +
+    (runs || blank("没有模型调用")) +
+    "</details>"
   );
 }
 async function learningAction(k, id) {

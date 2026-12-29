@@ -126,8 +126,13 @@ const sections = [
 const available = (key) =>
   Object.hasOwn(pages, key) &&
   (!data?.localOnly || !["sync", "updates"].includes(key));
+const bookScope = () => location.hash.match(/^#book\/([a-f0-9]{64})$/)?.[1];
 const page = () =>
-  available(location.hash.slice(1)) ? location.hash.slice(1) : "home";
+  bookScope()
+    ? "books"
+    : available(location.hash.slice(1))
+      ? location.hash.slice(1)
+      : "home";
 const timeLabel = (ms) =>
   ms
     ? new Date(ms).toLocaleString("zh-CN", {
