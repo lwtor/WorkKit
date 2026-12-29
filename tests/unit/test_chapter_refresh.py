@@ -56,3 +56,46 @@ def test_authorized_revision_and_history():
 def test_focus_extracts_only_positions():
     assert cr.locations("返回见 src/app.dart:112-114，未运行测试。") == [("app.dart", "112")]
     assert not cr.safe_line("Authorization: Bearer value")
+
+
+def test_cold_start_is_opt_in_and_scoped():
+    from workkit_app.application import project_portrait as pp
+
+    with closing(sessions.open_db()) as db:
+        learning.setup(db)
+        scope = "a" * 64
+        cfg = dict(chapters=True, budget=30000, allow=[scope])
+        learning.configure(db, cfg)
+        assert not cr.cold_start(db, scope)
+        learning.configure(db, dict(cfg, bootstrap=True))
+        assert cr.eligible(db, scope) and cr.cold_start(db, scope)
+        assert not cr.eligible(db, "b" * 64)
+        with db:
+            assert not cr.seed_request(db, scope, "sid", "1", [])
+            db.execute("insert into sync_config values(?,?)", (pp.KEY + scope, '{"stamp":"prior"}'))
+            assert not cr.cold_start(db, scope)
+
+
+def test_no_model_for_unchanged_chapter(tmp_path):
+    with closing(sessions.open_db()) as db:
+        with db:
+            db.execute(
+                "insert into repo_files values('a','r','main.dart',?,'源码','可忽略的摘要')",
+                ("a" * 40,),
+            )
+        page = dict(
+            historical=True,
+            stale=True,
+            title="模块",
+            summary="历史摘要",
+            entries=[dict(path="main.dart", blob="a" * 40)],
+        )
+        prompt, targets = cr.packet(db, "a", tmp_path, dict(repo="r", pages=[page]))
+        assert not targets and "可忽略的摘要" not in prompt
+
+
+def test_stop_reservation_scales_with_evidence():
+    assert cr.estimate(True) == 27000
+    assert 13051 <= cr.estimate(False, "x" * 1850) <= 30000 - 15610
+    assert cr.estimate(False, "文" * 1850) > 30000 - 15610
+    assert cr.estimate(False, "x" * 40000) == 27000
