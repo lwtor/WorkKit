@@ -101,6 +101,7 @@ LOCAL_FILES = (
     *(f"workkit_app/web/{script}" for script in WEB_SCRIPTS),
 )
 RUNTIME_FILES = LOCAL_FILES + (
+    "workkit_app/infrastructure/release_identity.py",
     "workkit_app/infrastructure/github.py",
     "sync.py",
     "requirements.txt",

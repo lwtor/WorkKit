@@ -454,6 +454,24 @@ def activate_full(stage, expected):
         raise
 
 
+def restore_release():
+    try:
+        result = subprocess.run(
+            [sys.executable, "-I", "-B", str(RUN / "sync.py"), "restore-release"],
+            capture_output=True,
+            timeout=120,
+            check=True,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        status = result.stdout.strip()
+        if status in (b"ready", b"restored"):
+            print("WorkKit release identity:", status.decode("ascii"))
+        elif status != b"not-maintainer":
+            raise ValueError("Unexpected restore status")
+    except (subprocess.SubprocessError, OSError, ValueError):
+        print("Release identity unavailable. Signing will retry automatically.", file=sys.stderr)
+
+
 def install_full(args):
     report = full_plan(args.action, args.prepare_only)
     if report["blockers"]:
@@ -467,6 +485,7 @@ def install_full(args):
             (stage / "reuse-deps").touch()
         activate_full(stage, expected)
     if not args.prepare_only:
+        restore_release()
         schedule(True)
     print("WorkKit installed. Review new hooks via /hooks, if requested.")
 

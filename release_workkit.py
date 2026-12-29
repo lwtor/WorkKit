@@ -2,13 +2,15 @@
 
 import argparse
 import base64
+import sys
 from pathlib import Path
 
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+if __name__ == "__main__":
+    sys.path.append(str(Path.home() / ".workkit" / "runtime" / ".deps"))
 
-from workkit_app import VERSION
-from workkit_app.infrastructure import upgrade
-from workkit_app.paths import ROOT
+from workkit_app import VERSION  # noqa: E402
+from workkit_app.infrastructure import upgrade  # noqa: E402
+from workkit_app.paths import ROOT  # noqa: E402
 
 MARKER = "WORKKIT-SIGNATURE-V1"
 NOTES = ROOT / "docs" / "RELEASE.md"
@@ -16,14 +18,11 @@ SIGNED = ROOT / "release.json"
 
 
 def prepare():
-    import keyring
+    from workkit_app.infrastructure.release_identity import resolve_safe
 
-    raw = keyring.get_password("WorkKit.Release", "lwtor/WorkKit-v1")
-    if not raw:
-        raise RuntimeError("Missing local release identity")
-    signer = Ed25519PrivateKey.from_private_bytes(base64.urlsafe_b64decode(raw))
-    if signer.public_key().public_bytes_raw() != base64.b64decode(upgrade.PUBLIC):
-        raise ValueError("Unexpected release identity")
+    signer, _ = resolve_safe()
+    if signer is None:
+        raise PermissionError("Sign in with the WorkKit maintainer account")
     info = upgrade.manifest(ROOT, VERSION)
     info["notes_sha256"] = upgrade.digest(NOTES.read_bytes())
     signature = base64.b64encode(signer.sign(upgrade.canonical(info))).decode()

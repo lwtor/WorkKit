@@ -488,6 +488,15 @@ def status(db):
 
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
+    if cmd == "restore-release":
+        from workkit_app.infrastructure.release_identity import resolve_safe
+
+        try:
+            print(resolve_safe()[1])
+        except RuntimeError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+        return 0
     if cmd == "archive-check":
         path = wk.HOME / "state.sqlite"
         with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:

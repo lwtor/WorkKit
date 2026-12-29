@@ -27,3 +27,9 @@ python install.py refresh
 8. P1.1 后台还会每日校验同一小版本的签名补丁。仅对用户点名的条目执行 share，绝不扫描上传整个技能目录。命令为 python -I -B ~/.workkit/runtime/sync.py share <skill|rule|workflow>/<名称> <Markdown 路径>。只在用户希望持续跟踪原文件时加 --follow。新设备通过 sync 拉取已共享的内容，用 library 确认；说明源文件不会被改写，脚本和依赖不会跟随。
 
 9. 提供用户级后台的启动方式：Windows 运行 python -I -B "$HOME\.workkit\runtime\dashboard.py" --open，macOS 运行 python3 -I -B ~/.workkit/runtime/dashboard.py --open。默认绑定 127.0.0.1:18321，不向局域网公开。不要主动开启设备登记或上传用户文件。
+
+## 维护者换机
+
+使用 GitHub CLI 登录本人账号后，已有个人库的新设备使用 join，本机已有配对使用 refresh。仅在可信设备和已审查的官方源码目录中安装。完整安装激活后会检查维护者身份。普通用户跳过，维护者自动复用已匹配的系统签名凭据，缺失时读取专用私库同一提交中的备份与恢复材料，验证内置公钥后写入 Windows 凭据管理器或 macOS 钥匙串。系统可能要求解锁。local、安装预检与 --prepare-only 不触发发布恢复。
+
+ready 表示已有匹配身份，restored 表示已恢复。恢复失败不影响日常使用。签名前会重试。若本机已有冲突身份，保留原值并阻止签名。请检查 GitHub CLI 当前账号、私库读取权限及系统凭据服务，不要手动复制密钥。拥有备份库读取权限的人可以恢复发布身份，请严格控制访问范围。

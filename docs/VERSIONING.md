@@ -28,3 +28,7 @@
 维护者完成版本号及 docs/RELEASE.md 后，在可信工作区运行 python release_workkit.py prepare，使用本机系统凭据库 WorkKit.Release 的发布身份签名。只提交 release.json 等公开文件，私钥不进仓库或工作流。签名覆盖运行清单及发布说明。执行 python release_workkit.py verify 复核。正式提交消息以 [release] 加空格开头，推送到 main；普通提交只执行测试。
 发布任务等待 Windows 与 macOS 全部通过，再验签并确认 main 仍指向本次提交、版本递增且未打同名标签。发布到同一提交。失败时检查是否已存在标签及发布，不重用已发布版本。自动更新保留同一主次版本、同一文件清单和依赖限制，跨版本沿用完整刷新。
 
+
+## 2.61.0 起的发布身份
+
+完整安装自动恢复。运行 python release_workkit.py prepare 也会检查当前 GitHub CLI 身份，在本地凭据缺失时重新恢复，无需额外导入。准备签名之前仍要更新发布说明和版本号。verify 和 CI 验签只需公开材料。发布必须有仓库写入和工作流权限。自动恢复不创建新密钥，不把发布密钥放进用户数据仓库。GitHub 退出登录不会删除已保存的系统凭据，只在受信任的设备上使用维护者账号。
