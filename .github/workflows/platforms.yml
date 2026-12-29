@@ -36,6 +36,10 @@ jobs:
       - if: runner.os == 'macOS'
         run: npx --yes prettier@3.5.3 --check workkit_app/web
 
+      - name: Verify WorkKit.app and LaunchAgent
+        if: runner.os == 'macOS'
+        run: python -B -m tests.verify_desktop_mac
+
       - name: Check dashboard interactions in Edge
         if: runner.os == 'Windows'
         env:

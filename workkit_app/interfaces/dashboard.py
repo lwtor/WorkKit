@@ -4,12 +4,12 @@ import json
 import platform
 import re
 import secrets
+import socket
 import subprocess
 import sys
 import threading
 import time
 import uuid
-import webbrowser
 from contextlib import closing
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -46,6 +46,7 @@ from workkit_app.application.records import (
 from workkit_app.application.records import Drafts as Drafts
 from workkit_app.application.records import memory_rev as memory_rev
 from workkit_app.diagnostics import report
+from workkit_app.infrastructure import desktop
 from workkit_app.infrastructure.meter import Meter
 from workkit_app.interfaces.http_routes import make_handler
 from workkit_app.manifest import WEB_SCRIPTS
@@ -559,12 +560,20 @@ def dispatch(request):
         return action(db, request)
 
 
+class DashboardServer(ThreadingHTTPServer):
+    def server_bind(self):
+        if sys.platform == "win32":
+            self.allow_reuse_address = False
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 def server(port):
     with closing(wk.open_db()) as db:
         if not LOCAL_ONLY:
             cap.setup(db)
         flows.setup(db)
-    http = ThreadingHTTPServer(
+    http = DashboardServer(
         ("127.0.0.1", port), make_handler(TOKEN, LOCAL_ONLY, render_page, dispatch)
     )
     http.authority = "127.0.0.1:" + str(http.server_port)
@@ -573,22 +582,35 @@ def server(port):
 
 def main():
     port = dashboard_port()
+    epoch = desktop.generation()
     try:
         app = server(port)
-    except OSError:
-        if "--open" not in sys.argv:
-            raise
-        import urllib.request
+    except OSError as exc:
+        import errno
 
-        url = "http://127.0.0.1:" + str(port) + "/"
-        with urllib.request.urlopen(url, timeout=2) as r:
-            if r.headers.get("X-WorkKit-Mode") != ("local" if LOCAL_ONLY else "full"):
-                raise SystemExit("A different WorkKit mode or version is already running")
-            if b"<title>WorkKit" not in r.read(1024):
-                raise
-        webbrowser.open(url)
-        sys.exit(0)
-    METER.refresh()
-    if "--open" in sys.argv:
-        webbrowser.open("http://" + app.authority + "/")
-    app.serve_forever()
+        if "--managed" in sys.argv and exc.errno in (errno.EADDRINUSE, 10048, 10013):
+            raise SystemExit(desktop.BUSY) from None
+        raise
+    with app:
+        mark = desktop.marker(app.server_port)
+        mark.parent.mkdir(parents=True, exist_ok=True)
+        app.instance = secrets.token_hex(24).encode()
+        mark.write_bytes(app.instance)
+        version_file = ROOT / "workkit_app" / "__init__.py"
+        stamp = version_file.stat().st_mtime_ns
+        if "--managed" in sys.argv:
+
+            def monitor():
+                while (
+                    desktop.generation() == epoch
+                    and version_file.exists()
+                    and version_file.stat().st_mtime_ns == stamp
+                ):
+                    time.sleep(1)
+                app.shutdown()
+
+            threading.Thread(target=monitor, daemon=True).start()
+        METER.refresh()
+        app.serve_forever()
+        if "--managed" in sys.argv and desktop.generation() == epoch:
+            raise SystemExit(desktop.RELOAD)

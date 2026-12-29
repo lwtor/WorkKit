@@ -100,7 +100,8 @@ def test_install_invokes_recovery_after_activation(monkeypatch, tmp_path):
     monkeypatch.setattr(installer, "inspect_hooks", lambda: (None, None))
     for name in ("stage_full", "activate_full", "restore_release", "schedule"):
         monkeypatch.setattr(installer, name, lambda *args, n=name: calls.append(n))
+    monkeypatch.setattr(installer.desktop, "configure", lambda *_: calls.append("desktop"))
     for action in ("join", "refresh", "create"):
         calls.clear()
         installer.install_full(SimpleNamespace(action=action, prepare_only=False))
-        assert calls == ["stage_full", "activate_full", "restore_release", "schedule"]
+        assert calls == ["stage_full", "activate_full", "restore_release", "schedule", "desktop"]

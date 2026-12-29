@@ -14,6 +14,7 @@ import tempfile
 from contextlib import closing
 from pathlib import Path
 
+from workkit_app.infrastructure import desktop
 from workkit_app.infrastructure.files import linked_path
 from workkit_app.infrastructure.migrations import MIGRATIONS, version
 from workkit_app.manifest import LOCAL_FILES, RUNTIME_FILES
@@ -49,6 +50,7 @@ Register-ScheduledTask -TaskName 'WorkKit-UserSync' -Action $a -Trigger @($t,$l)
                 "$ErrorActionPreference='Stop';" + (add if enable else remove),
             ],
             env=env,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             check=True,
         )
     elif sys.platform == "darwin":
@@ -487,6 +489,7 @@ def install_full(args):
     if not args.prepare_only:
         restore_release()
         schedule(True)
+        desktop.configure(RUN, "install")
     print("WorkKit installed. Review new hooks via /hooks, if requested.")
 
 
@@ -495,6 +498,9 @@ def run():
     parser.add_argument(
         "action",
         choices=[
+            "dashboard-on",
+            "dashboard-off",
+            "dashboard-remove",
             "plan-full",
             "disable-local",
             "plan-local",
@@ -509,6 +515,12 @@ def run():
     parser.add_argument("repo", nargs="?")
     parser.add_argument("--prepare-only", action="store_true")
     args = parser.parse_args()
+    if args.action.startswith("dashboard-"):
+        if args.repo or args.prepare_only:
+            parser.error("dashboard controls take no extra arguments")
+        if args.action != "dashboard-remove" and not (RUN / "dashboard.py").is_file():
+            parser.error("Install WorkKit first")
+        return desktop.configure(RUN, args.action.split("-")[1])
     if args.action == "plan-full":
         intent = args.repo or "refresh"
         if intent not in ("join", "create", "refresh"):

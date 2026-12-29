@@ -50,6 +50,12 @@ def make_handler(token, local_only, page, dispatch):
 
         def do_GET(self):
             if (
+                self.allowed()
+                and self.path == "/workkit-ready"
+                and hasattr(self.server, "instance")
+            ):
+                return self.respond(200, self.server.instance, "text/plain")
+            if (
                 not self.allowed()
                 or self.path != "/"
                 or self.headers.get("Sec-Fetch-Site") == "cross-site"

@@ -9,6 +9,10 @@ def main():
     sys.path.insert(0, str(root / ".deps"))
     sys.path.insert(0, str(root / ".webdeps"))
     sys.path.insert(0, str(root))
+    from workkit_app.infrastructure.desktop import launch
+
+    if launch():
+        return
     from workkit_app.interfaces.dashboard import main as run_entry
 
     return run_entry()

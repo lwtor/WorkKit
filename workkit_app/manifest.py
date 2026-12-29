@@ -73,6 +73,7 @@ LOCAL_FILES = (
     "kit.py",
     "workkit.py",
     "dashboard.py",
+    "workkit_app/infrastructure/desktop.py",
     "setup_hooks.py",
     "workkit_app/__init__.py",
     "workkit_app/paths.py",
