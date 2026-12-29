@@ -78,6 +78,11 @@ def refresh(db: Connection, scope: str, cwd: str, *, explicit: bool = False) -> 
             ):
                 return dict(skipped="其他会话已更新")
             if row and row[0] != rev:
+                if project_portrait.read(db, scope):
+                    # Save original reference fingerprints even if the reader was never opened.
+                    from workkit_app.application import wiki
+
+                    wiki.update_local(db, scope)
                 record_delta(db, scope, repo, row[0], rev, old, blobs)
             previous = code_guides.read(db, scope)
             code_guides.bind(db, scope, previous)

@@ -219,6 +219,32 @@ def module_specs(files: dict[str, tuple[str, str, str]]) -> Iterator[Page]:
         )
 
 
+def previous_chapters(prior: Page, repo: str, files: dict[str, tuple[str, str]]) -> Iterator[Page]:
+    """Compare original evidence, never rebase a historical claim onto new blobs."""
+    if prior.get("repo") != repo:
+        return
+    for old in prior.get("pages", []):
+        if not old["id"].startswith("reader:" + repo + ":overview:") or not old["entries"]:
+            continue
+        changes = []
+        for entry in old["entries"]:
+            path = entry["path"]
+            if path not in files:
+                changes.append("当前索引未收录 · " + path)
+            elif entry["blob"] != files[path][0]:
+                changes.append("已修改 · " + path + "\n" + files[path][1][:240])
+        yield dict(
+            old,
+            historical=True,
+            stale=bool(changes),
+            detail=(
+                "以下来源已有变化，原说明仅作历史参考。\n" + "\n".join(changes)
+                if changes
+                else "直接引用的文件未变。间接依赖和运行行为尚未重新验证。"
+            ),
+        )
+
+
 def update_local(db: sqlite3.Connection, scope: str) -> int:
     """Derive a local reading index from committed files and accepted notes only."""
     from workkit_app.application import knowledge_events, project_portrait
@@ -252,7 +278,7 @@ def update_local(db: sqlite3.Connection, scope: str) -> int:
         "select path,blob,summary from repo_files where scope=? and repo=? and kind='项目概览' limit 1",
         (scope, repo),
     ).fetchone()
-    stamp = digest(json.dumps([2, repo, rev, notes, run, portrait, doc], sort_keys=True))
+    stamp = digest(json.dumps([3, repo, rev, notes, run, portrait, doc], sort_keys=True))
     key = "local.reader." + scope
     prior = project_portrait.value(db, key) or {}
     if prior.get("stamp") == stamp:
@@ -326,6 +352,8 @@ def update_local(db: sqlite3.Connection, scope: str) -> int:
                     "功能",
                     [],
                 )
+    if not doc and not portrait and project_portrait.value(db, project_portrait.KEY + scope):
+        pages.extend(previous_chapters(prior, repo, files))
     for ref, body, seq in notes:
         field, _, text = body.partition("：")
         label = evidence_label(body)

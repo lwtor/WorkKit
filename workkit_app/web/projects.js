@@ -350,7 +350,7 @@ async function loadProject() {
       if (box !== $("projectBody") || !project) return;
       box.textContent = "";
       const purpose = trace.wiki?.find(
-        (w) => w.group === "用途" && !w.stale,
+        (w) => w.group === "用途" && !w.stale && !w.historical,
       )?.summary;
       if (purpose && project.source !== "手动填写")
         $("projectPurpose").textContent = purpose;

@@ -70,3 +70,24 @@ def test_reader_is_scoped_and_idempotent():
         with db:
             db.execute("update knowledge_status set active=0")
         assert [p["group"] for p in wiki.reader_pages(db, "p")] == ["源码目录"]
+
+
+def test_reader_retains_original_fingerprint_across_revisions():
+    from workkit_app.application.wiki import previous_chapters
+
+    old = {
+        "repo": "r",
+        "pages": [
+            dict(id="reader:r:overview:a", entries=[dict(path="a", blob="base")], version="base")
+        ],
+    }
+    assert not list(previous_chapters(old, "other", {}))
+    for files, stale in [
+        ({"a": ("next", "changed")}, True),
+        ({}, True),
+        ({"a": ("base", "")}, False),
+    ]:
+        old["pages"] = list(previous_chapters(old, "r", files))
+        page = old["pages"][0]
+        assert page["historical"] and page["stale"] is stale
+        assert page["version"] == "base" and page["entries"][0]["blob"] == "base"
