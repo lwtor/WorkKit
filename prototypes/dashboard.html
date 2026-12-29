@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>WorkKit · 工作台预览</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f6f7f9;
+      color: #1b283e;
+      font:
+        15px/1.65 system-ui,
+        sans-serif;
+      overflow-wrap: anywhere;
+    }
+    aside {
+      position: fixed;
+      width: 220px;
+      inset: 0 auto 0 0;
+      background: #fff;
+      border-right: 1px solid #e6e9ee;
+      padding: 30px 18px;
+      overflow: auto;
+    }
+    a {
+      color: inherit;
+      text-decoration: none;
+      display: block;
+    }
+    aside a {
+      padding: 10px 14px;
+      border-radius: 9px;
+      margin: 4px 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    aside a:hover,
+    .active {
+      color: #235bba;
+      background: #eaf2ff;
+    }
+    b {
+      font-weight: 600;
+    }
+    small,
+    label {
+      color: #64738a;
+      font-size: 13px;
+    }
+    label {
+      display: block;
+      margin: 34px 14px 12px;
+    }
+    strong {
+      font-size: 22px;
+      letter-spacing: -1px;
+    }
+    i {
+      font-style: normal;
+      display: inline-grid;
+      place-items: center;
+      width: 36px;
+      height: 36px;
+      background: #e8efff;
+      color: #285ac3;
+      border-radius: 10px;
+      font-weight: bold;
+      margin-right: 12px;
+    }
+    strong i {
+      background: #245bd2;
+      color: white;
+    }
+    main {
+      margin-left: 220px;
+      padding: 32px 5%;
+      max-width: 1400px;
+    }
+    header,
+    .line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    h1 {
+      font-size: 30px;
+      letter-spacing: -1px;
+      margin: 30px 0 20px;
+    }
+    h2 {
+      font-size: 18px;
+      margin: 28px 0 14px;
+    }
+    p {
+      color: #52647a;
+      margin: 7px 0;
+      white-space: pre-line;
+    }
+    input {
+      font: inherit;
+      background: white;
+      border: 1px solid #dde3eb;
+      padding: 9px 16px;
+      border-radius: 10px;
+      width: min(46%, 340px);
+    }
+    .hero {
+      padding: 30px 34px;
+      border-radius: 18px;
+      background: linear-gradient(112deg, #102947, #204c80);
+      color: white;
+      position: relative;
+      overflow: hidden;
+      isolation: isolate;
+    }
+    .hero:after {
+      content: "";
+      position: absolute;
+      width: 300px;
+      height: 300px;
+      border-radius: 38%;
+      transform: rotate(36deg);
+      right: -90px;
+      top: -80px;
+      box-shadow:
+        0 0 0 28px #a9dfff12,
+        0 0 0 57px #a9dfff12,
+        0 0 0 86px #a9dfff12,
+        0 0 0 115px #a9dfff12;
+      z-index: -1;
+    }
+    .hero p,
+    .hero small {
+      color: #d6e7ff;
+      max-width: 72%;
+    }
+    .hero h2 {
+      margin: 9px 0;
+      font-size: 26px;
+    }
+    .btn {
+      display: inline-block;
+      background: white;
+      color: #174786;
+      padding: 9px 18px;
+      border-radius: 9px;
+      margin: 19px 14px 0 0;
+      font-weight: 600;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .card,
+    article {
+      padding: 22px;
+      background: white;
+      border: 1px solid #e1e6ed;
+      border-radius: 14px;
+    }
+    article {
+      margin-bottom: 12px;
+    }
+    a.card:hover,
+    article:has(a:hover) {
+      border-color: #739adb;
+    }
+    .card p,
+    .clip {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .card p {
+      margin: 14px 0;
+      min-height: 50px;
+    }
+    .link {
+      color: #205ab7;
+      font-size: 14px;
+    }
+    .row {
+      padding: 15px 0;
+      border-top: 1px solid #e5eaf1;
+    }
+    .row:hover {
+      color: #205ab7;
+    }
+    .tabs {
+      display: flex;
+      gap: 22px;
+      margin-bottom: 22px;
+      border-bottom: 1px solid #dde2eb;
+    }
+    .tabs a {
+      padding-bottom: 10px;
+    }
+    .on {
+      border-bottom: 3px solid #285ac3;
+      color: #245bbb;
+    }
+    .warn {
+      color: #98610b;
+    }
+    summary {
+      cursor: pointer;
+      font-weight: 600;
+    }
+    details p {
+      max-width: 78ch;
+    }
+    svg {
+      width: 18px;
+      vertical-align: -4px;
+      margin-right: 12px;
+    }
+    @media (max-width: 780px) {
+      aside {
+        position: static;
+        width: auto;
+        padding: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      aside label,
+      aside label ~ a,
+      svg,
+      strong i {
+        display: none;
+      }
+      aside a {
+        padding: 6px;
+        font-size: 14px;
+      }
+      main {
+        margin: 0;
+        padding: 18px;
+      }
+      .grid {
+        grid-template-columns: 1fr;
+      }
+      .hero {
+        padding: 20px;
+      }
+      .hero p {
+        max-width: 100%;
+      }
+      h1 {
+        font-size: 25px;
+        margin: 18px 0;
+      }
+      .line {
+        flex-wrap: wrap;
+      }
+      strong {
+        font-size: 18px;
+      }
+    }
+  </style>
+  <aside id="nav"></aside>
+  <main>
+    <header>
+      <small>WorkKit　/　只读预览</small
+      ><input
+        id="search"
+        type="search"
+        placeholder="搜索项目、知识…"
+        aria-label="搜索项目和知识"
+      />
+    </header>
+    <div id="view"></div>
+  </main>
+  <script>
+    const projects = /*SNAPSHOT*/ [];
+    const el = (id) => document.getElementById(id),
+      e = (s) =>
+        String(s || "")
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;"),
+      date = (p) =>
+        p.time
+          ? "最近会话 " + new Date(p.time * 1000).toLocaleDateString("zh-CN")
+          : "暂无关联会话";
+    const link = (p, t = "project") => "#" + t + "/" + projects.indexOf(p);
+    const cards = (list) =>
+      '<div class="grid">' +
+      list
+        .map(
+          (p) =>
+            `<a class="card" href="${link(p)}"><b><i>${e(Array.from(p.name)[0].toUpperCase())}</i>${e(p.name)}</b><p>${e(p.summary) || "暂无项目简介"}</p><div class="line"><small>${date(p)}</small><span class="link">${p.pages.length} 篇知识 →</span></div></a>`,
+        )
+        .join("") +
+      "</div>";
+    const review = (p) => p.pages.filter((x) => x.old).length;
+    const timeline = (x) =>
+      x.commits.length
+        ? "<h2>近期提交 · " +
+          e(x.name) +
+          "</h2><article>" +
+          x.commits.map((c) => "<p>" + e(c) + "</p>").join("") +
+          "</article>"
+        : "";
+    function draw() {
+      const [route, id, chapter] = location.hash.slice(1).split("/"),
+        p = projects[Number(id)],
+        q = el("search").value.trim().toLowerCase(),
+        match = (s) => s.toLowerCase().includes(q);
+      el("nav").innerHTML =
+        "<strong><i>W</i>WorkKit</strong><br><br>" +
+        [
+          [
+            "home",
+            "工作台",
+            "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+          ],
+          ["projects", "项目中心", "M2 5h8l2 3h10v12H2z"],
+          [
+            "books",
+            "知识库",
+            "M12 6Q6 3 2 5v15q5-2 10 1q5-3 10-1V5q-5-2-10 1v15",
+          ],
+        ]
+          .map(
+            ([key, title, d]) =>
+              `<a class="${(route === "book" ? "books" : route === "project" ? "projects" : route || "home") === key ? "active" : ""}" href="#${key}"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"><path d="${d}"/></svg>${title}</a>`,
+          )
+          .join("") +
+        "<label>最近项目</label>" +
+        projects
+          .filter((x) => x.time && x.pages.length)
+          .slice(0, 5)
+          .map((x) => `<a href="${link(x)}">${e(x.name)}</a>`)
+          .join("");
+      let html = "";
+      if (q || route === "books") {
+        html =
+          "<h1>" +
+          (q ? "搜索结果" : "知识库") +
+          "</h1>" +
+          (q ? cards(projects.filter((x) => match(x.name))) : "");
+        let count = 0;
+        for (const x of projects) {
+          const hits = x.pages
+            .map((z, j) =>
+              match(z.title + z.summary)
+                ? `<a class="row" href="${link(x, "book")}/${j}">${e(z.title)}　<small>${z.old ? "旧版参考" : e(z.group)}</small></a>`
+                : "",
+            )
+            .filter(Boolean);
+          if (!hits.length) continue;
+          count += hits.length;
+          html += `<h2><a href="${link(x, "book")}">${e(x.name)}　<small>${hits.length} 篇 →</small></a></h2><article>${hits.slice(0, q ? hits.length : 3).join("")}</article>`;
+        }
+        if (!count) html += "<p>没有匹配的知识章节</p>";
+      } else if (route === "projects")
+        html =
+          "<h1>项目中心　<small>" +
+          projects.length +
+          " 个项目</small></h1>" +
+          cards(projects);
+      else if (p) {
+        html = `<h1>${e(p.name)}</h1><div class="tabs"><a class="${route === "project" ? "on" : ""}" href="${link(p)}">项目概览</a><a class="${route === "book" ? "on" : ""}" href="${link(p, "book")}">知识库 · ${p.pages.length}</a></div>`;
+        if (route === "book") {
+          let group = "";
+          html +=
+            p.pages
+              .map((z, j) => {
+                let title =
+                  z.group !== group ? "<h2>" + e(z.group) + "</h2>" : "";
+                group = z.group;
+                return (
+                  title +
+                  `<article id="c${j}"><details ${j === Number(chapter) || (!chapter && !j) ? "open" : ""}><summary>${e(z.title)} ${z.old ? '<small class="warn">旧版参考</small>' : ""}</summary><p>${e(z.summary)}</p></details></article>`
+                );
+              })
+              .join("") || "<p>尚无知识章节</p>";
+        } else {
+          html += `<article><small>${date(p)}　·　${p.sessions} 次会话</small><h2>项目用途</h2><p>${e(p.summary) || "暂无项目简介"}</p></article>${timeline(p)}<h2>知识目录</h2>`;
+          html +=
+            [...new Set(p.pages.map((z) => z.group))]
+              .map(
+                (g) =>
+                  `<a class="row line" href="${link(p, "book")}/${p.pages.findIndex((z) => z.group === g)}"><b>${e(g)}</b><small>${p.pages.filter((z) => z.group === g).length} 篇 →</small></a>`,
+              )
+              .join("") || "<p>尚无知识章节</p>";
+        }
+      } else if (projects.length) {
+        const x = projects[0];
+        html =
+          `<h1>工作台</h1><section class="hero"><small>继续上次工作　 /　${date(x)}</small><h2>${e(x.name)}</h2><p class="clip">${e(x.summary)}</p><a class="btn" href="${link(x, "book")}">阅读知识库　→</a><a style="display:inline" href="${link(x)}">项目概览</a></section><div class="line"><h2>已建库项目</h2><a class="link" href="#projects">全部项目 →</a></div>` +
+          cards(projects.filter((p) => p.pages.length).slice(0, 4)) +
+          timeline(x) +
+          "<h2>知识状态</h2><article>" +
+          projects
+            .filter((x) => x.pages.length)
+            .slice(0, 5)
+            .map(
+              (x) =>
+                `<a class="line row" href="${link(x, "book")}"><b>${e(x.name)}</b><small>${x.pages.length} 篇　${review(x) ? review(x) + " 篇旧版参考" : "查看目录"} →</small></a>`,
+            )
+            .join("") +
+          "</article>";
+      } else html = "<h1>工作台</h1><p>尚未载入项目快照</p>";
+      el("view").innerHTML = html;
+      if (chapter && !q) el("c" + Number(chapter))?.scrollIntoView();
+      else scrollTo(0, 0);
+    }
+    el("search").oninput = draw;
+    window.onhashchange = () => {
+      el("search").value = "";
+      draw();
+    };
+    document.onclick = (ev) => {
+      if (ev.target.closest("a")?.hash === location.hash) {
+        el("search").value = "";
+        draw();
+      }
+    };
+    draw();
+  </script>
+</html>
