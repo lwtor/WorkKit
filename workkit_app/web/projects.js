@@ -263,6 +263,7 @@ function projectView() {
   const tabs = [
     ["overview", "概览", null],
     ["repo", "知识库", info.files],
+    ["trace", "需求追踪", null],
     ["notes", "需求与决策", info.notes],
     ["sessions", "会话", sessions.length],
     ["tasks", "任务", info.tasks],
@@ -337,6 +338,30 @@ async function loadProject() {
   const box = $("projectBody");
   if (!box) return;
   try {
+    if (projectTab === "trace") {
+      const result = await api("trace-list", { scope: taskScope });
+      if (box !== $("projectBody")) return;
+      box.innerHTML = traceView(result);
+      if (!$("traceQuery")) return;
+      const filter = () => {
+        let visible = 0;
+        for (const el of box.querySelectorAll("[data-trace]")) {
+          const item = result.items[Number(el.dataset.trace)];
+          const status = $("traceStatus").value;
+          const show =
+            (!status || item.status === status) &&
+            el.textContent
+              .toLowerCase()
+              .includes($("traceQuery").value.trim().toLowerCase());
+          el.style.display = show ? "" : "none";
+          if (show) visible++;
+        }
+        $("traceEmpty").hidden = !!visible;
+      };
+      $("traceQuery").oninput = filter;
+      $("traceStatus").onchange = filter;
+      return;
+    }
     const repo = projectTab === "repo" || projectTab === "overview";
     const result = await api(repo ? "repo-list" : "knowledge-list", {
       scope: taskScope,
@@ -553,4 +578,58 @@ async function projectAction(key, n) {
   });
   $("modal").close();
   await refresh();
+}
+
+function traceView(result) {
+  const items = result.items || [];
+  if (!items.length)
+    return blank(
+      "暂无需求证据。需有已归属主会话和唯一代码仓库。可在 AI 整理中启用需求追踪。",
+    );
+  const usage = result.usage || {};
+  const statuses = [...new Set(items.map((x) => x.status))];
+  const summary = items.filter((x) => x.status === "相关测试通过").length;
+  return (
+    panel(
+      "需求追踪 · " + items.length + " 项",
+      note(
+        "索引 " +
+          result.revision +
+          " · 归纳 " +
+          result.source +
+          " · 验证 " +
+          (result.tested || "暂无") +
+          " " +
+          result.platform,
+      ) +
+        note(
+          "本次采样 " +
+            result.sampled +
+            " / " +
+            result.total +
+            " 条用户片段 · " +
+            N((usage.input_tokens || 0) + (usage.output_tokens || 0)) +
+            " Token · " +
+            summary +
+            " 项有相关测试通过。代码和用例由 AI 关联，仍需核对验收条件。",
+        ) +
+        '<div class="row wrap"><input class="search" id="traceQuery" placeholder="搜索需求、文件或用例" aria-label="搜索需求"><select id="traceStatus" aria-label="验证状态"><option value="">全部状态</option>' +
+        statuses.map((s) => "<option>" + E(s) + "</option>").join("") +
+        "</select></div>",
+    ) +
+    '<div class="gap" id="traceItems">' +
+    items
+      .map(
+        (r, i) =>
+          `<article class="pkCard" data-trace="${i}" style="overflow-wrap:anywhere"><div class="between wrap"><h3>${E(r.title)}</h3>${pill(r.status)}</div><p>${E(r.goal)}</p>
+       ${r.evolution && !["无", "空", "-"].includes(r.evolution) ? note("演进 · " + r.evolution) : ""}
+       <p><strong>待核实</strong>　${E(r.gap)}</p>
+       <details><summary>依据 · ${r.sources.length} 条原话 · ${r.paths.length} 个代码入口 · ${r.outcomes.length} 个用例</summary>
+       ${r.sources.map((x) => `<p><small>${E(x.at.replace("T", " "))} · ${E(x.key.slice(0, 7))}</small><br>${E(x.text)}</p>`).join("")}
+       ${r.paths.map((p, j) => `<p><code>${E(p)}</code><br><small>${E(r.summaries[j])}</small></p>`).join("")}
+       ${r.outcomes.map((o) => `<p>${pill(o.status)} <code>${E(o.case)}</code></p>`).join("")}</details></article>`,
+      )
+      .join("") +
+    '</div><div id="traceEmpty" hidden>没有匹配的需求</div>'
+  );
 }

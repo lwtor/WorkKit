@@ -62,6 +62,7 @@ def configure(db, d):
     allow = d.get("allow", [])
     if not isinstance(allow, list) or any(not isinstance(x, str) or len(x) != 64 for x in allow):
         raise ValueError("范围无效")
+    cfg["trace"] = d.get("trace", cfg.get("trace", False)) is True
     cfg["portraits"] = d.get("portraits") is True
     cfg.update(model=model, budget=d["budget"], enabled=d.get("enabled") is True, allow=allow)
     with db:
@@ -586,6 +587,10 @@ def process(db, home, action):
             outcome = f"本地筛选新增 {info['queued']} 条"
         if action != "scan":
             result = worker_step(db) if action == "worker" else execute(db, manual=action == "run")
+            if action == "worker" and not result:
+                from workkit_app.application import traceability
+
+                result = traceability.background_step(db, home)
             outcome = result or outcome
             auto_merge(db, home)
     except Exception as exc:

@@ -257,6 +257,7 @@ LOCAL_ACTIONS = {
     "knowledge-change",
     "knowledge-list",
     "repo-list",
+    "trace-list",
     "distill-preview",
     "learning",
     "project-card",
@@ -321,11 +322,15 @@ def action(db, d):
         return dict(text=retrospective.original(db, d["scope"], key, CODEX, wk.project_scope))
     if op == "knowledge-change":
         return lifecycle.change(db, d)
-    if op in ("knowledge-list", "repo-list"):
+    if op in ("knowledge-list", "repo-list", "trace-list"):
         check(
             isinstance(d.get("scope"), str) and project_names.known_scope(db, CODEX, d["scope"]),
             "项目已变化",
         )
+        if op == "trace-list":
+            from workkit_app.application import traceability
+
+            return traceability.view(db, CODEX, d["scope"])
         if op == "repo-list":
             return repo_knowledge.catalog(db, d["scope"])
         return dict(items=lifecycle.entries(db, d["scope"]), **synthesis.view(db, d["scope"]))
