@@ -62,3 +62,18 @@ def test_wiki_missing_ref(monkeypatch):
     with pytest.raises(ValueError):
         wiki.compile_pages(None, {"demo.py": ("b", "", "")}, [dict(refs=["demo.py::oops"])])
     assert wiki.symbols("demo.js", "async function run() {}") == {"run": 1}
+
+
+def test_expand_preserves_evidence(monkeypatch):
+    from workkit_app.infrastructure import codex_summary
+    from workkit_app.interfaces import wiki_cli
+
+    def complete(prompt, model):
+        assert "demo.py" not in prompt and "异常退出" not in prompt
+        return '{"0":"自动拉起"}', {}, ""
+
+    page = example(monkeypatch)
+    monkeypatch.setattr(codex_summary, "complete", complete)
+    wiki_cli.expand([page])
+    assert "自动拉起" in page["aliases"]
+    assert page["entries"][0]["name"] == "watch"
