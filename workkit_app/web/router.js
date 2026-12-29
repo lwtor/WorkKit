@@ -91,7 +91,15 @@ function render() {
     (data.job.op && !data.job.done ? note("后台操作进行中，请稍候…") : "") +
     (page() === "tasks" ? "" : sectionLinks(page())) +
     bodies[page()]();
-  if (page() === "tasks") loadProject();
+  if (page() === "tasks") {
+    const view = { taskScope, projectTab };
+    if (
+      history.state?.taskScope !== taskScope ||
+      history.state?.projectTab !== projectTab
+    )
+      history.replaceState(view, "");
+    loadProject();
+  }
   results();
   if ($("q"))
     $("q").oninput = (e) => {
@@ -155,7 +163,7 @@ function confirmAction(s, info, fn) {
   dialog(s, note(info), btn("取消", "close") + save("确认"), fn);
 }
 
-function syncRoute() {
+function syncRoute(restore = false) {
   setDrawer(false);
   if (!data) return;
   const book = location.hash.match(/^#book\/([a-f0-9]{64})$/)?.[1];
@@ -174,6 +182,30 @@ function syncRoute() {
       : pendingTaskScope
         ? "tasks"
         : "overview";
+  // Only restore the current history entry on startup. Explicit links win.
+  const saved = history.state;
+  if (
+    restore === true &&
+    page() === "tasks" &&
+    !deep &&
+    !pendingTaskScope &&
+    typeof saved?.taskScope === "string" &&
+    [
+      "overview",
+      "book",
+      "repo",
+      "trace",
+      "notes",
+      "sessions",
+      "tasks",
+      "library",
+      "pending",
+      "all",
+    ].includes(saved.projectTab)
+  ) {
+    taskScope = saved.taskScope;
+    projectTab = saved.projectTab;
+  }
   if (projectTab === "all") taskScope = "";
   pendingTaskScope = "";
   memScope = filter = q = "";

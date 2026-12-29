@@ -56,7 +56,7 @@ async function refresh() {
   refreshApplied = request;
   const initial = !data;
   data = snapshot;
-  if (initial) syncRoute();
+  if (initial) syncRoute(true);
   else render();
   if (data.job.op && !data.job.done) watch();
 }

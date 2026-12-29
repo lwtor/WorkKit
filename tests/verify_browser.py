@@ -147,6 +147,10 @@ def check(port, smoke=False):
             click("pkTab:book")
             book = page.locator("#projectBody #reader")
             book.wait_for()
+            scope = page.evaluate("taskScope")
+            page.reload()
+            book.wait_for()
+            assert page.evaluate("taskScope") == scope
             book.locator('[data-cmd="searchBox"]').click()
             book.locator("#q").fill("no-such-entry")
             assert book.locator("#hits").inner_text() == "没有匹配结果"
