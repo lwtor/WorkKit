@@ -143,6 +143,7 @@ def check(port, smoke=False):
             page.keyboard.press("Escape")
             click("go:tasks")
             click("pkTab:pending")
+            click("pkTab:overview")
             click("pkTab:repo")
             click("pkTab:all")
             page.get_by_text("演示任务", exact=False).first.wait_for()
@@ -604,6 +605,9 @@ if __name__ == "__main__":
                     prompt="新建任务：演示任务",
                 ),
             )
+            scope = dash.wk.directory_id(td)
+            db.execute("insert or replace into projects values('demo',?)", (scope,))
+            dash.z.setcfg(db, "local.card.mode." + scope, "project")
             dash.flows.setup(db)
             archive = dash.flows.start(db, dict(name="历史分页", steps=["核对"]))["id"]
             for rev in range(22):

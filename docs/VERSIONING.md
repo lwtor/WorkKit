@@ -23,3 +23,8 @@
 3. 核对 `python kit.py --version` 与发布记录一致。确认发布后再建立同号标签和 GitHub Release。自动更新还需独立签名验证，普通推送不会触发发布。
 
 2.26.0 的目录调整改变了文件清单，不能作为 2.25.x 自动补丁分发。旧安装使用[源码刷新](MAINTENANCE.md)。
+
+## 从 2.59.1 起的正式发布
+维护者完成版本号及 docs/RELEASE.md 后，在可信工作区运行 python release_workkit.py prepare，使用本机系统凭据库 WorkKit.Release 的发布身份签名。只提交 release.json 等公开文件，私钥不进仓库或工作流。签名覆盖运行清单及发布说明。执行 python release_workkit.py verify 复核。正式提交消息以 [release] 加空格开头，推送到 main；普通提交只执行测试。
+发布任务等待 Windows 与 macOS 全部通过，再验签并确认 main 仍指向本次提交、版本递增且未打同名标签。发布到同一提交。失败时检查是否已存在标签及发布，不重用已发布版本。自动更新保留同一主次版本、同一文件清单和依赖限制，跨版本沿用完整刷新。
+

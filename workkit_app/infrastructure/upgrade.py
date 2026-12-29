@@ -41,7 +41,7 @@ def manifest(root, version):
 def verify(release, public=PUBLIC, current=VERSION):
     if release.get("draft") or release.get("prerelease"):
         return None
-    obj = json.loads(release["body"].split("WORKKIT-SIGNATURE-V1\n")[-1])
+    obj = json.loads(release["body"].replace("\r\n", "\n").split("WORKKIT-SIGNATURE-V1\n")[-1])
     info = obj["manifest"]
     Ed25519PublicKey.from_public_bytes(base64.b64decode(public)).verify(
         base64.b64decode(obj["signature"]), canonical(info)
@@ -137,6 +137,11 @@ def check_latest(api, force=False):
     if info:
 
         def fetch(name):
+            local = ROOT / name
+            if local.is_file():
+                buf = local.read_bytes()
+                if digest(buf) == info["files"][name]:
+                    return buf
             obj = api("repos/" + ORIGIN + "/contents/" + name + "?ref=" + release["tag_name"])
             return base64.b64decode(obj["content"])
 
