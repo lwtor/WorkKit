@@ -67,8 +67,13 @@ def test_reader_is_scoped_and_idempotent():
         pages = wiki.reader_pages(db, "p")
         assert {p["group"] for p in pages} == {"会话沉淀", "源码目录"}
         assert not wiki.pages_for(db, "p")
+        writes = db.total_changes
+        assert len(wiki.shelf(db, "p")["chapters"]) == 2
+        assert wiki.shelf(db, "other")["chapters"] == []
+        assert db.total_changes == writes
         with db:
             db.execute("update knowledge_status set active=0")
+        assert [p["group"] for p in wiki.shelf(db, "p")["chapters"]] == ["源码目录"]
         assert [p["group"] for p in wiki.reader_pages(db, "p")] == ["源码目录"]
 
 

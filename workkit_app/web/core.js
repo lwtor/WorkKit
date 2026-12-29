@@ -105,7 +105,9 @@ let data,
 const pages = {
   home: ["工作台", "home"],
   memory: ["记忆中心", "brain"],
-  tasks: ["项目中心", "flow"],
+  projects: ["项目中心", "flow"],
+  books: ["知识库", "rule"],
+  tasks: ["项目详情", "flow"],
   learning: ["AI 整理", "brain"],
   flows: ["流程记录", "chart"],
   assets: ["能力库", "cube"],
@@ -116,7 +118,7 @@ const pages = {
   tokens: ["Token 用量", "chart"],
 };
 const sections = [
-  ["", ["home"]],
+  ["", ["home", "projects", "books"]],
   ["工作空间", ["tasks", "learning", "flows", "memory"]],
   ["能力管理", ["skills", "assets"]],
   ["系统管理", ["tokens", "devices", "sync", "updates"]],

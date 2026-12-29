@@ -1159,6 +1159,11 @@ ${
       save("last", items[next].id);
     }
     current = next;
+    if (history.state?.projectTab === "book")
+      history.replaceState(
+        { ...history.state, chapter: items[next]?.id || "" },
+        "",
+      );
     nav();
     $("crumb").textContent =
       items[next]?.title ||
@@ -1259,6 +1264,9 @@ ${
   $("menu").innerHTML = ic("menu");
   $("search").innerHTML = ic("search") + "<span>搜索知识库　Ctrl K</span>";
   style();
-  renderBook("home");
+  const requested = pendingChapter || history.state?.chapter;
+  const target = items.findIndex((item) => item.id === requested);
+  pendingChapter = "";
+  renderBook(target >= 0 ? target : "home");
   reader.showModal();
 }

@@ -19,7 +19,7 @@ function openPalette() {
   setDrawer(false);
   dialog(
     "搜索与快捷命令",
-    '<input type="search" id="findText" maxlength="120" placeholder="查找任务、记忆、技能或流程" aria-label="搜索工作台"><div id="matches" class="gap"></div>',
+    '<input type="search" id="findText" maxlength="120" placeholder="查找项目、知识、任务、记忆、技能或流程" aria-label="搜索工作台"><div id="matches" class="gap"></div>',
     "",
   );
   const input = $("findText"),
@@ -77,21 +77,34 @@ function openPalette() {
         .map((k) => ["页面", pages[k][0], () => dispatch("go:" + k)]),
     ].filter((x) => hit(x[1]));
     if (!term) return show(items);
-    for (const p of data.projects) {
+    for (const p of visibleProjects()) {
       if (hit(p.name))
         items.push([
           "项目中心",
           p.name,
-          () => dispatch("projectTasks:project-" + p.scope),
+          () => dispatch("projectHome:" + p.scope),
         ]);
     }
     try {
-      const [tasks, mem, archive] = await Promise.all([
+      const [tasks, mem, archive, { shelves }] = await Promise.all([
         api("tasks", { query: term, mode: "全部" }),
         api("search", { query: term }),
         term.length <= 100 ? api("flow-search", { query: term }) : { rows: [] },
+        shelfSnapshot(data).catch(() => ({ shelves: {} })),
       ]);
       if (version !== id || !box.isConnected) return;
+      for (const p of visibleProjects()) {
+        for (const c of (shelves[p.scope]?.chapters || [])
+          .filter((c) => hit(c.title + " " + c.summary))
+          .slice(0, 3)) {
+          items.push([
+            c.old ? "旧版参考" : "知识库",
+            p.name + " · " + c.title,
+            () =>
+              dispatch("readPage:" + p.scope + ":" + encodeURIComponent(c.id)),
+          ]);
+        }
+      }
       for (const row of tasks.rows.slice(0, 5))
         items.push([
           "任务",

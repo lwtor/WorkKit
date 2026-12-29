@@ -429,3 +429,45 @@ def reader_pages(db: sqlite3.Connection, scope: str) -> list[Page]:
                     for r in knowledge_events.history(db, scope, page["id"])[-6:-1]
                 ]
         return list(pack["pages"])
+
+
+def shelf(db: sqlite3.Connection, scope: str) -> dict[str, Any]:
+    """Project cards only read published summaries. Never rebuild on dashboard polling."""
+    from workkit_app.application import project_portrait
+
+    heads = db.execute(
+        "select repo,revision,commits from repo_heads where scope=?", (scope,)
+    ).fetchall()
+    if not project_portrait.enabled(db, scope):
+        return dict(chapters=[], commits=[])
+    pages = pages_for(db, scope)
+    if len(heads) == 1:
+        pack = project_portrait.value(db, "local.reader." + scope)
+        if pack and (pack["repo"], pack["rev"]) == tuple(heads[0][:2]):
+            prefix = f"reader:{pack['repo']}:note:"
+            active = {
+                prefix + str(ref): body.partition("：")[2] or body
+                for ref, body in db.execute(
+                    """select e.id,e.body from events e join knowledge_status k on k.ref=e.id
+                    where e.scope=? and e.kind='项目知识' and k.active=1""",
+                    (scope,),
+                )
+            }
+            pages.extend(
+                p
+                for p in pack["pages"]
+                if not p["id"].startswith(prefix) or active.get(p["id"]) == p["summary"]
+            )
+    return dict(
+        chapters=[
+            dict(
+                id=p["id"],
+                title=p["title"],
+                group=p.get("group", ""),
+                summary=p.get("summary", ""),
+                old=bool(p.get("stale") or p.get("historical")),
+            )
+            for p in pages
+        ],
+        commits=[c for _, _, raw in heads for c in json.loads(raw)[:4]][:4],
+    )

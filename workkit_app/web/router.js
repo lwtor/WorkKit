@@ -2,6 +2,8 @@ function render() {
   nav();
   const bodies = {
     home,
+    projects: shelfPage,
+    books: shelfPage,
     tasks: taskView,
     learning: learningView,
     flows: flowPage,
@@ -91,6 +93,7 @@ function render() {
     (data.job.op && !data.job.done ? note("后台操作进行中，请稍候…") : "") +
     (page() === "tasks" ? "" : sectionLinks(page())) +
     bodies[page()]();
+  if ($("liveShelf")) loadShelf();
   if (page() === "tasks") {
     const view = { taskScope, projectTab };
     if (
@@ -167,6 +170,7 @@ function syncRoute(restore = false) {
   setDrawer(false);
   if (!data) return;
   const book = location.hash.match(/^#book\/([a-f0-9]{64})$/)?.[1];
+  if (!book) pendingChapter = "";
   const deep = book || location.hash.match(/^#tasks\/([a-f0-9]{64})$/)?.[1];
   if (deep) history.replaceState(null, "", "#tasks");
   if (location.hash && !available(location.hash.slice(1)))
@@ -205,6 +209,10 @@ function syncRoute(restore = false) {
   ) {
     taskScope = saved.taskScope;
     projectTab = saved.projectTab;
+  }
+  if (pendingTaskScope === "library") {
+    taskScope = "";
+    projectTab = "library";
   }
   if (projectTab === "all") taskScope = "";
   pendingTaskScope = "";

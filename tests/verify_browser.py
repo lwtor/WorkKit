@@ -31,6 +31,8 @@ def check(port, smoke=False):
             page.wait_for_timeout(1500)
             page.screenshot(path=".pw/home.png")
         for route in (
+            "projects",
+            "books",
             "tasks",
             "flows",
             "memory",
@@ -447,7 +449,7 @@ def check_local(dash):
                 "document.querySelector('#modal').scrollWidth<=document.querySelector('#modal').clientWidth"
             )
             page.keyboard.press("Escape")
-            assert page.locator("#nav button").count() == 6
+            assert page.locator("#nav button").count() == 8
             page.get_by_role("button", name="找技能帮忙", exact=False).click()
             page.locator(".workspaceTabs [data-a='go:assets']").click()
             page.get_by_role("button", name="浏览全部技能").wait_for()

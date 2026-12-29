@@ -7,6 +7,7 @@ WEB_SCRIPTS = (
     "core.js",
     "api.js",
     "overview.js",
+    "shelf.js",
     "history.js",
     "workspace.js",
     "projects.js",

@@ -260,6 +260,7 @@ LOCAL_ACTIONS = {
     "knowledge-list",
     "repo-list",
     "trace-list",
+    "shelf",
     "distill-preview",
     "learning",
     "project-card",
@@ -317,6 +318,17 @@ def action(db, d):
             "本机模式未启用此操作",
         )
     body = d.get("body", "").strip()
+    if op == "shelf":
+        from workkit_app.application import wiki
+
+        _, projects = project_names.workspace_index(db, CODEX)
+        return dict(
+            shelves={
+                p["scope"]: wiki.shelf(db, p["scope"])
+                for p in projects
+                if not p.get("kind") or p["kind"] == "project"
+            }
+        )
     if op == "learning":
         return learning.action(db, CODEX, d)
     if op == "knowledge-evidence":

@@ -63,6 +63,7 @@ setInterval(() => {
     !$("modal").open &&
     !$("projectBody")?.shadowRoot &&
     !$("q") &&
+    !$("shelfQuery")?.value &&
     (!data?.job?.op || data.job.done)
   )
     refresh().catch(err);

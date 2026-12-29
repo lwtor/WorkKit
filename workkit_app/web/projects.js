@@ -216,7 +216,8 @@ function projectView() {
   const selected = projects.find((p) => p.scope === taskScope) || projects[0];
   const header = title(
     `${projects.length} 个项目 · 已关联 ${data.sessions.length - pending.length} 份会话`,
-    btn("管理列表", "pkTab:library", "link") +
+    btn("全部项目", "go:projects", "link") +
+      btn("管理列表", "pkTab:library", "link") +
       btn("未归属 " + pending.length, "pkTab:pending", "link") +
       btn("流程记录", "go:flows", "link") +
       btn("全部任务", "pkTab:all"),

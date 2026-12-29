@@ -1,5 +1,16 @@
 async function dispatch(a) {
   let [k, n] = a.split(":");
+  if (k === "manageProjects") {
+    pendingTaskScope = "library";
+    return dispatch("go:tasks");
+  }
+  if (k === "readPage" || k === "projectHome") {
+    const [, scope, chapter] = a.split(":");
+    if (!visibleProjects().some((p) => p.scope === scope)) return;
+    pendingChapter = chapter ? decodeURIComponent(chapter) : "";
+    location.hash = (k === "readPage" ? "book/" : "tasks/") + scope;
+    return;
+  }
   if (k.startsWith("learn")) return learningAction(k, n);
   if (/^pk[A-Z]/.test(k)) return projectAction(k, n);
   if (k === "distillDemo") return openDistillDemo();
