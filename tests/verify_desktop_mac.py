@@ -42,7 +42,26 @@ with tempfile.TemporaryDirectory(prefix="WorkKit Desktop ") as folder:
             if desktop.probe(port) == "ready":
                 break
             time.sleep(0.25)
-        assert desktop.probe(port) == "ready"
+        if desktop.probe(port) != "ready":
+            details = subprocess.run(
+                ["launchctl", "print", domain + "/" + payload["Label"]],
+                capture_output=True,
+                text=True,
+            )
+            print(
+                [
+                    line.strip()
+                    for line in details.stdout.splitlines()
+                    if line.strip().startswith(("state =", "last exit code =", "runs ="))
+                ]
+            )
+            subprocess.run(
+                [sys.executable, "-I", "-B", str(ROOT / "dashboard.py"), "--managed"],
+                env=dict(os.environ, **payload["EnvironmentVariables"]),
+                timeout=10,
+                check=True,
+            )
+            raise AssertionError("LaunchAgent did not become ready")
         first = desktop.marker(port).read_bytes()
         # LaunchServices runs the generated entry with a test-only browser stub.
         import shlex

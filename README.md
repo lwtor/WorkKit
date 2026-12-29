@@ -58,6 +58,12 @@ python3 -I -B kit.py --help
 
 将 `preview` 换成 `start` 保存流程。用返回的编号执行 `python3 -I -B kit.py flow context ID` 查看下一步。
 
+## 打开 WorkKit
+
+完整安装后，Windows 按 Win，macOS 按 Command + 空格，搜索 WorkKit。登录电脑会静默启动本机网页服务，点击入口才会打开默认浏览器。无需开启 Codex 或记住端口。Spotlight 尚未收录时可从用户目录的 Applications 打开 WorkKit.app。
+
+仅安装本地版时可在源码目录执行一次 `python install.py dashboard-on` 注册入口和自启。需要时把 python 换成 python3。关闭自启保留图标请用 `python install.py dashboard-off`。移除后台和入口请用 `python install.py dashboard-remove`。这些命令不修改同步配置。详见[启动与恢复](docs/OPERATIONS.md#打开工作台)。
+
 ## 在本机使用
 
 先运行 `python3 install.py plan-local` 查看改动。确认后运行 `python3 install.py local`，重启 Codex 并在 `/hooks` 检查接入状态。数据默认保存在 `~/.workkit`。

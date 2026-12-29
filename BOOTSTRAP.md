@@ -26,7 +26,7 @@ python install.py refresh
 
 8. P1.1 后台还会每日校验同一小版本的签名补丁。仅对用户点名的条目执行 share，绝不扫描上传整个技能目录。命令为 python -I -B ~/.workkit/runtime/sync.py share <skill|rule|workflow>/<名称> <Markdown 路径>。只在用户希望持续跟踪原文件时加 --follow。新设备通过 sync 拉取已共享的内容，用 library 确认；说明源文件不会被改写，脚本和依赖不会跟随。
 
-9. 提供用户级后台的启动方式：Windows 运行 python -I -B "$HOME\.workkit\runtime\dashboard.py" --open，macOS 运行 python3 -I -B ~/.workkit/runtime/dashboard.py --open。默认绑定 127.0.0.1:18321，不向局域网公开。不要主动开启设备登记或上传用户文件。
+9. 完整安装会注册用户级静默服务和系统入口（prepare-only 除外）。告知用户在 Windows 开始菜单或 macOS Spotlight 搜索 WorkKit。检查 dashboard-off 等已有偏好。已登录时可直接访问，无需在普通会话中反复拉起浏览器。备用方式：Windows 运行 python -I -B "$HOME\.workkit\runtime\dashboard.py" --open，macOS 运行 python3 -I -B ~/.workkit/runtime/dashboard.py --open。默认绑定 127.0.0.1:18321，不向局域网公开。不要主动开启设备登记或上传用户文件。
 
 ## 维护者换机
 

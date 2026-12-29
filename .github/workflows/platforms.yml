@@ -1,5 +1,13 @@
 name: Cross-platform WorkKit
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      apple_silicon:
+        description: Run the macOS job on Apple Silicon instead of Intel
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -7,7 +15,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-15-intel]
+        os:
+          - windows-latest
+          - ${{ inputs.apple_silicon && 'macos-15' || 'macos-15-intel' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
