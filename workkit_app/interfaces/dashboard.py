@@ -13,6 +13,7 @@ import uuid
 from contextlib import closing
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 
 from workkit_app.application import (
     flow_handoff,
@@ -561,11 +562,16 @@ def dispatch(request):
 
 
 class DashboardServer(ThreadingHTTPServer):
+    allow_reuse_port = False
+
     def server_bind(self):
         if sys.platform == "win32":
             self.allow_reuse_address = False
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        super().server_bind()
+        # Only serve the numeric loopback address. HTTPServer normally does a
+        # blocking reverse DNS lookup here, which may hang during login/offline.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 def server(port):

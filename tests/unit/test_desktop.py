@@ -109,6 +109,7 @@ def test_watch_restarts_managed_service(workspace, monkeypatch):
     spawn = subprocess.Popen
 
     def track(*args, **kwargs):
+        kwargs["stderr"] = None
         proc = spawn(*args, **kwargs)
         children.append(proc)
         return proc
@@ -121,7 +122,9 @@ def test_watch_restarts_managed_service(workspace, monkeypatch):
             if d.probe(port) == "ready" and d.marker(port).read_bytes() != before:
                 return d.marker(port).read_bytes()
             time.sleep(0.15)
-        pytest.fail("dashboard not ready")
+        pytest.fail(
+            f"dashboard not ready: {d.probe(port)}, children={[c.poll() for c in children]}, marker={d.marker(port).exists()}"
+        )
 
     thread = threading.Thread(target=d.watch, daemon=True)
     thread.start()
@@ -144,3 +147,12 @@ def test_watch_restarts_managed_service(workspace, monkeypatch):
                 proc.wait()
     assert not thread.is_alive()
     assert d.probe(port) != "ready"
+
+
+def test_bind_without_dns(monkeypatch):
+    from workkit_app.interfaces.dashboard import DashboardServer
+
+    monkeypatch.setattr(socket, "getfqdn", lambda *_: pytest.fail("unexpected DNS"))
+    with DashboardServer(("127.0.0.1", 0), BaseHTTPRequestHandler) as server:
+        assert server.server_name == "127.0.0.1"
+        assert server.server_port > 0
