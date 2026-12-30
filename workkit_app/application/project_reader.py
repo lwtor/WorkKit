@@ -76,9 +76,83 @@ def candidates(db: Connection, scope: str, state: Row) -> dict[str, list[Row]]:
                 continue
             key = matches[0]
         result.setdefault(key, []).extend(
-            dict(path=path, line=n, text=text, test=key != path) for n, text in snippets
+            dict(
+                path=path,
+                line=n,
+                text=text,
+                test=key != path,
+                key=digest(path + ":" + str(n) + ":" + text)[:20],
+            )
+            for n, text in snippets
         )
     return result
+
+
+def guides(db: Connection, scope: str, repo: str) -> list[Row]:
+    """Resolve a guide's symbols only in the same indexed repository."""
+    docs = db.execute(
+        "select path,summary from repo_files where scope=? and repo=? and kind='知识' order by path",
+        (scope, repo),
+    ).fetchall()
+    if not docs:
+        return []
+    files = dict(
+        db.execute(
+            "select path,summary from repo_files where scope=? and repo=? and kind='源码'",
+            (scope, repo),
+        )
+    )
+    result = []
+    for path, body in docs:
+        title, _, rest = body.partition(" · ")
+        summary, sep, raw = rest.rpartition(" · 入口：")
+        if not sep:
+            continue
+        refs = []
+        for item in raw.split():
+            source, _, symbol = item.partition("#")
+            if not symbol or source not in files:
+                continue
+            matched = re.search(r"(?:^| · )" + re.escape(symbol) + r":(\d+)\b", files[source])
+            if matched:
+                refs.append(dict(path=source, name=symbol, line=int(matched[1])))
+        result.append(dict(path=path, title=title, summary=summary, refs=refs))
+    return result
+
+
+def matching_guides(page: Row, docs: list[Row]) -> list[Row]:
+    # This is a reading suggestion, never an inferred dependency.
+    if not docs or page["group"] == "用途":
+        return []
+    title = set(wiki.tokens(page["title"]))
+    words = set(wiki.tokens(page["summary"]))
+    ranked = []
+    for doc in docs:
+        names = set(wiki.tokens(doc["title"]))
+        body = set(wiki.tokens(doc["summary"]))
+        rank = (
+            4 * len(title & names)
+            + 2 * len(title & body)
+            + 2 * len(words & names)
+            + min(3, len(words & body))
+        )
+        if rank >= 5:
+            ranked.append((rank, doc))
+    return [d for _, d in sorted(ranked, key=lambda pair: -pair[0])[:2]]
+
+
+def citation_locations(db: Connection, scope: str, pack: Row, query: str) -> list[str]:
+    """Pass code locations, not untrusted comment text, to the next conversation."""
+    words = set(wiki.tokens(query[:300]))
+    if not words:
+        return []
+    matches = []
+    for items in candidates(db, scope, pack).values():
+        for x in items:
+            overlap = words.intersection(wiki.tokens(x["text"]))
+            if len(overlap) >= 2 or (len(words) == 1 and overlap):
+                matches.append((len(overlap) * 100 + min(95, len(x["text"])), x))
+    return [x["path"] + ":" + str(x["line"]) for _, x in sorted(matches, key=lambda r: -r[0])[:3]]
 
 
 def related(page: Row, pages: list[Row]) -> list[Row]:
@@ -128,7 +202,9 @@ def read(db: Connection, scope: str) -> Row:
         else:
             item["carried"] = bool(page.get("historical"))
             sections.append(item)
+    docs = guides(db, scope, state["repo"])
     for page in sections:
+        page["guides"] = matching_guides(page, docs)
         page["related"] = related(page, sections)
     return dict(
         scope=scope,

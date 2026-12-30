@@ -41,24 +41,26 @@ function err(e) {
   if ($("modal").open) $("error").textContent = e.message;
   else toast(e.message);
 }
-let refreshRequested = 0,
-  refreshApplied = 0;
-async function refresh() {
-  const request = ++refreshRequested;
-  let snapshot;
+let loadNumber = 0;
+async function refresh(navigating = false) {
+  const generation = ++loadNumber;
+  const light = lightPage();
   try {
-    snapshot = await api("state");
-  } catch (error) {
-    if (request < refreshApplied) return;
-    throw error;
+    const snapshot = await api(light ? "project-index" : "state");
+    if (generation !== loadNumber) return;
+    data = snapshot;
+    data.light = light;
+    currentVolume = null;
+    if (navigating || !data) syncRoute();
+    else render();
+    if (data.job.op && !data.job.done) watch();
+  } catch (ex) {
+    if (generation !== loadNumber) return;
+    if (!$("content").querySelector("h1"))
+      $("content").innerHTML =
+        note("暂时无法读取本机项目。") + btn("重新加载", "reloadIndex");
+    throw ex;
   }
-  if (request < refreshApplied) return;
-  refreshApplied = request;
-  const initial = !data;
-  data = snapshot;
-  if (initial) syncRoute(true);
-  else render();
-  if (data.job.op && !data.job.done) watch();
 }
 async function run(op, args = {}) {
   // dialog() reuses the same <dialog> element but replaces its contents.

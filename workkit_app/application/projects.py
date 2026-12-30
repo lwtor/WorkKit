@@ -411,6 +411,19 @@ def workspace_index(
             set(explicit),
         )
     if bindings is None:
+        for p in projects:
+            s = p["scope"]
+            if "kind" not in p:
+                mode = db.execute(
+                    "select value from sync_config where key=?", ("local.card.mode." + s,)
+                ).fetchone()
+                if mode and mode[0] == "hidden":
+                    p.update(kind="hidden", why="手动设置")
+                custom = db.execute(
+                    "select value from sync_config where key=?", ("local.card.summary." + s,)
+                ).fetchone()
+                if custom:
+                    p.update(summary=custom[0], source="手动填写")
         # Auxiliary checkouts must not change a registered project's display name.
         active_names = Counter(
             names[p["scope"]] for p in projects if p.get("kind", "project") == "project"

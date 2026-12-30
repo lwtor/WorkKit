@@ -1,14 +1,10 @@
 function render() {
   nav();
+  if (page() === "reader") return renderSpace();
+  if (["home", "projects"].includes(page())) return renderProjects();
   const bodies = {
-    home,
     manage,
     guide,
-    projects: shelfPage,
-    books: () =>
-      bookScope()
-        ? '<div id="projectBody" aria-live="polite">正在读取知识库…</div>'
-        : shelfPage,
     tasks: taskView,
     learning: learningView,
     flows: flowPage,
@@ -100,15 +96,9 @@ function render() {
     (data.job.op && !data.job.done ? note("后台操作进行中，请稍候…") : "") +
     (sections.flatMap((x) => x[1]).includes(page()) &&
     !["tasks", "projects"].includes(page())
-      ? '<a class="trail" href="#manage">← 管理</a>' + sectionLinks(page())
+      ? '<a class="trail" href="#manage">← 个人设置</a>' + sectionLinks(page())
       : "") +
     bodies[page()]();
-  if ($("liveShelf")) loadShelf();
-  if (bookScope()) {
-    if (!visibleProjects().some((p) => p.scope === bookScope()))
-      $("projectBody").textContent = "项目不可用，请返回知识库选择项目。";
-    else loadProject();
-  }
   if ($("viewChoice"))
     $("viewChoice").onchange = (ev) => projectAction("pkTab", ev.target.value);
   if (page() === "tasks") {
@@ -186,65 +176,47 @@ function confirmAction(s, info, fn) {
   dialog(s, note(info), btn("取消", "close") + save("确认"), fn);
 }
 
-function syncRoute(restore = false) {
+function syncRoute() {
   closeOptions();
-  if (!data) return;
-  const book = bookScope();
-  if (!book) pendingChapter = "";
-  const deep = book || location.hash.match(/^#tasks\/([a-f0-9]{64})$/)?.[1];
-  if (deep && !book) history.replaceState(null, "", "#tasks");
-  if (!book && location.hash && !available(location.hash.slice(1)))
-    history.replaceState(null, "", "#home");
   if ($("decision").open) $("decision").close("no");
   if ($("modal").open) $("modal").close();
+  const legacy = location.hash.match(/^#(?:book|tasks)\/([a-f0-9]{64})$/);
+  if (legacy) history.replaceState(null, "", "#p/" + legacy[1]);
+  else if (["#books", "#book", "#projects/"].includes(location.hash))
+    history.replaceState(null, "", "#projects");
+  if (!data || data.light !== lightPage()) return refresh(true).catch(err);
+  if (page() === "home" && location.hash && location.hash !== "#home")
+    history.replaceState(null, "", "#projects");
+  if (page() === "home" && data.projects.length === 1)
+    history.replaceState(null, "", "#p/" + data.projects[0].scope);
+  if (page() === "reader" && currentVolume?.scope !== projectRoute()[1])
+    currentVolume = null;
   taskPage = memPage = 1;
-  taskScope =
-    book || (page() === "tasks" ? pendingTaskScope || deep || "" : "");
-  projectTab = book
-    ? "book"
-    : pendingTaskScope === "*"
-      ? "all"
-      : pendingTaskScope
-        ? "tasks"
-        : "overview";
-  // Only restore the current history entry on startup. Explicit links win.
-  const saved = history.state;
-  if (
-    (restore === true || restore?.type === "hashchange") &&
-    page() === "tasks" &&
-    !deep &&
-    !pendingTaskScope &&
-    typeof saved?.taskScope === "string" &&
-    [
-      "overview",
-      "book",
-      "repo",
-      "trace",
-      "notes",
-      "sessions",
-      "tasks",
-      "library",
-      "pending",
-      "all",
-    ].includes(saved.projectTab)
-  ) {
-    taskScope = saved.taskScope;
-    projectTab = saved.projectTab;
+  taskScope = projectRoute()?.[1] || "";
+  projectTab = projectRoute()?.[2] || "all";
+  if (page() === "tasks") {
+    if (pendingTaskScope && !["*", "library"].includes(pendingTaskScope)) {
+      const scope = pendingTaskScope;
+      pendingTaskScope = "";
+      location.replace("#p/" + scope + "/tasks");
+      return;
+    }
+    projectTab =
+      pendingTaskScope === "library"
+        ? "library"
+        : history.state?.projectTab === "library"
+          ? "library"
+          : "all";
   }
-  if (!book && projectTab === "book") {
-    location.replace("#book/" + taskScope);
-    return;
-  }
-  if (pendingTaskScope === "library") {
-    taskScope = "";
-    projectTab = "library";
-  }
-  if (projectTab === "all") taskScope = "";
   pendingTaskScope = "";
-  memScope = filter = q = "";
-  render();
+  filter = q = "";
+  const prefScope = location.hash.match(/^#memory\/([a-f0-9]{64})$/)?.[1];
+  memScope = prefScope
+    ? data.projects.find((p) => p.scope === prefScope)?.name || prefScope
+    : "";
   scrollTo(0, 0);
   $("content").focus({ preventScroll: true });
+  render();
 }
 
 function askConfirmation(message) {

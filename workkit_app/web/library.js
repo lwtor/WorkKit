@@ -16,7 +16,8 @@ function results() {
   let arr = [],
     match = (x) => x.toLowerCase().includes(q.toLowerCase()),
     keep = (f) => !filter || filter == "全部" || filter === f;
-  if (page() == "tasks") return taskResults();
+  if (page() == "tasks" || (page() === "reader" && projectTab === "tasks"))
+    return taskResults();
   if (page() == "memory") return memoryResults();
   if (page() === "skills") {
     const identity = (key) => key.split("/").at(-1).split("@")[0].toLowerCase();

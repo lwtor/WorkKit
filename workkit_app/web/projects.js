@@ -31,117 +31,6 @@ function attributionDialog(s) {
     },
   );
 }
-function cardSummary(p) {
-  return `<p class="projectPurpose" id="projectPurpose">${E(p.summary || "尚未找到项目用途说明")}</p><details class="projectMeta"><summary>项目资料与设置</summary><small>${E([p.workspace, p.folder, p.source, p.release].filter(Boolean).join(" · "))}</small><div class="row wrap">${btn("编辑简介", "pkIntro:" + p.scope, "link")}${btn("移出列表", "pkHide:" + p.scope, "link")}</div>${p.ai_summary || p.ai_category || p.ai_related ? note("会话摘要 · " + [p.ai_category, p.ai_summary, p.ai_related].filter(Boolean).join(" · ")) : ""}</details>`;
-}
-function projectOverview(result) {
-  const p = data.projects.find((x) => x.scope === taskScope);
-  const file = result.files.find((x) => x.kind === "项目概览");
-  const auto = file ? null : result.portrait;
-  const doc = file ? JSON.parse(file.summary) : auto?.sections || {};
-  function citation(key, index) {
-    const paths = auto?.links?.[key]?.[index];
-    return paths?.length
-      ? `<details class="sourceRefs"><summary>源码依据 · ${paths.length}</summary>${paths.map((path) => `<p><code>${E(path)}</code></p>`).join("")}</details>`
-      : "";
-  }
-  const readme = result.files
-    .find((x) => x.path === "README.md")
-    ?.summary.split(" · ")[0];
-  if (p.source !== "手动填写") {
-    const purpose = doc["用途"]?.[0] || p.summary || readme;
-    if (purpose) $("projectPurpose").textContent = purpose;
-  }
-  const section = (name, rows, css = "", key = name) =>
-    !rows?.length
-      ? ""
-      : `<section class="pkCard pcBlock"><h3>${E(name)}</h3><div class="pcRows ${css}">${rows
-          .map((row, i) => {
-            const [title, ...body] = row.split("｜");
-            return `<div>${css === "steps" ? "<b>" + (i + 1) + "</b>" : ""}<strong>${E(title)}</strong><p>${E(body.join("｜"))}</p>${citation(key, i)}</div>`;
-          })
-          .join("")}</div></section>`;
-  const guides = result.guides.filter((g) => !g.path.startsWith("AI "));
-  const facts = guides.length ? guides : result.guides;
-  const flow = facts
-    .filter((g) => !/(架构|概览|入口与分层)/.test(g.title))
-    .slice(0, 5)
-    .map((g) => g.title + "｜" + g.body);
-  const arch = facts
-    .filter((g) => /(架构|概览|入口与分层)/.test(g.title))
-    .map((g) => g.title + "｜" + g.body);
-  const areas = new Map();
-  for (const f of result.files.filter((f) => f.kind === "源码")) {
-    const dir =
-      f.path.split("/").slice(0, -1).slice(0, 2).join("/") || "根目录";
-    areas.set(dir, (areas.get(dir) || 0) + 1);
-  }
-  const dirs = [...areas]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 6)
-    .map(([d, n]) => d + "｜" + n + " 个源码文件");
-  const head = result.heads
-    .map(
-      (h) =>
-        `<div class="between wrap"><small>${E(h.name)} · ${E(h.revision)} · ${file ? "docs/PROJECT.md" : auto?.sections ? "AI 概览 · 依据已提交源码" : "仓库索引"}</small>${btn("检索源码", "pkTab:repo", "link")}</div>`,
-    )
-    .join("");
-  const history = result.heads
-    .map(
-      (h) =>
-        `<section class="pkCard pcBlock"><h3>近期提交 · ${E(h.name)}</h3>${h.commits.map((c) => `<p><code>${E(c.split(" ")[0])}</code>　${E(c.slice(c.indexOf(" ") + 1))}</p>`).join("")}</section>`,
-    )
-    .join("");
-  const hint = file ? "" : result.overview_status;
-  const changes = result.heads
-    .filter((h) => h.delta)
-    .map((h) => {
-      const d = h.delta;
-      const affected =
-        !file && !auto?.sections && d.affected.length
-          ? "旧概览直接引用的文件有变化，涉及" + d.affected.join("、")
-          : "";
-      return `<details class="pkCard sourceRefs"><summary>${E(h.name)} · 上次索引到本次 ${E(d.before)} → ${E(d.after)} · ${E(d.groups.map((g) => g.label + " " + g.count).join(" / ") || "索引文件无变化")}</summary>${affected ? note(E(affected)) : ""}${d.groups.map((g) => `<h4>${E(g.label)} · ${g.count}</h4>${g.paths.map((f) => `<p><code>${E(f)}</code></p>`).join("")}${g.count > g.paths.length ? "仅显示前 12 项" : ""}`).join("")}</details>`;
-    })
-    .join("");
-  return (
-    result.heads
-      .map((h) =>
-        h.commits.length
-          ? `<div class="latest"><small>最近提交 · ${E(h.name)}</small><p>${E(h.commits[0])}</p></div>`
-          : "",
-      )
-      .join("") +
-    head +
-    (p.source === "手动填写" ? "" : citation("用途", 0)) +
-    (hint ? note(hint) : "") +
-    '<details class="fold"><summary>功能、流程与架构</summary>' +
-    section("已实现的功能", doc["已实现"], "features", "已实现") +
-    section(
-      doc["业务流程"]
-        ? "业务流程"
-        : guides.length
-          ? "功能导读"
-          : "AI 导读 · 静态推断",
-      doc["业务流程"] || flow,
-      doc["业务流程"] ? "steps" : "",
-    ) +
-    section(
-      doc["架构"] || arch.length ? "系统架构" : "源码分布",
-      doc["架构"] || (arch.length ? arch : dirs),
-      "features",
-      "架构",
-    ) +
-    section("尚未完成", doc["尚未完成"]) +
-    "</details>" +
-    (changes || history
-      ? '<details class="fold"><summary>代码变更与提交</summary>' +
-        changes +
-        history +
-        "</details>"
-      : "")
-  );
-}
 function projectLibrary() {
   const sections = [
     ["candidate", "候选目录"],
@@ -149,8 +38,16 @@ function projectLibrary() {
     ["hidden", "已移出"],
     ["project", "当前项目"],
   ];
+  const pending = data.sessions.filter((s) => !s.assigned);
   return (
     btn("返回项目", "pkTab:overview") +
+    (pending.length
+      ? '<details class="fold"><summary>待归属会话 · ' +
+        pending.length +
+        "</summary>" +
+        pending.map(attributionRow).join("") +
+        "</details>"
+      : "") +
     note(
       "这里的调整只影响本机项目列表。移出或恢复不会删除文件，也不会合并会话和记忆。",
     ) +
@@ -212,95 +109,24 @@ async function cardAction(key, scope) {
   await refresh();
 }
 function projectView() {
-  const stats = (s) => data.projectInfo?.[s] || {};
-  const pending = data.sessions.filter((s) => !s.assigned);
-  const count = (s) =>
-    data.sessions.filter((r) => r.assigned && r.scope === s).length;
-  const projects = data.projects
-    .filter((p) => !p.kind || p.kind === "project")
-    .sort(
-      (a, b) =>
-        Number(!!stats(b.scope).files) - Number(!!stats(a.scope).files) ||
-        count(b.scope) - count(a.scope) ||
-        (stats(b.scope).notes || 0) - (stats(a.scope).notes || 0),
-    );
-  const selected = projects.find((p) => p.scope === taskScope) || projects[0];
-  const header = title(
-    `${projects.length} 个项目 · 已关联 ${data.sessions.length - pending.length} 份会话`,
-    btn("全部项目", "go:projects", "link") +
-      btn("管理列表", "pkTab:library", "link") +
-      btn("未归属 " + pending.length, "pkTab:pending", "link") +
-      btn("流程记录", "go:flows", "link") +
-      btn("全部任务", "pkTab:all"),
-  );
-  if (projectTab === "library") return header + projectLibrary();
-  if (projectTab === "pending")
+  if (projectTab === "library")
+    return "<h1>项目列表设置</h1>" + projectLibrary();
+  if (!taskScope)
     return (
-      header +
-      btn("返回项目", "pkTab:overview") +
-      note("没有可靠依据的会话保留在此，选择项目后可随时恢复自动识别。") +
-      (pending.map(attributionRow).join("") || blank("全部会话均已关联"))
-    );
-  if (projectTab === "all") {
-    taskScope = "";
-    return (
-      header +
-      btn("返回项目", "pkTab:overview") +
+      title("查看各项目中的工作", btn("新建任务", "createtask", "primary")) +
       filterBar(["活跃", "归档", "全部"])
     );
-  }
-  if (!selected)
-    return (
-      header +
-      panel(
-        "从一次工作开始",
-        note(
-          "目录和仓库只作为候选。到 AI 整理导入历史，或在管理列表中添加项目。",
-        ) +
-          btn("整理会话", "go:learning", "primary") +
-          btn("查看创建方法", "prompts"),
-      )
-    );
-  if (projectTab === "book" && taskScope !== selected.scope)
-    projectTab = "overview";
-  taskScope = selected.scope;
   const sessions = data.sessions.filter(
     (s) => s.assigned && s.scope === taskScope,
   );
-  const info = stats(taskScope);
-  const tabs = [
-    ["overview", "概览", null],
-    ["book", "知识库", null],
-    ["repo", "检索源码", info.files],
-    ["trace", "需求追踪", null],
-    ["notes", "需求与决策", info.notes],
-    ["sessions", "会话", sessions.length],
-    ["tasks", "任务", info.tasks],
-  ]
-    .map(
-      ([key, label, count]) =>
-        `<option value="${key}" ${projectTab === key ? "selected" : ""}>${label}${count ? " · " + count : ""}</option>`,
-    )
-    .join("");
-  const group = sessions[0]?.group;
-  const repo = sessions[0]?.repository;
-  const related =
-    repo &&
-    sessions.every((s) => s.repository === repo) &&
-    data.sessions.some((s) => s.repository === repo && s.group !== group);
-  let body = '<div id="projectBody" aria-live="polite">正在读取项目…</div>';
-  if (projectTab === "tasks") body = filterBar(["活跃", "归档", "全部"]);
+  if (projectTab === "tasks")
+    return (
+      btn("新建任务", "createtask:project-" + taskScope, "primary") +
+      filterBar(["活跃", "归档", "全部"])
+    );
   if (projectTab === "sessions")
-    body =
-      (group ? btn("整理历史会话", "scan:" + group) : "") +
-      (related ? btn("同仓库会话", "repoScan:" + repo, "link") : "") +
-      (sessions.map(attributionRow).join("") || "暂无关联会话");
-  return `<div class="workspace"><div class="projectPath"><a href="#home">项目</a> / <select id="taskScope" aria-label="切换项目">${projects.map((p) => `<option value="${E(p.scope)}" ${selected === p ? "selected" : ""}>${E(p.name)}</option>`).join("")}</select>${btn("管理列表", "manageProjects", "link")}</div>
-<div class="between wrap"><h1>${E(selected.name)}</h1>${btn("阅读知识库", "pkTab:book", "primary")}</div>
-${projectTab === "overview" ? cardSummary(selected) : ""}
-<div class="between wrap viewBar"><select aria-label="查看项目内容" id="viewChoice">${tabs}</select>
-<div class="row wrap">${btn("修改显示名", "projectLabel", "link")}${btn("新建任务", "createtask:project-" + taskScope, "link", "plus")}</div></div>
-${body}</div>`;
+    return sessions.map(attributionRow).join("") || blank("暂无关联会话");
+  return '<div id="projectBody" aria-live="polite">正在读取…</div>';
 }
 function noteCard(item, index) {
   const [topic, ...parts] = item.body.split("：");
@@ -321,17 +147,6 @@ async function loadProject() {
   const box = $("projectBody");
   if (!box) return;
   try {
-    if (projectTab === "book") {
-      const scope = taskScope;
-      const project = data.projects.find((p) => p.scope === scope);
-      const [trace, repo] = await Promise.all(
-        ["trace-list", "repo-list"].map((op) => api(op, { scope })),
-      );
-      if (box !== $("projectBody") || !project) return;
-      box.textContent = "";
-      openHandbook(box, project, trace, repo);
-      return;
-    }
     if (projectTab === "trace") {
       const result = await api("trace-list", { scope: taskScope });
       if (box !== $("projectBody")) return;
@@ -356,15 +171,11 @@ async function loadProject() {
       $("traceStatus").onchange = filter;
       return;
     }
-    const repo = projectTab === "repo" || projectTab === "overview";
+    const repo = projectTab === "repo";
     const result = await api(repo ? "repo-list" : "knowledge-list", {
       scope: taskScope,
     });
     if (box !== $("projectBody")) return;
-    if (projectTab === "overview") {
-      box.innerHTML = projectOverview(result);
-      return;
-    }
     if (repo) {
       if (!result.heads.length) {
         box.textContent =
@@ -481,7 +292,7 @@ async function projectAction(key, n) {
     return cardAction(key, n);
   if (key === "pkMove") return attributionDialog(data.sessions[Number(n)]);
   if (key === "pkSave") return dialogFn();
-  if (key === "pkTab" && n === "book") return dispatch("readPage:" + taskScope);
+
   if (key === "pkSelect" || key === "pkTab") {
     if (key === "pkSelect") {
       taskScope = n;

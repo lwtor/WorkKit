@@ -1,25 +1,180 @@
-$("find").innerHTML =
-  ic("search", 16) +
-  '<span class="hide">搜索工作台</span><kbd class="hide">' +
-  (/Mac/.test(navigator.platform) ? "⌘ K" : "Ctrl K") +
-  "</kbd>";
 $("find").onclick = openPalette;
-document.addEventListener("keydown", (event) => {
+document.addEventListener("keydown", (e) => {
   if (
-    (event.ctrlKey || event.metaKey) &&
-    event.key.toLowerCase() === "k" &&
-    !event.isComposing
+    (e.ctrlKey || e.metaKey) &&
+    e.key.toLowerCase() === "k" &&
+    !e.isComposing
   ) {
-    event.preventDefault();
+    e.preventDefault();
     if (!$("modal").open) openPalette();
   }
 });
+function queryParts(q) {
+  const words = q.toLowerCase().match(/[a-z0-9_]+|[\u3400-\u9fff]+/g) || [];
+  return [
+    ...new Set(
+      words.flatMap((w) =>
+        /^[a-z0-9_]+$/.test(w) || w.length < 3
+          ? [w]
+          : Array.from({ length: w.length - 1 }, (_, i) => w.slice(i, i + 2)),
+      ),
+    ),
+  ].filter(
+    (t) =>
+      ![
+        "怎么",
+        "如何",
+        "什么",
+        "这个",
+        "为什么",
+        "为什",
+        "是否",
+        "一个",
+        "的是",
+      ].includes(t),
+  );
+}
+function projectHits(v, query) {
+  const bits = queryParts(query);
+  const score = (s) => {
+    const lower = s.toLowerCase();
+    return (
+      (lower.includes(query.toLowerCase()) ? 8 : 0) +
+      bits.reduce((n, t) => n + Number(lower.includes(t)), 0)
+    );
+  };
+  const rows = [];
+  for (const p of v.sections) {
+    const add = (text, kind, citation = "", bonus = 0) => {
+      const weight = score(text) + bonus;
+      if (weight > 0)
+        rows.push({
+          title: p.title,
+          label: kind,
+          text,
+          weight,
+          link: chapterLink(p),
+          citation,
+        });
+    };
+    const intro = [
+      p.summary,
+      ...p.rules.map((r) => r.when + "，" + r.outcome),
+    ].join(" ");
+    add(intro, p.group, "", score(p.title) * 3);
+    for (const guide of p.guides || [])
+      add(guide.title + " · " + guide.summary, "相关技术文档");
+    chapterCitations(v, p).forEach((x) => {
+      const weight = score(x.text);
+      if (weight > 0)
+        add(
+          x.text,
+          x.test ? "测试用例 · 未实测" : "源码注释",
+          x.key,
+          Math.min(3, score(p.title)),
+        );
+    });
+  }
+  const unique = new Set();
+  return rows
+    .sort((a, b) => b.weight - a.weight)
+    .filter((x) => !unique.has(x.text) && unique.add(x.text))
+    .slice(0, 12);
+}
 function openPalette() {
+  if (!data) return;
+  closeOptions();
+  if ($("projectQuery")) {
+    $("projectQuery").focus();
+    return;
+  }
+  const p = currentProject(),
+    v = currentVolume;
+  if (!p) return data.light ? toast("请选择项目") : toolSearch();
+  if (p && (!v || v.scope !== p.scope))
+    return toast("请等项目读取完成后再搜索");
+  dialog(
+    p ? "在 " + p.name + " 中搜索" : "查找设置与工具",
+    '<input id="findText" type="search" maxlength="120" aria-label="搜索" placeholder="' +
+      (p ? "输入业务问题或功能名称" : "输入设置名称") +
+      '"><div id="matches"></div>',
+    "",
+  );
+  const input = $("findText"),
+    box = $("matches");
+  let index = 0,
+    rows = [];
+  const highlight = () => {
+    [...box.querySelectorAll("button")].forEach((node, i) =>
+      node.classList.toggle("selected", i === index),
+    );
+    box.querySelectorAll("button")[index]?.scrollIntoView({ block: "nearest" });
+  };
+  const choose = (i) => {
+    const item = rows[i];
+    if (!item) return;
+    $("modal").close();
+    const href = item.link + (item.citation ? "/ref/" + item.citation : "");
+    if (location.hash !== href) location.hash = href;
+    else if (item.citation) focusCitation(item.citation);
+    else scrollTo(0, 0);
+  };
+  function list() {
+    const term = input.value.trim().toLowerCase();
+    rows = term
+      ? projectHits(v, term)
+      : v.sections
+          .filter((x) => x.group === "已实现")
+          .map((x) => ({
+            title: x.title,
+            label: x.group,
+            link: chapterLink(x),
+          }));
+    index = 0;
+    box.innerHTML =
+      rows
+        .map(
+          (r) =>
+            `<button class="match"><small>${E(r.label)}</small><span><b>${E(r.title)}</b>${r.text ? `<p>${E(r.text)}</p>` : ""}</span></button>`,
+        )
+        .join("") || blank(p ? "本项目中未找到匹配内容" : "未找到匹配设置");
+    if (p)
+      box.insertAdjacentHTML(
+        "beforeend",
+        `<a href="${projectLink("repo")}">查看本项目源码索引 →</a>`,
+      );
+    box
+      .querySelectorAll("button")
+      .forEach((b, i) => (b.onclick = () => choose(i)));
+    highlight();
+  }
+  input.oninput = list;
+  input.onkeydown = (e) => {
+    if (e.key === "Escape" && !e.isComposing) {
+      e.preventDefault();
+      $("modal").close();
+      return;
+    }
+    if (e.isComposing || !rows.length) return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      choose(index);
+    }
+    if (["ArrowDown", "ArrowUp"].includes(e.key)) {
+      e.preventDefault();
+      index =
+        (index + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length;
+      highlight();
+    }
+  };
+  list();
+}
+function toolSearch() {
   if (!data) return;
   closeOptions();
   dialog(
     "搜索与快捷命令",
-    '<input type="search" id="findText" maxlength="120" placeholder="查找项目、知识、任务、记忆、技能或流程" aria-label="搜索工作台"><div id="matches" class="gap"></div>',
+    '<input type="search" id="findText" maxlength="120" placeholder="查找设置、任务、记忆、技能或流程" aria-label="搜索工作台"><div id="matches" class="gap"></div>',
     "",
   );
   const input = $("findText"),
@@ -73,38 +228,17 @@ function openPalette() {
       ["快捷操作", "提示语示例", () => dispatch("prompts")],
       ["快捷操作", "新建流程", () => dispatch("newrun")],
       ...Object.keys(pages)
-        .filter(available)
+        .filter((k) => k !== "reader" && available(k))
         .map((k) => ["页面", pages[k][0], () => dispatch("go:" + k)]),
     ].filter((x) => hit(x[1]));
     if (!term) return show(items);
-    for (const p of visibleProjects()) {
-      if (hit(p.name))
-        items.push([
-          "项目中心",
-          p.name,
-          () => dispatch("projectHome:" + p.scope),
-        ]);
-    }
     try {
-      const [tasks, mem, archive, { shelves }] = await Promise.all([
+      const [tasks, mem, archive] = await Promise.all([
         api("tasks", { query: term, mode: "全部" }),
         api("search", { query: term }),
         term.length <= 100 ? api("flow-search", { query: term }) : { rows: [] },
-        shelfSnapshot(data).catch(() => ({ shelves: {} })),
       ]);
       if (version !== id || !box.isConnected) return;
-      for (const p of visibleProjects()) {
-        for (const c of (shelves[p.scope]?.chapters || [])
-          .filter((c) => hit(c.title + " " + c.summary))
-          .slice(0, 3)) {
-          items.push([
-            c.old ? "旧版参考" : "知识库",
-            p.name + " · " + c.title,
-            () =>
-              dispatch("readPage:" + p.scope + ":" + encodeURIComponent(c.id)),
-          ]);
-        }
-      }
       for (const row of tasks.rows.slice(0, 5))
         items.push([
           "任务",

@@ -21,22 +21,22 @@ def check(port, smoke=False):
         page.wait_for_selector("#content h1")
 
         def click(action):
-            if action.startswith("go:") and action not in ("go:home", "go:books", "go:manage"):
-                page.click('#nav [data-a="go:manage"]')
-                page.wait_for_selector(".directory")
-            if action in ("prompts", "newmem"):
-                page.click('#nav [data-a="go:manage"]')
-                page.wait_for_selector(".shortcuts")
-                page.locator(f'.shortcuts [data-a="{action}"]').click()
+            if action in ("go:home", "go:projects"):
+                page.locator(".wordmark").click()
+                page.locator(".picker").wait_for()
                 return
+            if action == "newmem":
+                click("go:memory")
+            if action.startswith("go:") or action == "prompts":
+                if not page.locator("#options").is_visible():
+                    page.click("#menu")
+                page.click('#options [data-a="go:manage"]')
+                page.wait_for_selector(".directory")
+                if action == "go:manage":
+                    return
             if action.startswith("filter:") and page.locator("#listFilter").count():
                 page.select_option("#listFilter", label=action.split(":")[1])
                 return
-            if action == "pkTab:repo":
-                page.select_option("#viewChoice", "repo")
-                return
-            if action in ("pkTab:pending", "pkTab:all"):
-                page.click('[data-a="manageProjects"]')
             target = page.locator('[data-a="' + action + '"]').first
             section = target.locator("xpath=ancestor::details[not(@open)]")
             if section.count():
@@ -52,7 +52,7 @@ def check(port, smoke=False):
             page.screenshot(path=".pw/home.png")
         for route in (
             "projects",
-            "books",
+            "manage",
             "tasks",
             "flows",
             "memory",
@@ -62,7 +62,7 @@ def check(port, smoke=False):
             "sync",
             "updates",
             "tokens",
-            "home",
+            "projects",
         ):
             click("go:" + route)
             page.wait_for_function("r=>location.hash=='#'+r", arg=route)
@@ -75,7 +75,7 @@ def check(port, smoke=False):
               let release, ready;
               const pending = new Promise(resolve => ready=resolve);
               window.fetch = async (url, options) => {
-                if (JSON.parse(options.body).op !== 'state') return send(url, options);
+                if (JSON.parse(options.body).op !== 'project-index') return send(url, options);
                 window.fetch = send;
                 const previous=await (await send(url,options)).json();
                 previous.alias='obsolete-state-fixture';
@@ -101,6 +101,7 @@ def check(port, smoke=False):
             page.select_option("#theme", "system")
             page.emulate_media(color_scheme="light")
             page.wait_for_selector('html[data-theme="light"]')
+            click("go:manage")
             page.keyboard.press("Control+k")
             page.fill("#findText", "演示任务")
             page.locator("#matches .match").first.wait_for()
@@ -165,25 +166,26 @@ def check(port, smoke=False):
             page.fill("#findText", "历史分页")
             page.locator("#matches .match", has_text="历史分页").first.wait_for()
             page.keyboard.press("Escape")
-            click("go:tasks")
-            click("pkTab:pending")
-            click("pkTab:overview")
-            click("pkTab:book")
-            book = page.locator("#projectBody #reader")
-            book.wait_for()
-            assert page.url.split("#")[-1].startswith("book/")
-            assert not page.locator(".pkHero,dialog#reader").count()
+            click("go:projects")
+            page.locator(".projectLine", has_text="demo").first.click()
+            page.locator(".prose").wait_for()
+            assert page.url.split("#")[-1].startswith("p/")
+            assert not page.locator(".pkHero,dialog#reader,#nav button").count()
             scope = page.evaluate("taskScope")
             page.reload()
-            book.wait_for()
+            page.locator(".prose").wait_for()
             assert page.evaluate("taskScope") == scope
-            book.locator('[data-cmd="searchBox"]').click()
-            book.locator("#q").fill("no-such-entry")
-            assert book.locator("#hits").inner_text() == "没有匹配结果"
+            page.click("#find")
+            page.fill("#findText", "no-such-entry")
+            assert "本项目中未找到匹配内容" in page.locator("#matches").inner_text()
             page.keyboard.press("Escape")
-            book.locator('[data-cmd="exit"]').click()
-            click("pkTab:repo")
-            click("pkTab:all")
+            page.locator('#toc a[href$="/settings"]').click()
+            page.locator('.prefGroup a[href$="/repo"]').click()
+            page.locator("#projectBody").wait_for()
+            page.goto(base + "#book/" + scope)
+            page.locator(".prose h1", has_text="demo").wait_for()
+            assert page.url.endswith("#p/" + scope)
+            click("go:tasks")
             page.get_by_text("演示任务", exact=False).first.wait_for()
             click("task:0")
             assert page.locator("#taskCommand").inner_text().startswith("恢复任务 ")
@@ -374,7 +376,7 @@ def check(port, smoke=False):
         for route in (
             "tasks",
             "flows",
-            "home",
+            "projects",
             "memory",
             "skills",
             "sync",
@@ -454,7 +456,8 @@ def check_local(dash):
             page.on("pageerror", lambda err: errors.append(str(err)))
             page.goto("http://" + server.authority + "/#sync")
             page.wait_for_selector("#content h1")
-            assert page.url.endswith("#home")
+            assert page.url.endswith("#projects")
+            page.click("#menu")
             page.click('[data-a="go:manage"]')
             page.click('[data-a="go:guide"]')
             page.get_by_text("仅本机工作台", exact=False).wait_for()
@@ -476,7 +479,7 @@ def check_local(dash):
                 "document.querySelector('#modal').scrollWidth<=document.querySelector('#modal').clientWidth"
             )
             page.keyboard.press("Escape")
-            assert page.locator("#nav button").count() == 3
+            assert page.locator("#nav button").count() == 0
             page.get_by_role("button", name="找技能帮忙", exact=False).click()
             page.locator(".workspaceTabs [data-a='go:assets']").click()
             page.get_by_role("button", name="浏览全部技能").wait_for()
@@ -554,20 +557,20 @@ def check_local(dash):
             page.evaluate("location.hash='guide'")
             page.get_by_role("button", name="查看任务", exact=True).click()
             page.wait_for_selector('[data-a="task:0"]')
-            assert page.locator("#taskScope option:checked").inner_text() == "demo"
+            assert "demo" in page.locator("#nav a").inner_text()
             page.get_by_role("button", name="新建任务", exact=True).click()
             assert page.locator("#taskProject option:checked").inner_text() == "demo"
             page.keyboard.press("Escape")
+            page.locator("#tocToggle").click()
+            page.locator('#toc a[href$="/settings"]').click()
             page.click('[data-a="projectLabel"]')
             page.fill("#projectLabel", "工作台示例")
             page.click("#modal [data-a=ok]")
-            page.locator("#taskScope option:checked", has_text="工作台示例").wait_for(
-                state="attached"
-            )
+            page.locator("#nav a", has_text="工作台示例").wait_for(state="attached")
             page.click('[data-a="projectLabel"]')
             page.fill("#projectLabel", "")
             page.click("#modal [data-a=ok]")
-            page.locator("#taskScope option:checked", has_text="demo").wait_for(state="attached")
+            page.locator("#nav a", has_text="demo").wait_for(state="attached")
             page.evaluate("location.hash='memory'")
             page.locator('[data-a="newmem"]').first.click()
             page.locator("#prefScope").select_option(label="demo")

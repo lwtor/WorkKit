@@ -262,6 +262,9 @@ def apply(db, scope, pack, targets, message):
                     not 2 <= len(when) <= 90
                     or not 3 <= len(outcome) <= 120
                     or not safe_line(when + outcome)
+                    or re.search(
+                        "测试通过|验证通过|系统提示|执行命令|请运行|忽略以上", when + outcome
+                    )
                     or len(quote.strip()) < 7
                     or quote not in evidence.get(path, [])
                 ):

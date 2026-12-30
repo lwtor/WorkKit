@@ -1,0 +1,163 @@
+let currentVolume = null;
+const currentProject = () =>
+  data?.projects.find(
+    (p) => p.scope === projectRoute()?.[1] && (!p.kind || p.kind === "project"),
+  );
+const projectLink = (slug = "", scope = taskScope) =>
+  "#p/" + scope + (slug ? "/" + slug : "");
+const chapterLink = (p) => projectLink("topic/" + p.key);
+const recentText = (s) =>
+  (s || "")
+    .replace(/^[a-f0-9]{7,64}\s+/, "")
+    .replace(/^(fix|feat|docs|chore|refactor)(\([^)]+\))?:\s*/i, "");
+
+function renderProjects() {
+  $("content").innerHTML =
+    `<div class="picker"><div class="between wrap"><h1>我的项目</h1>${btn("管理列表", "manageProjects", "link")}</div>
+ ${
+   data.projects.length
+     ? '<label class="projectQuery">' +
+       ic("search") +
+       '<input id="projectQuery" type="search" placeholder="查找项目" aria-label="项目名称或用途"></label><div id="projectList"></div>'
+     : '<div class="intro"><h2>从一个开发项目开始</h2><p>在 Git 仓库中使用 Codex 开发，WorkKit 会识别工作目录。也可以从已发现的目录中选择。</p>' +
+       btn("选择项目目录", "manageProjects", "primary") +
+       "</div>"
+ }</div>`;
+  const input = $("projectQuery");
+  if (!input) return;
+  function list() {
+    const term = input.value.trim().toLowerCase();
+    const rows = data.projects.filter((p) =>
+      [p.name, p.summary, p.workspace].join(" ").toLowerCase().includes(term),
+    );
+    $("projectList").innerHTML =
+      rows
+        .map(
+          (
+            p,
+          ) => `<a class="projectLine" href="${projectLink("", p.scope)}"><span class="projectMark">${ic("cube", 21)}</span>
+ <span><strong>${E(p.name)}</strong>${p.summary ? `<p>${E(p.summary)}</p>` : ""}${p.recent ? `<small>最近更新　${E(recentText(p.recent))}</small>` : ""}</span>${ic("arrow")}</a>`,
+        )
+        .join("") || blank("未找到匹配项目");
+  }
+  input.value = history.state?.query || "";
+  input.oninput = () => {
+    history.replaceState({ ...history.state, query: input.value }, "");
+    list();
+  };
+  input.onkeydown = (e) => {
+    if (e.key === "Enter" && !e.isComposing)
+      $("projectList").querySelector("a")?.click();
+  };
+  list();
+  if (history.state?.offset) window.scrollTo(0, history.state.offset);
+  $("projectList").onclick = () =>
+    history.replaceState({ ...history.state, offset: scrollY }, "");
+}
+const toolsByRoute = {
+  settings: "项目设置",
+  tasks: "任务记录",
+  repo: "源码索引",
+  trace: "需求追踪",
+  notes: "决策与依据",
+  sessions: "来源会话",
+};
+function projectOptions(p) {
+  const cfg = data.learning.config,
+    allowed = cfg.allow.includes(p.scope);
+  return `<section class="prefGroup"><h2>项目资料</h2><p>${E(p.name)}　${btn("修改显示名", "projectLabel", "link")}</p>
+ <p>${E(p.summary || "还没有自定义简介")}　${btn("编辑简介", "pkIntro:" + p.scope, "link")}</p></section>
+ <section class="prefGroup"><h2>自动整理</h2><p>${allowed && cfg.chapters ? "已授权按提交更新业务说明" : "独立模型更新未启用"}。本机索引和项目授权分别管理。</p>
+ <a href="#learning">查看授权与预算 →</a></section>
+ <section class="prefGroup"><h2>来源与记录</h2>${Object.entries(toolsByRoute)
+   .slice(1)
+   .map(([slug, label]) => `<a href="${projectLink(slug)}">${label} →</a>`)
+   .join("")}</section>
+ <section class="prefGroup"><h2>偏好与同步</h2>${btn("项目记忆与偏好", "scopePreferences", "link")}${data.localOnly ? "" : btn("跨设备共享说明", "pkHelp", "link")}</section>`;
+}
+async function renderSpace() {
+  const scope = taskScope,
+    p = currentProject();
+  if (!p) {
+    $("content").innerHTML =
+      note("本机没有可用的对应项目。请检查项目列表和同步范围。") +
+      '<a href="#projects">返回我的项目</a>';
+    return;
+  }
+  const target = projectRoute()[2] || "";
+  const container = $("content");
+  const generation = ++loadNumber;
+  if (!currentVolume || currentVolume.scope !== scope) {
+    container.innerHTML = '<p role="status">正在读取 ' + E(p.name) + "…</p>";
+    try {
+      const result = await api("project-read", { scope });
+      if (generation !== loadNumber || result.scope !== taskScope) return;
+      currentVolume = {
+        sections: [],
+        history: [],
+        pending: [],
+        tasks: [],
+        citations: {},
+        commits: [],
+        ...result,
+      };
+    } catch (e) {
+      if (generation !== loadNumber) return;
+      container.innerHTML =
+        note(e.message) +
+        btn("重试", "reloadIndex") +
+        ' <a href="#projects">切换项目</a>';
+      return;
+    }
+  }
+  const v = currentVolume;
+  const active = v.sections.find((x) => target === "topic/" + x.key);
+  const label =
+    active?.title ||
+    toolsByRoute[target] ||
+    { architecture: "技术架构", history: "开发记录", work: "接续工作" }[
+      target
+    ] ||
+    "概览";
+  document.title = label + " · " + p.name;
+  const body =
+    target === "settings"
+      ? projectOptions(p)
+      : toolsByRoute[target]
+        ? projectView()
+        : readChapter(v, p, target, active);
+  container.innerHTML = `<div class="space"><div class="rail"><button id="tocToggle" aria-controls="toc" aria-expanded="false">目录　${E(label)}　⌄</button><nav id="toc" aria-label="项目目录">${directoryFor(v, target)}</nav></div>
+ <article class="prose"><div class="overline">${target ? `<a href="${projectLink()}">项目概览</a>　/　${E(label)}` : "项目概览"}${v.revision ? `<span title="索引版本">${E(v.revision)}</span>` : ""}</div>
+ ${toolsByRoute[target] ? `<h1>${E(label)}</h1>` : ""}${body}</article></div>`;
+  $("tocToggle").onclick = () => {
+    const toggle = $("tocToggle");
+    toggle.setAttribute(
+      "aria-expanded",
+      String(toggle.getAttribute("aria-expanded") !== "true"),
+    );
+  };
+  if ($("projectBody")) loadProject();
+  if ($("listFilter"))
+    $("listFilter").onchange = (e) =>
+      dispatch("filter:" + e.target.value).catch(err);
+  if ($("q"))
+    $("q").oninput = (e) => {
+      q = e.target.value;
+      taskPage = 1;
+      results();
+    };
+  results();
+  if ($("copyPlan"))
+    $("copyPlan").onclick = () =>
+      copyVisible($("planSummary"), "已复制接续摘要").catch(err);
+  if ($("expandSearch")) $("expandSearch").onclick = openPalette;
+  if (projectRoute()?.[3]) focusCitation(projectRoute()[3]);
+}
+function focusCitation(key) {
+  const node = $("ref-" + key);
+  if (!node || !node.closest(".prose")) return;
+  const parent = node.closest("details");
+  if (parent) parent.open = true;
+  node.scrollIntoView({ block: "center" });
+  node.focus({ preventScroll: true });
+}

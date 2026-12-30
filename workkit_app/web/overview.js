@@ -1,22 +1,38 @@
 function nav() {
-  const active = ["home", "projects", "tasks"].includes(page())
-    ? "home"
-    : page() === "books"
-      ? "books"
-      : "manage";
-  $("nav").innerHTML = ["home", "books", "manage"]
-    .map(
-      (key) =>
-        `<button data-a="go:${key}" ${active === key ? 'aria-current="page"' : ""}>${pages[key][0]}</button>`,
-    )
-    .join("");
+  const name = currentProject()?.name;
+  const crumb =
+    name ||
+    (page() === "reader"
+      ? "项目"
+      : ["projects", "home"].includes(page())
+        ? ""
+        : "个人设置");
+  $("nav").innerHTML = crumb
+    ? '<span aria-hidden="true">/</span>' +
+      (page() === "reader"
+        ? `<a href="#projects" title="切换项目">${E(crumb)} <span aria-hidden="true">⌄</span></a>`
+        : '<a href="#manage">个人设置</a>')
+    : "";
   $("version").textContent = "WorkKit  " + data.ver;
-  document.title = pages[page()][0] + " · WorkKit";
-  document.body.dataset.page = bookScope() ? "reading" : page();
+  const label = name
+    ? "在项目中搜索"
+    : lightPage()
+      ? "查找项目"
+      : "查找设置与工具";
+  $("find").setAttribute("aria-label", label);
+  $("find").innerHTML =
+    ic("search", 16) +
+    '<span class="hide">' +
+    label +
+    '</span><kbd class="hide">' +
+    (/Mac/.test(navigator.platform) ? "⌘ K" : "Ctrl K") +
+    "</kbd>";
+  document.title = (name || pages[page()][0]) + " · WorkKit";
+  document.body.dataset.page = page();
 }
 function manage() {
   return (
-    '<h1>管理</h1><div class="directory">' +
+    '<div class="personal"><h1>个人设置</h1><div class="directory">' +
     sections
       .map(
         ([label, keys]) =>
@@ -34,12 +50,10 @@ function manage() {
       )
       .join("") +
     '</div><div class="shortcuts">' +
-    btn("新建任务", "createtask") +
-    btn("新建流程", "newrun") +
-    btn("新增记忆", "newmem") +
+    btn("管理项目列表", "manageProjects") +
     btn("历史会话", "archive") +
     btn("提示语示例", "prompts") +
-    "</div>"
+    "</div></div>"
   );
 }
 function title(desc, actions = "") {
@@ -178,9 +192,7 @@ function syncPanel() {
     pill(status, status == "同步正常" ? "" : "warn"),
   );
 }
-function home() {
-  return shelfPage();
-}
+
 function guide() {
   return data.localOnly
     ? localHome()

@@ -169,6 +169,18 @@ def lookup(db: Connection, scope: str, query: str, overview: bool = False) -> li
 
     pack = project_reader.published(db, scope)
     if pack:
+        if not overview and terms_in:
+            locations = project_reader.citation_locations(db, scope, pack, query)
+            if locations:
+                results.append(
+                    (
+                        49,
+                        "代码线索（注释或测试，需核对） "
+                        + pack["rev"][:10]
+                        + " · "
+                        + "、".join(locations),
+                    )
+                )
         for p in pack["pages"]:
             rules = "。".join(x["when"] + "，" + x["outcome"] for x in p.get("rules", []))
             hits = terms_in & terms(p["title"] + " " + p["summary"] + " " + rules)

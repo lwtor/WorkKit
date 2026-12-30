@@ -4,12 +4,17 @@ async function dispatch(a) {
     pendingTaskScope = "library";
     return dispatch("go:tasks");
   }
-  if (k === "readPage" || k === "projectHome") {
-    const [, scope, chapter] = a.split(":");
-    if (!visibleProjects().some((p) => p.scope === scope)) return;
-    pendingChapter = chapter ? decodeURIComponent(chapter) : "";
-    if (k === "readPage" && scope === bookScope()) return syncRoute();
-    location.hash = (k === "readPage" ? "book/" : "tasks/") + scope;
+  if (k === "scopePreferences") {
+    location.hash = "memory/" + taskScope;
+    return;
+  }
+  if (k === "reloadIndex") return refresh(true);
+  if (k === "projectHome" || k === "pkSelect") {
+    location.hash = "p/" + n;
+    return;
+  }
+  if (k === "pkTab" && n === "overview") {
+    location.hash = "projects";
     return;
   }
   if (k.startsWith("learn")) return learningAction(k, n);

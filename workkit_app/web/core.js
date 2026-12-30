@@ -104,12 +104,12 @@ let data,
   dialogFn;
 const pages = {
   home: ["项目", "home"],
-  manage: ["管理", "pc"],
+  manage: ["个人设置", "pc"],
   guide: ["使用指南", "rule"],
   memory: ["记忆中心", "brain"],
   projects: ["项目中心", "flow"],
-  books: ["知识库", "rule"],
-  tasks: ["项目详情", "flow"],
+  reader: ["项目概览", "rule"],
+  tasks: ["任务记录", "flow"],
   learning: ["AI 整理", "brain"],
   flows: ["流程记录", "chart"],
   assets: ["能力库", "cube"],
@@ -120,20 +120,31 @@ const pages = {
   tokens: ["Token 用量", "chart"],
 };
 const sections = [
-  ["项目与任务", ["projects", "tasks", "flows", "guide"]],
-  ["知识与记忆", ["memory", "learning", "skills", "assets"]],
-  ["系统", ["tokens", "devices", "sync", "updates"]],
+  ["个人偏好", ["memory", "learning", "tokens"]],
+  ["设备和数据", ["devices", "sync", "updates"]],
+  ["工具", ["skills", "assets", "flows", "tasks", "guide"]],
 ];
 const available = (key) =>
   Object.hasOwn(pages, key) &&
   (!data?.localOnly || !["sync", "updates"].includes(key));
-const bookScope = () => location.hash.match(/^#book\/([a-f0-9]{64})$/)?.[1];
+const projectRoute = () =>
+  location.hash.match(
+    /^#p\/([a-f0-9]{64})(?:\/(topic\/[a-f0-9]{24}|architecture|history|settings|tasks|repo|sessions|notes|trace|work))?(?:\/ref\/([a-f0-9]{20}))?$/,
+  );
 const page = () =>
-  bookScope()
-    ? "books"
-    : available(location.hash.slice(1))
-      ? location.hash.slice(1)
-      : "home";
+  /^#memory\/[a-f0-9]{64}$/.test(location.hash)
+    ? "memory"
+    : projectRoute()
+      ? "reader"
+      : available(location.hash.slice(1)) && location.hash !== "#reader"
+        ? location.hash.slice(1)
+        : "home";
+const lightPage = () =>
+  ["home", "projects"].includes(page()) ||
+  (page() === "reader" &&
+    !["settings", "sessions", "tasks", "notes", "repo", "trace"].includes(
+      projectRoute()[2],
+    ));
 const timeLabel = (ms) =>
   ms
     ? new Date(ms).toLocaleString("zh-CN", {

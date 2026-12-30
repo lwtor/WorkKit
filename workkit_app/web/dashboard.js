@@ -21,19 +21,18 @@ $("refresh").onclick = () => {
   sessionExpired() ? location.reload() : refresh().catch(err);
 };
 
-window.onhashchange = syncRoute;
-window.addEventListener("popstate", () => {
-  if (bookScope() && $("projectBody")?.shadowRoot && taskScope === bookScope())
-    syncRoute(true);
-});
-refresh().catch(err);
+window.onhashchange = () => {
+  ++loadNumber;
+  syncRoute();
+};
+syncRoute();
 setInterval(async () => {
   if (
     !sessionExpired() &&
     !$("modal").open &&
     !document.hidden &&
     data &&
-    !$("projectBody")?.shadowRoot &&
+    page() !== "reader" &&
     page() === "tokens"
   ) {
     try {
@@ -50,9 +49,9 @@ setInterval(() => {
     document.visibilityState == "visible" &&
     !sessionExpired() &&
     !$("modal").open &&
-    !$("projectBody")?.shadowRoot &&
+    page() !== "reader" &&
     !$("q") &&
-    !$("shelfQuery")?.value &&
+    !$("projectQuery")?.value &&
     (!data?.job?.op || data.job.done)
   )
     refresh().catch(err);
