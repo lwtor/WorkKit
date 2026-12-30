@@ -502,7 +502,22 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
                 and (e == "UserPromptSubmit" or indexed)
                 and repository_key(str(root))
             )
-            repo_knowledge.refresh(db, w, d["cwd"], explicit=discover)
+            before = db.execute(
+                "select repo,revision from repo_heads where scope=?", (w,)
+            ).fetchall()
+            updated = repo_knowledge.refresh(db, w, d["cwd"], explicit=discover)
+            if e == "Stop" and root and len(before) == 1 and updated.get("changed"):
+                repo, old = before[0]
+                delta = project_portrait.value(db, "local.delta." + w + "." + repo) or {}
+                if delta.get("before") == old[:10] and delta.get("after") == updated.get(
+                    "revision"
+                ):
+                    d["_changed_sources"] = [
+                        path
+                        for group in delta["groups"]
+                        if group["label"] in ("新增", "修改")
+                        for path in group["paths"]
+                    ][:12]
     if e == "Stop":
         with db:
             db.execute("delete from sync_config where key=?", (skip_key,))

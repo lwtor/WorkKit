@@ -357,6 +357,15 @@ def update_local(db: sqlite3.Connection, scope: str) -> int:
                 )
     if not doc and not portrait and project_portrait.value(db, project_portrait.KEY + scope):
         pages.extend(previous_chapters(prior, repo, files))
+    # Keep conversation-discovered topics independent of the overview's lifetime.
+    topics = [x for x in prior.get("pages", []) if x.get("progressive")]
+    if topics:
+        existing = {x["id"] for x in pages}
+        pages.extend(
+            x
+            for x in previous_chapters(dict(prior, pages=topics), repo, files)
+            if x["id"] not in existing
+        )
     for ref, body, seq in notes:
         field, _, text = body.partition("：")
         label = evidence_label(body)

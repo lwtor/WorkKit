@@ -11,6 +11,7 @@ from pathlib import Path
 
 from workkit_app.application import learning
 from workkit_app.application import project_portrait as portrait
+from workkit_app.domain.identity import digest
 from workkit_app.infrastructure import codex_summary
 from workkit_app.infrastructure.repository_identity import repository_key, root_for
 from workkit_app.infrastructure.repository_scan import clean, git
@@ -79,23 +80,109 @@ def locations(message):
     )[:6]
 
 
+def discover(db, scope, pack, focus):
+    """Persist positions only, so a busy or over-budget worker can retry on Stop."""
+    if not any(
+        p.get("group") in ("用途", "已实现", "业务流程", "架构") for p in pack["pages"]
+    ) and not learning.options(db).get("bootstrap"):
+        return
+    key = "local.focus." + scope
+    pending = portrait.value(db, key) or {}
+    if pending.get("repo") != pack.get("repo"):
+        pending = {}
+    paths = dict(
+        db.execute(
+            "select path,blob from repo_files where scope=? and repo=? and kind='源码'",
+            (scope, pack["repo"]),
+        )
+    )
+    linked = {
+        e["path"]
+        for p in pack["pages"]
+        if p.get("group") in ("已实现", "业务流程")
+        for e in p["entries"]
+    }
+    rows = {
+        path: row
+        for path, row in pending.get("rows", {}).items()
+        if path not in linked and paths.get(path) == row[0]
+    }
+    for name, number in focus:
+        matches = [path for path in paths if Path(path).name == name and safe_line(path)]
+        if len(matches) == 1 and matches[0] not in linked:
+            path = matches[0]
+            rows[path] = [paths[path], int(number)]
+    with db:
+        db.execute(
+            "insert or replace into sync_config values(?,?)",
+            (key, json.dumps(dict(repo=pack["repo"], rows=dict(list(rows.items())[-24:])))),
+        )
+
+
+def pending_topics(db, scope, pack):
+    item = portrait.value(db, "local.focus." + scope) or {}
+    if item.get("repo") != pack.get("repo"):
+        return {}
+    linked = {
+        e["path"]
+        for p in pack.get("pages", [])
+        if p.get("group") in ("已实现", "业务流程")
+        for e in p["entries"]
+    }
+    if (
+        not linked
+        and not learning.options(db).get("bootstrap")
+        and not any(p.get("group") in ("用途", "架构") for p in pack.get("pages", []))
+    ):
+        return {}
+    return {path: row for path, row in item.get("rows", {}).items() if path not in linked}
+
+
+def attempt_id(db, scope, pack):
+    return (
+        digest(json.dumps([pack.get("rev"), pending_topics(db, scope, pack)], sort_keys=True))
+        if pending_topics(db, scope, pack)
+        else pack.get("rev")
+    )
+
+
+def bootstrap(db, scope, pack):
+    return bool(
+        cold_start(db, scope)
+        and not pending_topics(db, scope, pack)
+        and not any(p.get("progressive") for p in pack.get("pages", []))
+    )
+
+
 def recent_attempt(db, scope, cold, pack):
     if cold:
         return time.time() - learning.read(db, SEED + scope, 0) < 86400
     return (
-        learning.read(db, PREFIX + "rev." + scope, "") == pack.get("rev")
+        learning.read(db, PREFIX + "rev." + scope, "") == attempt_id(db, scope, pack)
         and time.time() - learning.read(db, PREFIX + scope, 0) < 86400
     )
 
 
-def launch(db, scope, cwd, message):
+def launch(db, scope, cwd, message, changed=()):
     if not db.execute(
         "select 1 from sqlite_master where name='learn_settings'"
     ).fetchone() or not eligible(db, scope):
         return
     pack = portrait.value(db, "local.reader." + scope) or {}
-    cold = cold_start(db, scope)
-    if not cold and not any(p.get("historical") and p["stale"] for p in pack.get("pages", [])):
+    if not pack:
+        return
+    focus = locations(message)
+    names = {name for name, _ in focus}
+    # Fallback when a natural reply contains no source locations.
+    focus.extend((Path(path).name, "1") for path in changed if Path(path).name not in names)
+    discover(db, scope, pack, focus)
+    cold = bootstrap(db, scope, pack)
+    if cold:
+        # No identifiable module yet. Never seed the entire repository on idle chat.
+        return
+    if not pending_topics(db, scope, pack) and not any(
+        p.get("historical") and p["stale"] for p in pack.get("pages", [])
+    ):
         return
     if (
         recent_attempt(db, scope, cold, pack)
@@ -158,6 +245,34 @@ def packet(db, scope, root, pack, focus=()):
         if excerpt:
             snippets[path] = (blob, n, excerpt)
 
+    for path, (blob, n) in list(pending_topics(db, scope, pack).items())[:3]:
+        if path not in files or files[path][0] != blob or not re.fullmatch("[a-f0-9]{40,64}", blob):
+            continue
+        lines = git(root, "cat-file", "blob", blob).decode("utf8", "replace").splitlines()
+        if not 1 <= n <= len(lines):
+            continue
+        excerpt = "\n".join(
+            x.strip()[:160] for x in lines[max(0, n - 10) : n + 22] if safe_line(x.strip())
+        )[:1500]
+        if not excerpt:
+            continue
+        idx = str(len(targets))
+        refs = [dict(path=path, blob=blob, line=n, name="", symbols=[])]
+        topic = dict(
+            id="reader:" + pack["repo"] + ":overview:" + digest("topic:" + path),
+            progressive=True,
+            group="已实现",
+            aliases="",
+            reviewed=False,
+        )
+        payload["files"][path] = ["当前提交的局部实现", excerpt]
+        payload["chapters"][idx] = [
+            "新增主题",
+            Path(path).stem,
+            "请提供中文 title 和 summary。仅说明这段代码可核实的用户操作、结果和例外。",
+            [path],
+        ]
+        targets[idx] = (topic, refs, {})
     for p in pack["pages"]:
         if not p.get("historical") or not p["stale"]:
             continue
@@ -247,6 +362,11 @@ def apply(db, scope, pack, targets, message):
         p, refs = target[:2]
         evidence = target[2] if len(target) > 2 else {}
         body = result.get(idx)
+        fresh = p.get("progressive") and "title" not in p
+        if fresh:
+            title = body.get("title") if isinstance(body, dict) else None
+            if not isinstance(title, str) or not 2 <= len(title) <= 32 or not safe_line(title):
+                continue
         rules = []
         if isinstance(body, dict):
             raw = body.get("rules")
@@ -280,6 +400,9 @@ def apply(db, scope, pack, targets, message):
             )
         ):
             continue
+        if fresh:
+            p["title"] = title
+            pack["pages"].append(p)
         p.update(
             summary=body,
             rules=rules,
@@ -303,11 +426,11 @@ def apply(db, scope, pack, targets, message):
 def run(db, scope, cwd, focus=()):
     root = root_for(cwd)
     key = "local.reader." + scope
-    cold = bool(cold_start(db, scope))
-    attempt = (SEED if cold else PREFIX) + scope
+    cold = bootstrap(db, scope, portrait.value(db, key) or {})
+    attempt = PREFIX + scope
     pack = portrait.value(db, key) or {}
-    sid = "bootstrap." + scope
-    if not root or not eligible(db, scope) or recent_attempt(db, scope, cold, pack):
+    request_id = attempt_id(db, scope, pack)
+    if cold or not root or not eligible(db, scope) or recent_attempt(db, scope, cold, pack):
         return
     if not pack or repository_key(str(root)) != pack["repo"]:
         return
@@ -316,7 +439,7 @@ def run(db, scope, cwd, focus=()):
         latest = portrait.value(db, key) or {}
         return (
             eligible(db, scope)
-            and cold == bool(cold_start(db, scope))
+            and request_id == attempt_id(db, scope, pack)
             and latest == pack
             and db.execute(
                 "select repo,revision from repo_heads where scope=?", (scope,)
@@ -325,8 +448,8 @@ def run(db, scope, cwd, focus=()):
             and git(root, "rev-parse", "HEAD").decode().strip() == pack["rev"]
         )
 
-    prompt, targets = ("", {}) if cold else packet(db, scope, root, pack, focus)
-    if not cold and not targets:
+    prompt, targets = packet(db, scope, root, pack, focus)
+    if not targets:
         return
     now = int(time.time())
     with db:
@@ -340,13 +463,8 @@ def run(db, scope, cwd, focus=()):
             return
         if recent_attempt(db, scope, cold, pack):
             return
-        if cold:
-            prompt = seed_request(db, scope, sid, str(now), focus)
-            if not prompt:
-                return
         learning.write(db, attempt, now)
-        if not cold:
-            learning.write(db, PREFIX + "rev." + scope, pack["rev"])
+        learning.write(db, PREFIX + "rev." + scope, request_id)
         learning.write(db, "lease", now + 600)
     try:
         try:
@@ -359,23 +477,10 @@ def run(db, scope, cwd, focus=()):
                 valid = current()
             except (OSError, subprocess.SubprocessError, ValueError):
                 valid = False
-            if cold:
-                count = int(
-                    portrait.finish(
-                        db, scope, sid, str(now), message if valid and not error else ""
-                    )
-                )
-                if count:
-                    from workkit_app.application import wiki
-
-                    wiki.update_local(db, scope)
-            else:
-                count = apply(db, scope, pack, targets, message) if valid and not error else 0
+            count = apply(db, scope, pack, targets, message) if valid and not error else 0
             status = error or (
                 f"业务说明已更新 {count}/{len(targets)}" if valid else "版本或授权变化，已丢弃"
             )
-            if cold and valid and not error:
-                status = "首次建库完成" if count else "首次建库依据不足"
             db.execute(
                 "insert into learn_usage(day,model,created,inputs,cached,outputs,batch,status) values(?,?,?,?,?,?,?,?)",
                 (

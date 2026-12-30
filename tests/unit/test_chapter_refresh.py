@@ -99,3 +99,25 @@ def test_stop_reservation_scales_with_evidence():
     assert 13051 <= cr.estimate(False, "x" * 1850) <= 30000 - 15610
     assert cr.estimate(False, "文" * 1850) > 30000 - 15610
     assert cr.estimate(False, "x" * 40000) == 27000
+
+
+def test_incremental_topics_respect_consent_and_same_commit(db):
+    learning.setup(db)
+    pack = dict(repo="r", rev="commit", pages=[])
+    with db:
+        for path in ("a.dart", "b.dart", "x/c.dart", "y/c.dart"):
+            db.execute("insert into repo_files values('s','r',?,?,'源码','')", (path, "a" * 40))
+    cr.discover(db, "s", pack, [("a.dart", "3")])
+    assert not cr.pending_topics(db, "s", pack)
+    with db:
+        learning.write(db, "config", dict(bootstrap=True, chapters=True, allow=["s"]))
+    cr.discover(db, "s", pack, [("a.dart", "3"), ("c.dart", "4")])
+    assert list(cr.pending_topics(db, "s", pack)) == ["a.dart"]
+    first = cr.attempt_id(db, "s", pack)
+    cr.discover(db, "s", pack, [("a.dart", "3")])
+    assert cr.attempt_id(db, "s", pack) == first
+    cr.discover(db, "s", pack, [("b.dart", "7")])
+    assert cr.attempt_id(db, "s", pack) != first
+    assert not cr.pending_topics(db, "other", pack)
+    pack["pages"].append(dict(group="已实现", entries=[dict(path="a.dart")]))
+    assert list(cr.pending_topics(db, "s", pack)) == ["b.dart"]

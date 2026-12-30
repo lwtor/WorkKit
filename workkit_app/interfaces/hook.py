@@ -20,6 +20,7 @@ def main():
                 return
             event = json.load(sys.stdin)
             event.pop("_reader_updated", None)
+            event.pop("_changed_sources", None)
             response = sessions.handle(db, event)
             if (
                 event.get("hook_event_name") == "Stop"
@@ -30,7 +31,11 @@ def main():
                 scope = sessions.project_scope(db, event["cwd"])
                 if scope == sessions.session_scope(db, event["cwd"], event["session_id"]):
                     chapter_refresh.launch(
-                        db, scope, event["cwd"], event.get("last_assistant_message") or ""
+                        db,
+                        scope,
+                        event["cwd"],
+                        event.get("last_assistant_message") or "",
+                        event.get("_changed_sources", []),
                     )
             print(json.dumps(response))
     except Exception as exc:
