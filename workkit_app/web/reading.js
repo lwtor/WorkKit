@@ -87,6 +87,15 @@ function rulesMarkup(p) {
     )
     .join("");
 }
+function compareVersion(old,current) {
+  const split=x=>(x.summary||"").split(/(?<=[。！？；])/).map(t=>t.trim()).filter(Boolean);
+  const a=split(old), b=split(current);
+  const markup=(lines,other,tag)=>lines.map(t=>other.includes(t)?E(t):`<${tag}>${E(t)}</${tag}>`).join("");
+  return `<details class="comparison"><summary>${E(old.commit.slice(0,10))} → ${E(current.version)}</summary>
+  <h3>历史说明</h3><p>${markup(a,b,"del")}</p>${rulesMarkup(old)}
+  <h3>当前说明</h3><p>${markup(b,a,"ins")}</p>${rulesMarkup(current)}
+  <small>按句标记正文增删。未记录的修改原因和会话不作推断。</small></details>`;
+}
 function topicBody(v, p) {
   const others = p.related.map((r) => ({
     item: v.sections.find((x) => x.key === r.key),
@@ -105,14 +114,7 @@ function topicBody(v, p) {
  <h2>来源与演进</h2>${evidence(v, p)}
  ${
    p.evolution.length
-     ? `<details><summary>以前的版本</summary>${p.evolution
-         .slice()
-         .reverse()
-         .map(
-           (r) =>
-             `<small>${E(r.commit)}</small><p>${E(r.summary)}</p>${rulesMarkup(r)}`,
-         )
-         .join("")}</details>`
+     ? `<h3>版本对比</h3>${p.evolution.slice().reverse().map(r=>compareVersion(r,p)).join("")}`
      : ""
  }
  ${next ? `<a class="continue" href="${chapterLink(next)}">继续阅读　${E(next.title)} →</a>` : ""}`;

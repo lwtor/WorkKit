@@ -2355,3 +2355,6 @@ label.projectQuery {
 }
 #bookQuery{width:100%;padding:12px} #toc details{padding:6px 10px} #toc summary{cursor:pointer;font-size:14px} .prose{min-width:0;overflow-wrap:anywhere}
 #probe{display:flex;gap:10px;flex-wrap:wrap}#question{flex:1;min-width:160px}#answer pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft);padding:18px;border-radius:10px}
+.comparison {border-block-start:1px solid var(--line);padding:16px 0}
+.comparison ins {background:#c8f5dc;color:#105037;text-decoration:none}
+.comparison del {background:#fee0dc;color:#892e23}

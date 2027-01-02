@@ -346,7 +346,7 @@ def action(db, d):
         )
         check(bool(scope and found), "项目不可用，请检查本机项目目录和同步状态")
         if op == "project-preview":
-            from workkit_app.application import knowledge, sessions as hooks, project_portrait
+            from workkit_app.application import project_portrait, sessions as hooks
             from workkit_app.domain.context import render
             from workkit_app.domain.privacy import SECRET, PRIVATE
 
