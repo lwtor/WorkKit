@@ -11,6 +11,7 @@ function directoryFor(v, target) {
   return (
     link("", "概览", "home") +
     link("library","知识库","rule") +
+    link("preview","召回测试","search") +
     link("turns","会话记录","clock") +
     (target==="library" || target.startsWith("topic/") ?
       [...new Set(v.sections.map(x=>x.group))].map(group=>`<details ${chapterGroup(v,group).some(x=>target==="topic/"+x.key)?"open":""}><summary>${E(group)} · ${chapterGroup(v,group).length}</summary>${chapterGroup(v,group).map(x=>link("topic/"+x.key,x.title)).join("")}</details>`).join("") : "")+
@@ -118,6 +119,7 @@ function topicBody(v, p) {
 }
 function readChapter(v, p, target, active) {
   if (!target) return overviewBody(v, p);
+  if(target==="preview") return `<h1>召回测试</h1><p>只读预览 · 使用当前项目索引和知识预算，不计任务、个人偏好及目录探测。不会写入会话。</p><form id="probe"><input id="question" required maxlength="300" aria-label="业务问题" placeholder="输入一个具体的业务问题"><button class="primary">测试召回</button></form><section aria-live="polite" id="answer"></section>`;
   if(target==="turns") return `<h1>会话记录</h1><p>最近 60 轮 · 仅含启用追踪后的本机记录。章节差异按本轮前后快照计算。</p><div id="auditRows">正在读取…</div>`;
   if(target==="library") return `<h1>知识库</h1><input type="search" id="bookQuery" aria-label="搜索本项目章节" placeholder="搜索标题、正文、源文件"><div id="bookResults"></div>`;
   if (active) return topicBody(v, active);

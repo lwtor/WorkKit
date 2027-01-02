@@ -158,7 +158,7 @@ def lookup(
         return []
     topic = query[1].strip("。！？? ") if query else prompt
     include_all = overview or bool(query and not topic)
-    result = brief(cwd) if include_files and include_all and BRIEF.search(prompt) else []
+    result = brief(cwd) if cwd and include_files and include_all and BRIEF.search(prompt) else []
     terms = set(query_terms(topic)) - {
         "项目",
         "开发",

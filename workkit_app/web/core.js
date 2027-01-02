@@ -129,7 +129,7 @@ const available = (key) =>
   (!data?.localOnly || !["sync", "updates"].includes(key));
 const projectRoute = () =>
   location.hash.match(
-    /^#p\/([a-f0-9]{64})(?:\/(topic\/[a-f0-9]{24}|turns|library|architecture|history|settings|tasks|repo|sessions|notes|trace|work))?(?:\/ref\/([a-f0-9]{20}))?$/,
+    /^#p\/([a-f0-9]{64})(?:\/(topic\/[a-f0-9]{24}|preview|turns|library|architecture|history|settings|tasks|repo|sessions|notes|trace|work))?(?:\/ref\/([a-f0-9]{20}))?$/,
   );
 const page = () =>
   /^#memory\/[a-f0-9]{64}$/.test(location.hash)

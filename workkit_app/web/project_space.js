@@ -115,7 +115,7 @@ async function renderSpace() {
   const label =
     active?.title ||
     toolsByRoute[target] ||
-    { turns:"会话记录", library:"知识库", architecture: "技术架构", history: "开发记录", work: "接续工作" }[
+    { preview:"召回测试", turns:"会话记录", library:"知识库", architecture: "技术架构", history: "开发记录", work: "接续工作" }[
       target
     ] ||
     "概览";
@@ -135,6 +135,16 @@ async function renderSpace() {
       "aria-expanded",
       String(toggle.getAttribute("aria-expanded") !== "true"),
     );
+  };
+  if ($("probe")) $("probe").onsubmit=async e=>{
+    e.preventDefault();
+    const out=$("answer"), button=e.currentTarget.querySelector("button");
+    button.disabled=true;
+    out.textContent="检索中…";
+    try{
+      const r=await api("project-preview",{scope,body:$("question").value});
+      out.innerHTML=`<h2>预览结果</h2><p>${r.blocked?"索引异常，源码召回已暂停。":""}候选 ${N(r.count)} 条 · ${new TextEncoder().encode(r.context).length} 字节</p><pre>${E(r.context||(r.count?"候选超出预算":"没有匹配的有效依据"))}</pre>`;
+    }catch(err){out.textContent=err.message}finally{button.disabled=false}
   };
   if ($("auditRows")) loadAudit($("auditRows"),v,scope);
   if ($("bookQuery")) {

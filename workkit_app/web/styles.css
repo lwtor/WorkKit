@@ -2354,3 +2354,4 @@ label.projectQuery {
  .utilities {grid-column:2;grid-row:1}
 }
 #bookQuery{width:100%;padding:12px} #toc details{padding:6px 10px} #toc summary{cursor:pointer;font-size:14px} .prose{min-width:0;overflow-wrap:anywhere}
+#probe{display:flex;gap:10px;flex-wrap:wrap}#question{flex:1;min-width:160px}#answer pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft);padding:18px;border-radius:10px}

@@ -264,6 +264,7 @@ LOCAL_ACTIONS = {
     "project-index",
     "project-read",
     "project-turns",
+    "project-preview",
     "distill-preview",
     "learning",
     "project-card",
@@ -321,7 +322,7 @@ def action(db, d):
             "本机模式未启用此操作",
         )
     body = d.get("body", "").strip()
-    if op in ("project-index", "project-read", "project-turns"):
+    if op in ("project-index", "project-read", "project-turns", "project-preview"):
         from workkit_app.application import project_reader
 
         sessions, projects = project_names.workspace_index(db, CODEX)
@@ -344,6 +345,31 @@ def action(db, d):
             None,
         )
         check(bool(scope and found), "项目不可用，请检查本机项目目录和同步状态")
+        if op == "project-preview":
+            from workkit_app.application import knowledge, sessions as hooks, project_portrait
+            from workkit_app.domain.context import render
+            from workkit_app.domain.privacy import SECRET, PRIVATE
+
+            check(project_portrait.enabled(db, scope), "该项目已停用")
+            check(
+                0 < len(body) <= 300
+                and "\n" not in body
+                and not PRIVATE.search(body)
+                and not SECRET.search(body),
+                "请使用不含敏感信息的单行问题",
+            )
+            blocked = bool(
+                db.execute(
+                    "select 1 from sync_config where key=? and value='1'",
+                    ("local.index_failed." + scope,),
+                ).fetchone()
+            )
+            lines = knowledge.lookup(db, scope, "", body, include_files=not blocked)
+            return dict(
+                context=render(lines, hooks.context_budget(db), None, 1),
+                count=len(lines),
+                blocked=blocked,
+            )
         if op == "project-turns":
             from workkit_app.application import turn_trace
 
