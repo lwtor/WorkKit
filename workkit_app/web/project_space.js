@@ -127,7 +127,7 @@ async function renderSpace() {
         ? projectView()
         : readChapter(v, p, target, active);
   container.innerHTML = `<div class="space"><div class="rail"><button id="tocToggle" aria-controls="toc" aria-expanded="false">目录　${E(label)}　⌄</button><nav id="toc" aria-label="项目目录">${directoryFor(v, target)}</nav></div>
- <article class="prose"><div class="overline">${target ? `<a href="${projectLink()}">项目概览</a>　/　${E(label)}` : "项目概览"}${v.revision ? `<span title="索引版本">${E(v.revision)}</span>` : ""}</div>
+ <article class="prose"><div class="overline"><a href="#projects">我的项目</a> / <a href="${projectLink()}">${E(p.name)}</a> / ${target ? `<a href="${projectLink()}">项目概览</a>　/　${E(label)}` : "项目概览"}${v.revision ? `<span title="索引版本">${E(v.revision)}</span>` : ""}</div>
  ${toolsByRoute[target] ? `<h1>${E(label)}</h1>` : ""}${body}</article></div>`;
   $("tocToggle").onclick = () => {
     const toggle = $("tocToggle");

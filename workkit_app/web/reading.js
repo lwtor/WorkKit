@@ -46,10 +46,11 @@ function overviewBody(v, p) {
  <p class="lead">${E(intro?.summary || p.summary || "尚未整理项目用途。")}</p>
  ${old.length ? `<a class="outdated" href="${projectLink("history")}">${old.length} 条说明的源码已变化，仅保留在开发记录中 →</a>` : ""}
  ${!v.sections.length && !old.length ? `<div class="intro">${v.status === "disabled" ? "此项目已停用知识整理。" : v.status === "empty" ? "尚未建立代码索引。在该项目中开始一次 Codex 开发会话即可。" : "已有代码索引。尚无业务说明，可在项目设置检查自动整理授权。"} <a href="${projectLink("settings")}">查看项目设置 →</a></div>` : ""}
- ${flows.length ? `<h2>核心流程</h2><ol class="journey">${flows.map((x) => `<li>${chapterRow(x)}</li>`).join("")}</ol>` : ""}
  ${recent || next ? `<div class="checkpoint">${recent ? `<a href="${projectLink("history")}"><small>最近提交</small><span>${E(recent)}</span>${ic("arrow", 15)}</a>` : ""}${next ? `<a href="${projectLink("work")}"><small>下一步</small><span>${E(next)}</span>${ic("arrow", 15)}</a>` : ""}</div>` : ""}
- ${modules.length ? "<h2>已实现的功能</h2>" + modules.map(chapterRow).join("") : ""}
- ${arch.length ? `<h2><a href="${projectLink("architecture")}">技术架构 →</a></h2><p>${E(arch.map((x) => x.title).join(" · "))}</p>` : ""}`;
+ ${arch.length ? `<h2><a href="${projectLink("architecture")}">技术架构 →</a></h2><p>${E(arch.map((x) => x.title).join(" · "))}</p>` : v.sections.length ? "<p class=qualifier>架构说明尚未整理</p>" : ""}
+ ${flows.length ? `<h2>业务流程</h2><ol class="journey">${flows.slice(0,3).map((x) => `<li>${chapterRow(x)}</li>`).join("")}</ol>` : ""}
+ ${modules.length ? "<h2>已实现的功能</h2>" + modules.slice(0,4).map(chapterRow).join("") : ""}
+ ${v.sections.length ? '<a class="continue" href="'+chapterLink(v.sections[0])+'">开始阅读 · '+v.sections.length+' 篇 →</a>':""}`;
 }
 function chapterCitations(v, p) {
   const seen = new Set();
