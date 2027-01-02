@@ -83,7 +83,8 @@ def locations(message):
 def discover(db, scope, pack, focus):
     """Persist positions only, so a busy or over-budget worker can retry on Stop."""
     if not any(
-        p.get("group") in ("用途", "已实现", "业务流程", "架构") for p in pack["pages"]
+        not p.get("binding") and p.get("group") in ("用途", "已实现", "业务流程", "架构")
+        for p in pack["pages"]
     ) and not learning.options(db).get("bootstrap"):
         return
     key = "local.focus." + scope
@@ -101,7 +102,7 @@ def discover(db, scope, pack, focus):
     linked = {
         e["path"]
         for p in pack["pages"]
-        if p.get("group") in ("已实现", "业务流程")
+        if not p.get("binding") and p.get("group") in ("已实现", "业务流程")
         for e in p["entries"]
     }
     rows = {
@@ -132,7 +133,7 @@ def pending_topics(db, scope, pack):
     linked = {
         e["path"]
         for p in pack.get("pages", [])
-        if p.get("group") in ("已实现", "业务流程")
+        if not p.get("binding") and p.get("group") in ("已实现", "业务流程")
         for e in p["entries"]
     }
     if (

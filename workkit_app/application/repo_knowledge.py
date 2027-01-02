@@ -4,6 +4,7 @@ import json
 import re
 import subprocess
 import time
+from pathlib import Path
 from sqlite3 import Connection
 from typing import Any
 
@@ -73,7 +74,9 @@ def refresh(db: Connection, scope: str, cwd: str, *, explicit: bool = False) -> 
         marker = "local.graph7." + scope + "." + repo
         current = db.execute("select value from sync_config where key=?", (marker,)).fetchone()
         note_key = "local.citations." + scope + "." + repo
-        citations = project_portrait.value(db, note_key)
+        ui_key = "local.bindings1." + scope + "." + repo
+        ready = db.execute("select 1 from sync_config where key=?", (ui_key,)).fetchone()
+        citations = project_portrait.value(db, note_key) if ready else None
         if current and row and row[0] == rev and citations is not None:
             return dict(revision=rev[:10], changed=0)
         old = dict(
@@ -122,6 +125,15 @@ def refresh(db: Connection, scope: str, cwd: str, *, explicit: bool = False) -> 
             db.execute(
                 "insert or replace into sync_config values(?,?)",
                 (note_key, json.dumps(notes, ensure_ascii=False)),
+            )
+            bindings = {
+                path: node["bindings"]
+                for path, node in graph.items()
+                if node.get("bindings") and implementation(path)
+            }
+            db.execute(
+                "insert or replace into sync_config values(?,?)",
+                (ui_key, json.dumps(bindings, ensure_ascii=False)),
             )
             db.executemany(
                 "delete from repo_files where scope=? and repo=? and path=?",
@@ -202,7 +214,40 @@ def lookup(db: Connection, scope: str, query: str, overview: bool = False) -> li
                         + "、".join(locations),
                     )
                 )
+        bindings = project_portrait.value(db, "local.bindings1." + scope + "." + pack["repo"]) or {}
+        for path, data in bindings.items():
+            for condition, message, line in data.get("failures", []):
+                if len(terms_in & terms(message)) >= 2 and any(
+                    t in query and t in message for t in ("超时", "失败", "不可用", "未安装")
+                ):
+                    results.append(
+                        (
+                            76,
+                            f"异常映射（非故障诊断） {condition} 对应「{message}」 · {path}:{line}",
+                        )
+                    )
         for p in pack["pages"]:
+            if p.get("binding"):
+                subject = p["aliases"]
+                specific = len(terms_in & terms(subject + " " + p["summary"])) >= 2
+                counted = re.search(r"[0-9]+\s*个\s*([一-鿿])", query)
+                unique = (
+                    counted
+                    and subject.endswith(counted[1])
+                    and sum(
+                        bool(x.get("binding") and x["aliases"].endswith(counted[1]))
+                        for x in pack["pages"]
+                    )
+                    == 1
+                )
+                if subject in query or specific or unique:
+                    locations = "、".join(
+                        Path(x["path"]).name + ":" + str(x["line"]) for x in p["entries"][:6]
+                    )
+                    results.append(
+                        (73, f"界面计数（未实测） {p['title']} · {p['summary']} · {locations}")
+                    )
+                continue
             rules = "。".join(x["when"] + "，" + x["outcome"] for x in p.get("rules", []))
             hits = terms_in & terms(p["title"] + " " + p["summary"] + " " + rules)
             if p.get("automatic"):

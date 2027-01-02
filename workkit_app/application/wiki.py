@@ -281,7 +281,8 @@ def update_local(db: sqlite3.Connection, scope: str) -> int:
         "select path,blob,summary from repo_files where scope=? and repo=? and kind='项目概览' limit 1",
         (scope, repo),
     ).fetchone()
-    stamp = digest(json.dumps([3, repo, rev, notes, run, portrait, doc], sort_keys=True))
+    bindings = project_portrait.value(db, "local.bindings1." + scope + "." + repo) or {}
+    stamp = digest(json.dumps([4, repo, rev, notes, run, portrait, doc, bindings], sort_keys=True))
     key = "local.reader." + scope
     prior = project_portrait.value(db, key) or {}
     if prior.get("stamp") == stamp:
@@ -366,6 +367,60 @@ def update_local(db: sqlite3.Connection, scope: str) -> int:
             for x in previous_chapters(dict(prior, pages=topics), repo, files)
             if x["id"] not in existing
         )
+    for path, data in bindings.items():
+        if path not in files:
+            continue
+        for subject in sorted({row[0] for row in data.get("counts", [])}):
+            rows = [r for r in data.get("counts", []) if r[0] == subject]
+            if len({r[2] for r in rows}) < 2:
+                continue
+            entries = [
+                dict(path=path, blob=files[path][0], name=field, line=n, symbols=[])
+                for _, _, field, n in rows
+            ]
+            model = path.removesuffix("Screen.kt") + "ViewModel.kt"
+            writes = (
+                bindings.get(model, {}).get("writes", {})
+                if path.endswith("Screen.kt") and model in files
+                else {}
+            )
+            trace = []
+            for _, label, field, _ in rows:
+                field_name = field.split(".")[-2]
+                if field_name in writes:
+                    value, n = writes[field_name]
+                    entries.append(
+                        dict(path=model, blob=files[model][0], name=field_name, line=n, symbols=[])
+                    )
+                    trace.append(
+                        f"「{label}」的同名字段 {field_name} 在 {Path(model).name}:{n} 写入 {value}"
+                    )
+            pages.append(
+                dict(
+                    id="reader:" + repo + ":binding:" + digest(path + subject),
+                    binding=True,
+                    group="业务流程",
+                    title=subject + "的数量如何计算",
+                    aliases=subject,
+                    summary="；".join(
+                        f"「{label}」统计 {field.rsplit('.', 1)[0]} 的条目数"
+                        for _, label, field, _ in rows
+                    ),
+                    detail="。".join(
+                        trace + ["根据提交中的界面绑定整理，实际数量需在运行时确认。"]
+                    ),
+                    entries=entries,
+                    version=rev[:10],
+                    reviewed=False,
+                    stale=False,
+                )
+            )
+            knowledge_events.record_page(db, scope, rev, pages[-1])
+    if prior.get("repo") == repo:
+        active_ids = {page["id"] for page in pages}
+        for previous in prior.get("pages", []):
+            if previous.get("binding") and previous["id"] not in active_ids:
+                pages.append(dict(previous, stale=True))
     for ref, body, seq in notes:
         field, _, text = body.partition("：")
         label = evidence_label(body)
@@ -432,7 +487,9 @@ def reader_pages(db: sqlite3.Connection, scope: str) -> list[Page]:
         from workkit_app.application import knowledge_events
 
         for page in pack["pages"]:
-            if page["id"].startswith("reader:" + pack["repo"] + ":overview:"):
+            if page.get("binding") or page["id"].startswith(
+                "reader:" + pack["repo"] + ":overview:"
+            ):
                 page["evolution"] = [
                     dict(commit=r["commit"][:10], summary=r["summary"], rules=r.get("rules", []))
                     for r in knowledge_events.history(db, scope, page["id"])[-6:-1]

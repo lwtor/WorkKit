@@ -270,6 +270,17 @@ def scan(
                     intro = source_intro(text)
                     if intro:
                         node["intro"] = intro
+                    if path.endswith((".kt", ".dart")):
+                        from workkit_app.infrastructure.ui_evidence import (
+                            extract_bindings,
+                            state_writes,
+                        )
+
+                        bindings = extract_bindings(text)
+                        if path.endswith("ViewModel.kt") and (writes := state_writes(text)):
+                            bindings["writes"] = writes
+                        if bindings:
+                            node["bindings"] = bindings
                     graph[path] = node
                     if not path.endswith(".py"):
                         summary = (
