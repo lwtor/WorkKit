@@ -2332,3 +2332,24 @@ label.projectQuery {
     padding-left: 38px;
   }
 }
+
+/* Shared workspace navigation */
+#nav a {display:flex;align-items:center;gap:10px;padding:9px 13px;border-radius:9px;flex:none;color:var(--muted);font-size:14px}
+#nav a[aria-current],#nav a:hover {background:var(--soft);color:var(--accent)}
+.wordmark svg {color:var(--accent)}
+@media(min-width:1100px){
+ body {padding-left:202px}
+ .mast {position:fixed;inset:0 auto 0 0;width:202px;background:var(--surface);border-right:1px solid var(--line);overflow:auto}
+ .mast .frame {display:flex;flex-direction:column;align-items:stretch;height:100%;padding:32px 14px;gap:34px}
+ .wordmark {padding-left:12px}
+ #nav {display:flex;flex-direction:column;align-items:stretch;gap:5px}
+ .utilities {margin-top:auto;flex-wrap:wrap;justify-content:center}
+ .utilities #find kbd {display:none}
+ .inProject .rail {top:24px}
+}
+@media(max-width:1099px){
+ .mast .frame {display:grid;grid-template-columns:1fr auto;height:auto;gap:6px;padding:10px 4vw}
+ #nav {grid-column:1/-1;grid-row:2;display:flex;gap:4px;overflow:auto;flex-wrap:nowrap}
+ #nav a {padding:6px 10px}
+ .utilities {grid-column:2;grid-row:1}
+}

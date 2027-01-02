@@ -187,8 +187,6 @@ function syncRoute() {
   if (!data || data.light !== lightPage()) return refresh(true).catch(err);
   if (page() === "home" && location.hash && location.hash !== "#home")
     history.replaceState(null, "", "#projects");
-  if (page() === "home" && data.projects.length === 1)
-    history.replaceState(null, "", "#p/" + data.projects[0].scope);
   if (page() === "reader" && currentVolume?.scope !== projectRoute()[1])
     currentVolume = null;
   taskPage = memPage = 1;

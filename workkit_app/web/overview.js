@@ -1,18 +1,10 @@
 function nav() {
   const name = currentProject()?.name;
-  const crumb =
-    name ||
-    (page() === "reader"
-      ? "项目"
-      : ["projects", "home"].includes(page())
-        ? ""
-        : "个人设置");
-  $("nav").innerHTML = crumb
-    ? '<span aria-hidden="true">/</span>' +
-      (page() === "reader"
-        ? `<a href="#projects" title="切换项目">${E(crumb)} <span aria-hidden="true">⌄</span></a>`
-        : '<a href="#manage">个人设置</a>')
-    : "";
+  const routes = [["home","首页"],["projects","我的项目"],["assets","能力库"],["flows","工作流"],["memory","个人记忆"],["manage","系统设置"]];
+  const selected = page()==="reader" ? "projects" : page();
+  $("nav").innerHTML = routes.map(([id,label]) =>
+    `<a href="#${id}" ${id===selected?'aria-current="page"':""}>${ic(pages[id][1],17)}${label}</a>`).join("");
+  document.body.classList.toggle("inProject",!!name);
   $("version").textContent = "WorkKit  " + data.ver;
   const label = name
     ? "在项目中搜索"
