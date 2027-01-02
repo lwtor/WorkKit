@@ -1,7 +1,8 @@
 function render() {
   nav();
   if (page() === "reader") return renderSpace();
-  if (["home", "projects"].includes(page())) return renderProjects();
+  if (page() === "home") return renderStart();
+  if (page() === "projects") return renderProjects();
   const bodies = {
     manage,
     guide,

@@ -27,7 +27,7 @@ function renderProjects() {
   if (!input) return;
   function list() {
     const term = input.value.trim().toLowerCase();
-    const rows = data.projects.filter((p) =>
+    const rows = data.projects.filter((p) => (!p.kind || p.kind === "project") &&
       [p.name, p.summary, p.workspace].join(" ").toLowerCase().includes(term),
     );
     $("projectList").innerHTML =
@@ -160,4 +160,13 @@ function focusCitation(key) {
   if (parent) parent.open = true;
   node.scrollIntoView({ block: "center" });
   node.focus({ preventScroll: true });
+}
+
+function renderStart() {
+  if (!data.projects.length) return renderProjects();
+  const rows = data.projects.slice(0, 5);
+  $("content").innerHTML = `<div class="picker"><div class="between wrap"><h1>继续工作</h1><a href="#projects">全部项目 · ${data.projects.length} →</a></div>
+  <p class="qualifier">按最近会话排列 · 点击项目查看知识和开发记录</p>
+  ${rows.map(p=>`<a class="projectLine" href="${projectLink("",p.scope)}"><span class="projectMark">${ic("cube")}</span><span><strong>${E(p.name)}</strong><p>${E(recentText(p.recent) || p.summary || "尚无提交摘要")}</p></span>${ic("arrow")}</a>`).join("")}
+  <p><a href="#manage">检查运行状态与设置 →</a></p></div>`;
 }
