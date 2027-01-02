@@ -182,3 +182,53 @@ def test_topic_diff_requires_matching_revision_and_literal_path(monkeypatch, tmp
     pack["rev"] = "c" * 40
     assert not cr.topic_changes(None, "s", tmp_path, pack, "src/[ui].kt")
     assert len(calls) == 1 and calls[0][0] == "--literal-pathspecs"
+
+
+def test_moved_rule_requires_unique_source_and_filters_context(tmp_path, monkeypatch):
+    rev = "a" * 40
+    files = {"src/New.kt": ("b" * 40, ""), "src/Other.kt": ("c" * 40, "")}
+    page = dict(rules=[dict(path="src/Old.kt", quote="if (showLibrary) {")])
+    paths = ["src/New.kt"]
+
+    def read_git(root, *args):
+        if "grep" in args:
+            return "".join(rev + ":" + p + "\0" for p in paths).encode()
+        return b'val password = "hidden"\n   if (showLibrary) {\nopenShelf()'
+
+    monkeypatch.setattr(cr, "git", read_git)
+    moved = cr.moved_evidence(tmp_path, rev, files, page, "src/Old.kt")
+    assert moved == ("src/New.kt", "b" * 40, 2, "if (showLibrary) {\nopenShelf()")
+    paths.append("src/Other.kt")
+    assert not cr.moved_evidence(tmp_path, rev, files, page, "src/Old.kt")
+
+
+def test_question_without_punctuation_finds_identifier_not_substring(tmp_path):
+    from workkit_app.application import knowledge
+
+    with closing(sessions.open_db()) as db:
+        with db:
+            db.execute("insert into repo_heads values('a','r','v2',1,'demo','[]')")
+            for path in ["src/ReleaseChannel.kt", "src/Prerelease.kt"]:
+                db.execute("insert into repo_files values('a','r',?,'b','源码','入口')", (path,))
+        hits = knowledge.lookup(db, "a", str(tmp_path), "release 在哪里")
+        assert len(hits) == 1 and "ReleaseChannel" in hits[0]
+
+
+def test_pending_batch_survives_one_read_timeout(tmp_path, monkeypatch):
+    paths = {f"src/File{i}.kt": (str(i) * 40, 1) for i in range(5)}
+
+    def read_git(root, *args):
+        if args[-1] == "0" * 40:
+            raise cr.subprocess.TimeoutExpired("git", 1)
+        return b"fun openShelf() {}"
+
+    monkeypatch.setattr(cr, "git", read_git)
+    monkeypatch.setattr(cr, "pending_topics", lambda *_: paths)
+    with closing(sessions.open_db()) as db:
+        with db:
+            db.executemany(
+                "insert into repo_files values('a','r',?,?,'源码','')",
+                [(path, row[0]) for path, row in paths.items()],
+            )
+        prompt, targets = cr.packet(db, "a", tmp_path, dict(repo="r", pages=[]))
+        assert len(targets) == 4 and "File0.kt" not in prompt

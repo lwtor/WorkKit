@@ -272,6 +272,54 @@ def topic_changes(db, scope, root, pack, path):
     return changed_excerpt(diff.decode("utf8", "replace"))
 
 
+def moved_evidence(root, rev, files, page, old):
+    """Locate a unique surviving rule nearby. Never publish without regeneration."""
+    from workkit_app.application.repo_knowledge import implementation
+
+    if not re.fullmatch("[a-f0-9]{40,64}", rev):
+        return None
+    parent = Path(old).parent
+    quotes = [
+        r["quote"]
+        for r in page.get("rules", [])
+        if r.get("path") == old and len(r.get("quote", "")) >= 14 and safe_line(r["quote"])
+    ][:3]
+    if not quotes or not safe_line(old):
+        return None
+    try:
+        args = [item for q in quotes for item in ("-e", q)]
+        matches = git(
+            root, "--literal-pathspecs", "grep", "-l", "-z", "-F", *args, rev, "--", str(parent)
+        ).decode("utf8", "replace")
+        paths = {item.removeprefix(rev + ":") for item in matches.split("\0") if item}
+        paths = {
+            x
+            for x in paths
+            if x in files
+            and Path(x).parent == parent
+            and Path(x).suffix == Path(old).suffix
+            and implementation(x)
+            and safe_line(x)
+        }
+        if len(paths) != 1 or old in paths:
+            return None
+        path = paths.pop()
+        blob = files[path][0]
+        if not re.fullmatch("[a-f0-9]{40,64}", blob):
+            return None
+        lines = git(root, "cat-file", "blob", blob).decode("utf8", "replace").splitlines()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    positions = [i for i, line in enumerate(lines) if line.strip() in quotes]
+    if not positions:
+        return None
+    n = positions[0]
+    excerpt = "\n".join(
+        x.strip()[:160] for x in lines[max(0, n - 12) : n + 30] if safe_line(x.strip())
+    )[:1500]
+    return path, blob, n + 1, excerpt
+
+
 def packet(db, scope, root, pack, focus=()):
     files = {
         p: (b, s)
@@ -283,6 +331,18 @@ def packet(db, scope, root, pack, focus=()):
     payload = {"files": {}, "chapters": {}}
     targets = {}
     snippets = {}
+    sources = {}
+
+    def source_lines(blob):
+        if blob not in sources:
+            try:
+                sources[blob] = (
+                    git(root, "cat-file", "blob", blob).decode("utf8", "replace").splitlines()
+                )
+            except (OSError, subprocess.SubprocessError):
+                sources[blob] = []
+        return sources[blob]
+
     for name, number in focus:
         matches = [p for p in files if Path(p).name == name and safe_line(p)]
         if len(matches) != 1:
@@ -291,9 +351,9 @@ def packet(db, scope, root, pack, focus=()):
         blob = files[path][0]
         if not re.fullmatch("[a-f0-9]{40,64}", blob):
             continue
-        lines = git(root, "cat-file", "blob", blob).decode("utf8", "replace").splitlines()
+        lines = source_lines(blob)
         n = int(number)
-        if n > len(lines):
+        if not 1 <= n <= len(lines):
             continue
         excerpt = "\n".join(
             line.strip() for line in lines[max(0, n - 4) : n + 6] if safe_line(line.strip())
@@ -301,10 +361,10 @@ def packet(db, scope, root, pack, focus=()):
         if excerpt:
             snippets[path] = (blob, n, excerpt)
 
-    for path, (blob, n) in list(pending_topics(db, scope, pack).items())[:3]:
+    for path, (blob, n) in list(pending_topics(db, scope, pack).items())[:12]:
         if path not in files or files[path][0] != blob or not re.fullmatch("[a-f0-9]{40,64}", blob):
             continue
-        lines = git(root, "cat-file", "blob", blob).decode("utf8", "replace").splitlines()
+        lines = source_lines(blob)
         if not 1 <= n <= len(lines):
             continue
         excerpt = "\n".join(
@@ -332,6 +392,9 @@ def packet(db, scope, root, pack, focus=()):
             "请提供中文 title 和 summary。仅说明这段代码可核实的用户操作、结果和例外。",
             [path],
         ]
+        if len(json.dumps(payload, ensure_ascii=False).encode()) > 14000:
+            del payload["files"][path], payload["chapters"][idx]
+            continue
         targets[idx] = (topic, refs, {path: excerpt.splitlines()} if additions else {})
     for p in pack["pages"]:
         if not p.get("historical") or not p["stale"]:
@@ -341,6 +404,16 @@ def packet(db, scope, root, pack, focus=()):
         for entry in p["entries"]:
             old = entry["path"]
             path = old
+            if p.get("progressive") and files.get(old, (None,))[0] != entry["blob"]:
+                moved = moved_evidence(root, pack.get("rev", ""), files, p, old)
+                if moved:
+                    path, blob, n, excerpt = moved
+                    refs.append(dict(entry, path=path, blob=blob, line=n, symbols=[]))
+                    evidence[path] = [
+                        "可能迁移后的当前实现，重新核对旧规则，无法核实则省略",
+                        excerpt,
+                    ]
+                    continue
             if path not in files:
                 matches = [f for f in files if Path(f).name == Path(old).name]
                 if len(matches) != 1:
@@ -523,6 +596,10 @@ def run(db, scope, cwd, focus=()):
             return
         if recent_attempt(db, scope, cold, pack):
             return
+        fingerprint = digest((cfg["model"] or "") + "\n" + prompt)
+        previous = learning.read(db, PREFIX + "empty." + scope, {})
+        if previous.get("key") == fingerprint and now - previous["at"] < 86400:
+            return
         learning.write(db, attempt, now)
         learning.write(db, PREFIX + "rev." + scope, request_id)
         learning.write(db, "lease", now + 600)
@@ -538,6 +615,8 @@ def run(db, scope, cwd, focus=()):
             except (OSError, subprocess.SubprocessError, ValueError):
                 valid = False
             count = apply(db, scope, pack, targets, message) if valid and not error else 0
+            if valid and not error and message.strip() == "{}":
+                learning.write(db, PREFIX + "empty." + scope, dict(key=fingerprint, at=now))
             status = error or (
                 f"业务说明已更新 {count}/{len(targets)}" if valid else "版本或授权变化，已丢弃"
             )

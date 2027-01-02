@@ -23,7 +23,7 @@ LOOKUP = re.compile(
     r"(?:查找|搜索|查询|查看|回顾)?(?:项目知识库?|项目需求|项目决策|项目约束|技术决策|项目经验)[：:\s]*(.*)"
 )
 DEVELOP = re.compile(
-    r"重构|开发|实现|修复|改造|优化|设计|迁移|调整|排查|升级|为什么|为何|用的什么|用的是什么|用什么|用了什么|是什么|怎么解决|如何解决|最低支持|选了什么|怎么选的|用的是哪"
+    r"查一下|查清楚|找不到|加载失败|有问题|看下|重构|开发|实现|修复|改造|优化|设计|迁移|调整|排查|升级|为什么|为何|用的什么|用的是什么|用什么|用了什么|是什么|怎么解决|如何解决|最低支持|选了什么|怎么选的|用的是哪"
 )
 MARKERS = {
     "pyproject.toml": "Python",
@@ -147,7 +147,12 @@ def lookup(
                 return lines
     query = LOOKUP.fullmatch(prompt)
     overview = bool(BRIEF.search(prompt)) and not query
-    question = bool(re.search("调用|引用|导入|依赖|怎么|多久|几天|哪天|如何|多少|[?？]", prompt))
+    question = bool(
+        re.search(
+            "怎么|如何|哪个|哪里|会不会|能否|是否|调用|引用|导入|依赖|多久|几天|哪天|多少|[?？]",
+            prompt,
+        )
+    )
     if not query and not overview and not question and not DEVELOP.search(prompt):
         return []
     topic = query[1].strip("。！？? ") if query else prompt

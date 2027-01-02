@@ -198,6 +198,19 @@ def lookup(db: Connection, scope: str, query: str, overview: bool = False) -> li
         for p in pack["pages"]:
             rules = "。".join(x["when"] + "，" + x["outcome"] for x in p.get("rules", []))
             hits = terms_in & terms(p["title"] + " " + p["summary"] + " " + rules)
+            if p.get("automatic"):
+                hits -= {
+                    "页面",
+                    "重新",
+                    "打开",
+                    "当前",
+                    "返回",
+                    "结果",
+                    "是否",
+                    "怎么",
+                    "可以",
+                    "支持",
+                }
             if len(hits) >= 2 or p["title"] in query:
                 label = "AI 差异归纳（未实测）" if p.get("automatic") else "项目章节（未实测）"
                 if p.get("historical"):
@@ -264,7 +277,10 @@ def lookup(db: Connection, scope: str, query: str, overview: bool = False) -> li
                         (score, f"项目概览 {rev[:8]} · {section}：" + "；".join(rows)[:320])
                     )
             continue
-        common = terms_in & terms(path + " " + summary)
+        # Match source identifiers such as ReleaseChannel without substring hits.
+        words = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", path.rsplit("/", 1)[-1])
+        identifiers = {w.lower() for w in re.findall(r"[A-Za-z]{5,}", words)}
+        common = terms_in & (terms(path + " " + summary) | identifiers)
         if kind == "知识":
             title = summary.split(" · ")[0]
             hit = terms_in & terms(title)
