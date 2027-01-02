@@ -147,3 +147,38 @@ def test_source_intro_fast_path_keeps_evidence():
 
     result = source_intro("private val other = 1\n// 默认只读取本地记录\n  title: '任务记录'")
     assert "L2" in result and "任务记录" in result
+
+
+def test_changed_excerpt_keeps_new_positions_and_filters_private_lines():
+    diff = """--- a/file
++++ b/file
+@@ -1,2 +4,4 @@
+-oldState()
++import example
++val password = "hidden"
++goHome()
++// comment
+@@ -9 +22 @@
+-old()
++openShelf()
+"""
+    assert cr.changed_excerpt(diff) == [(6, "+goHome()"), (22, "+openShelf()")]
+
+
+def test_topic_diff_requires_matching_revision_and_literal_path(monkeypatch, tmp_path):
+    rev = "b" * 40
+    delta = dict(before="a" * 10, after=rev[:10], topics=["src/[ui].kt"])
+    monkeypatch.setattr(cr.portrait, "value", lambda *_: delta)
+    calls = []
+
+    def diff(root, *args):
+        calls.append(args)
+        return b"@@ -0,0 +7 @@\n+openShelf()"
+
+    monkeypatch.setattr(cr, "git", diff)
+    pack = dict(repo="r", rev=rev)
+    assert not cr.topic_changes(None, "s", tmp_path, pack, "src/other.kt")
+    assert cr.topic_changes(None, "s", tmp_path, pack, "src/[ui].kt") == [(7, "+openShelf()")]
+    pack["rev"] = "c" * 40
+    assert not cr.topic_changes(None, "s", tmp_path, pack, "src/[ui].kt")
+    assert len(calls) == 1 and calls[0][0] == "--literal-pathspecs"
