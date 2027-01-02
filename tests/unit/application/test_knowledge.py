@@ -95,3 +95,22 @@ def test_facts_in_conversation(db, workspace):
     assert "PostgreSQL" in ask("项目知识库")
     assert search_memories(db, dict(category="项目知识"))["total"] == 1
     assert not search_memories(db, dict(category="任务"))["total"]
+
+
+def test_recall_normalizes_outer_whitespace_only(db, workspace):
+    with db:
+        db.execute("insert into repo_heads values('a','r','v2',1,'demo','[]')")
+        for path in ["docs/release.md", "docs/github.md", "app/SelfUpdate.kt", "app/Main.kt"]:
+            db.execute("insert into repo_files values('a','r',?,'b','源码','入口')", (path,))
+
+    def lookup(prompt):
+        return knowledge.lookup(db, "a", str(workspace), prompt)
+
+    hits = lookup("  发布 GitHub Release\r\n")
+    assert len(hits) == 1 and "release.md" in hits[0]
+    assert not lookup("发布 GitHub\nRelease")
+    assert not lookup("发布 Release 密钥")
+    assert not lookup("排查 app 其他问题")
+    update = lookup("如何更新 app 版本")
+    assert len(update) == 1 and "SelfUpdate" in update[0]
+    assert knowledge.BRIEF.search("阅读并了解当前这个项目")

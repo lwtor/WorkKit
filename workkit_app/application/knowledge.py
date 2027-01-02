@@ -17,13 +17,13 @@ from workkit_app.infrastructure.persistence import memory_repository as mem_stor
 from workkit_app.infrastructure.repository_identity import root_for
 
 BRIEF = re.compile(
-    r"(?:项目概览|项目知识库|项目知识|项目架构|项目技术栈|项目用的什么技术|(?:介绍|了解|熟悉|梳理|总结|分析|看看)(?:一下|下)?(?:这个|当前|本)?项目|这个项目.{0,8}技术栈)"
+    r"(?:项目概览|项目知识库|项目知识|项目架构|项目技术栈|项目用的什么技术|(?:介绍|了解|熟悉|梳理|总结|分析|看看)(?:一下|下)?(?:当前这个|这个|当前|本)?项目|这个项目.{0,8}技术栈)"
 )
 LOOKUP = re.compile(
     r"(?:查找|搜索|查询|查看|回顾)?(?:项目知识库?|项目需求|项目决策|项目约束|技术决策|项目经验)[：:\s]*(.*)"
 )
 DEVELOP = re.compile(
-    r"查一下|查清楚|找不到|加载失败|有问题|看下|重构|开发|实现|修复|改造|优化|设计|迁移|调整|排查|升级|为什么|为何|用的什么|用的是什么|用什么|用了什么|是什么|怎么解决|如何解决|最低支持|选了什么|怎么选的|用的是哪"
+    r"发布|查一下|查清楚|找不到|加载失败|有问题|看下|重构|开发|实现|修复|改造|优化|设计|迁移|调整|排查|升级|为什么|为何|用的什么|用的是什么|用什么|用了什么|是什么|怎么解决|如何解决|最低支持|选了什么|怎么选的|用的是哪"
 )
 MARKERS = {
     "pyproject.toml": "Python",
@@ -129,6 +129,7 @@ def record(db: Connection, scope: str, prompt: str) -> str:
 def lookup(
     db: Connection, scope: str, cwd: str, prompt: str, *, include_files: bool = True
 ) -> list[str]:
+    prompt = prompt.strip()
     if len(prompt) > 300 or "\n" in prompt or PRIVATE.search(prompt) or SECRET.search(prompt):
         return []
     if include_files:

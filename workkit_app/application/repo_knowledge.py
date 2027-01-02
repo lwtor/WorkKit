@@ -177,7 +177,14 @@ def lookup(db: Connection, scope: str, query: str, overview: bool = False) -> li
         "需要",
         "技术",
         "实现",
+        "其他",
+        "直接",
+        "app",
     }
+    if "发布" in terms_in:
+        terms_in.add("release")
+    if "更新" in terms_in and ("版本" in terms_in or "app" in query.lower()):
+        terms_in.add("update")
     results = []
     from workkit_app.application import project_reader
 
@@ -291,6 +298,8 @@ def lookup(db: Connection, scope: str, query: str, overview: bool = False) -> li
                 results.append((priority, f"项目导读 {rev[:8]} · {path}：{summary}"))
                 continue
         score = len(common) + sum(3 for t in common if t in path.lower())
+        if "release" in terms_in and "release" not in common and common == {"github"}:
+            continue
         if overview and path in ("README.md", "docs/ARCHITECTURE.md", "requirements.txt"):
             score += 30
         if score >= 2 or any(t.isascii() for t in common):
