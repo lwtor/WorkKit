@@ -115,7 +115,7 @@ async function renderSpace() {
   const label =
     active?.title ||
     toolsByRoute[target] ||
-    { architecture: "技术架构", history: "开发记录", work: "接续工作" }[
+    { library:"知识库", architecture: "技术架构", history: "开发记录", work: "接续工作" }[
       target
     ] ||
     "概览";
@@ -136,6 +136,17 @@ async function renderSpace() {
       String(toggle.getAttribute("aria-expanded") !== "true"),
     );
   };
+  if ($("bookQuery")) {
+    const query=$("bookQuery");
+    query.oninput=()=>{
+      const term=query.value.trim().toLowerCase();
+      $("bookResults").innerHTML=[...new Set(v.sections.map(x=>x.group))].map(group=>{
+        const matches=chapterGroup(v,group).filter(x=>[x.title,x.summary,x.detail,...x.entries.map(e=>e.path)].join(" ").toLowerCase().includes(term));
+        return matches.length?`<h2>${E(group)}</h2>${matches.map(chapterRow).join("")}`:"";
+      }).join("") || blank(v.sections.length?"未找到匹配章节":"尚无当前有效章节");
+    };
+    query.oninput();
+  }
   if ($("projectBody")) loadProject();
   if ($("listFilter"))
     $("listFilter").onchange = (e) =>

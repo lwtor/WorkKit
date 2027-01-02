@@ -7,22 +7,12 @@ const hasRecord = (v) =>
 function directoryFor(v, target) {
   const link = (slug, name, icon = "") =>
     `<a href="${projectLink(slug)}" ${target === slug ? 'aria-current="page"' : ""}>${icon ? ic(icon, 16) : ""}<span>${E(name)}</span></a>`;
-  const chapters = v.sections.filter(
-    (p) => !["架构", "用途", "业务流程"].includes(p.group),
-  );
   const architecture = chapterGroup(v, "架构");
   return (
     link("", "概览", "home") +
-    (chapters.length
-      ? "<h2>业务模块</h2>" +
-        chapters.map((p) => link("topic/" + p.key, p.title)).join("")
-      : "") +
-    (chapterGroup(v, "业务流程").length
-      ? "<h2>业务流程</h2>" +
-        chapterGroup(v, "业务流程")
-          .map((p) => link("topic/" + p.key, p.title))
-          .join("")
-      : "") +
+    link("library","知识库","rule") +
+    (target==="library" || target.startsWith("topic/") ?
+      [...new Set(v.sections.map(x=>x.group))].map(group=>`<details ${chapterGroup(v,group).some(x=>target==="topic/"+x.key)?"open":""}><summary>${E(group)} · ${chapterGroup(v,group).length}</summary>${chapterGroup(v,group).map(x=>link("topic/"+x.key,x.title)).join("")}</details>`).join("") : "")+
     '<div class="railEnd">' +
     (architecture.length ? link("architecture", "技术架构", "cube") : "") +
     (hasRecord(v) ? link("history", "开发记录", "clock") : "") +
@@ -50,7 +40,7 @@ function overviewBody(v, p) {
  ${arch.length ? `<h2><a href="${projectLink("architecture")}">技术架构 →</a></h2><p>${E(arch.map((x) => x.title).join(" · "))}</p>` : v.sections.length ? "<p class=qualifier>架构说明尚未整理</p>" : ""}
  ${flows.length ? `<h2>业务流程</h2><ol class="journey">${flows.slice(0,3).map((x) => `<li>${chapterRow(x)}</li>`).join("")}</ol>` : ""}
  ${modules.length ? "<h2>已实现的功能</h2>" + modules.slice(0,4).map(chapterRow).join("") : ""}
- ${v.sections.length ? '<a class="continue" href="'+chapterLink(v.sections[0])+'">开始阅读 · '+v.sections.length+' 篇 →</a>':""}`;
+ ${v.sections.length ? '<a class="continue" href="'+projectLink("library")+'">开始阅读 · '+v.sections.length+' 篇 →</a>':""}`;
 }
 function chapterCitations(v, p) {
   const seen = new Set();
@@ -104,7 +94,7 @@ function topicBody(v, p) {
   const n = flow.indexOf(p);
   const next = n >= 0 && flow[n + 1];
   const step =
-    n >= 0 ? `<small>流程第 ${n + 1} 步　/　共 ${flow.length} 步</small>` : "";
+    n >= 0 ? `<small>业务流程 · ${n + 1}　/　共 ${flow.length} 步</small>` : "";
   return `${step}<h1>${E(p.title)}</h1><p class="lead">${E(p.summary)}</p>
  ${rulesMarkup(p)} ${focusedSource(v, p)}
  <p class="qualifier">${E(p.detail)}</p>
@@ -123,10 +113,11 @@ function topicBody(v, p) {
          .join("")}</details>`
      : ""
  }
- ${next ? `<a class="continue" href="${chapterLink(next)}">下一步　${E(next.title)} →</a>` : ""}`;
+ ${next ? `<a class="continue" href="${chapterLink(next)}">继续阅读　${E(next.title)} →</a>` : ""}`;
 }
 function readChapter(v, p, target, active) {
   if (!target) return overviewBody(v, p);
+  if(target==="library") return `<h1>知识库</h1><input type="search" id="bookQuery" aria-label="搜索本项目章节" placeholder="搜索标题、正文、源文件"><div id="bookResults"></div>`;
   if (active) return topicBody(v, active);
   if (target === "architecture")
     return (
