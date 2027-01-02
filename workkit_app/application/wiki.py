@@ -281,7 +281,7 @@ def update_local(db: sqlite3.Connection, scope: str) -> int:
         "select path,blob,summary from repo_files where scope=? and repo=? and kind='项目概览' limit 1",
         (scope, repo),
     ).fetchone()
-    bindings = project_portrait.value(db, "local.bindings1." + scope + "." + repo) or {}
+    bindings = project_portrait.value(db, "local.bindings2." + scope + "." + repo) or {}
     stamp = digest(json.dumps([4, repo, rev, notes, run, portrait, doc, bindings], sort_keys=True))
     key = "local.reader." + scope
     prior = project_portrait.value(db, key) or {}
@@ -416,6 +416,11 @@ def update_local(db: sqlite3.Connection, scope: str) -> int:
                 )
             )
             knowledge_events.record_page(db, scope, rev, pages[-1])
+    from workkit_app.application import selection_pages
+
+    for selection in selection_pages.pages(repo, rev, bindings, files):
+        pages.append(selection)
+        knowledge_events.record_page(db, scope, rev, selection)
     if prior.get("repo") == repo:
         active_ids = {page["id"] for page in pages}
         for previous in prior.get("pages", []):

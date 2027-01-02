@@ -74,7 +74,7 @@ def refresh(db: Connection, scope: str, cwd: str, *, explicit: bool = False) -> 
         marker = "local.graph7." + scope + "." + repo
         current = db.execute("select value from sync_config where key=?", (marker,)).fetchone()
         note_key = "local.citations." + scope + "." + repo
-        ui_key = "local.bindings1." + scope + "." + repo
+        ui_key = "local.bindings2." + scope + "." + repo
         ready = db.execute("select 1 from sync_config where key=?", (ui_key,)).fetchone()
         citations = project_portrait.value(db, note_key) if ready else None
         if current and row and row[0] == rev and citations is not None:
@@ -200,6 +200,7 @@ def lookup(db: Connection, scope: str, query: str, overview: bool = False) -> li
     results = []
     from workkit_app.application import project_reader
 
+    business_match = False
     pack = project_reader.published(db, scope)
     if pack:
         if not overview and terms_in:
@@ -214,7 +215,7 @@ def lookup(db: Connection, scope: str, query: str, overview: bool = False) -> li
                         + "、".join(locations),
                     )
                 )
-        bindings = project_portrait.value(db, "local.bindings1." + scope + "." + pack["repo"]) or {}
+        bindings = project_portrait.value(db, "local.bindings2." + scope + "." + pack["repo"]) or {}
         for path, data in bindings.items():
             for condition, message, line in data.get("failures", []):
                 if len(terms_in & terms(message)) >= 2 and any(
@@ -227,6 +228,20 @@ def lookup(db: Connection, scope: str, query: str, overview: bool = False) -> li
                         )
                     )
         for p in pack["pages"]:
+            if p.get("selection"):
+                action = p["selection"]
+                if p["aliases"] in query and (
+                    action in query
+                    or (action == "搜索" and re.search("找不到|找到|搜不到|搜出|查不到", query))
+                ):
+                    business_match = True
+                    refs = "、".join(
+                        Path(x["path"]).name + ":" + str(x["line"]) for x in p["entries"]
+                    )
+                    results.append(
+                        (84, f"筛选规则（静态推断） {p['title']} · {p['summary']} · {refs}")
+                    )
+                continue
             if p.get("binding"):
                 subject = p["aliases"]
                 specific = len(terms_in & terms(subject + " " + p["summary"])) >= 2
@@ -235,12 +250,17 @@ def lookup(db: Connection, scope: str, query: str, overview: bool = False) -> li
                     counted
                     and subject.endswith(counted[1])
                     and sum(
-                        bool(x.get("binding") and x["aliases"].endswith(counted[1]))
+                        bool(
+                            x.get("binding")
+                            and not x.get("selection")
+                            and x["aliases"].endswith(counted[1])
+                        )
                         for x in pack["pages"]
                     )
                     == 1
                 )
                 if subject in query or specific or unique:
+                    business_match = True
                     locations = "、".join(
                         Path(x["path"]).name + ":" + str(x["line"]) for x in p["entries"][:6]
                     )
@@ -342,6 +362,13 @@ def lookup(db: Connection, scope: str, query: str, overview: bool = False) -> li
                 )
                 results.append((priority, f"项目导读 {rev[:8]} · {path}：{summary}"))
                 continue
+        if (
+            not overview
+            and path.endswith(".md")
+            and business_match
+            and not any(t in path.lower() for t in common)
+        ):
+            continue
         score = len(common) + sum(3 for t in common if t in path.lower())
         if "release" in terms_in and "release" not in common and common == {"github"}:
             continue

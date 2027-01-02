@@ -279,6 +279,12 @@ def scan(
                         bindings = extract_bindings(text)
                         if path.endswith("ViewModel.kt") and (writes := state_writes(text)):
                             bindings["writes"] = writes
+                        if path.endswith(".kt"):
+                            from workkit_app.infrastructure.selection_evidence import (
+                                extract_selection,
+                            )
+
+                            bindings.update(extract_selection(text))
                         if bindings:
                             node["bindings"] = bindings
                     graph[path] = node
