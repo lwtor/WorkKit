@@ -19,6 +19,7 @@ def main():
                 chapter_refresh.run(db, sys.argv[2], sys.argv[3], json.loads(sys.argv[4]))
                 return
             event = json.load(sys.stdin)
+            event.pop("_audit_key", None)
             event.pop("_reader_updated", None)
             event.pop("_changed_sources", None)
             response = sessions.handle(db, event)
@@ -36,6 +37,7 @@ def main():
                         event["cwd"],
                         event.get("last_assistant_message") or "",
                         event.get("_changed_sources", []),
+                        audit_key=event.get("_audit_key", ""),
                     )
             print(json.dumps(response))
     except Exception as exc:

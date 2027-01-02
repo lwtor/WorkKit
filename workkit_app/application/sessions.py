@@ -21,6 +21,7 @@ from workkit_app.application import (
     retrospective,
     review_habit,
     synthesis,
+    turn_trace,
 )
 from workkit_app.application.tasks import OPEN_TASKS, resolve, task_lines
 from workkit_app.domain.context import HEADER, render, size
@@ -534,6 +535,7 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
             if same_directory:
                 repo_knowledge.refresh(db, w, d["cwd"], explicit=True)
     t = d.get("turn_id") or ""
+    audit_key = digest(s + "|" + t) if t and same_directory else ""
     with db:
         db.execute(
             "insert into sessions(sid,last_event) values(?,?) on conflict(sid) do update set last_event=excluded.last_event",
@@ -556,6 +558,10 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
 
                 wiki.update_local(db, w)
                 d["_reader_updated"] = True
+            turn_trace.record(
+                db, w, audit_key, status="已检查本地索引" if refresh_reader else "未刷新索引"
+            )
+            d["_audit_key"] = audit_key
             review_habit.assistant_reply(db, s, msg)
             progress = re.fullmatch(
                 r"(?:进度[：:]\s*(.{3,300})|(步骤[^\n]{2,240}完成[。！]?))", msg
@@ -717,12 +723,15 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
         budget = context_budget(db)
         if p in ("你好", "今天星期几", "你好！"):
             return {}
+        evidence: list[str] = []
+        searched = False
         if not parts:
             parts = filter_prefs(
                 db, s, t, library_context(db, p) + shared(db, p) + preferences(db, w, p), d
             )
             task = None
             if not (PRIVATE.search(p) or TRANSFORM.search(p) or records):
+                searched = True
                 evidence = knowledge.lookup(
                     db,
                     w,
@@ -770,6 +779,16 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
                 )
             if hint:
                 context = (context + "\n\n" if context else "") + hint
+        if not (PRIVATE.search(p) or SECRET.search(p) or NO_LEARNING.search(p)):
+            turn_trace.record(
+                db,
+                w,
+                audit_key,
+                sid=s[:12],
+                searched=searched,
+                lines=turn_trace.evidence_rows(evidence, context),
+                size=len(context.encode()),
+            )
         if not context:
             return {}
         if any(x in context for x in ("技能#skill/", "规则#rule/", "流程#workflow/")):

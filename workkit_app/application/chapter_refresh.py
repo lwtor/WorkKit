@@ -170,7 +170,7 @@ def recent_attempt(db, scope, cold, pack):
     )
 
 
-def launch(db, scope, cwd, message, changed=()):
+def launch(db, scope, cwd, message, changed=(), audit_key=""):
     if not db.execute(
         "select 1 from sqlite_master where name='learn_settings'"
     ).fetchone() or not eligible(db, scope):
@@ -208,6 +208,7 @@ def launch(db, scope, cwd, message, changed=()):
             cwd,
             json.dumps(locations(message)),
         ],
+        env=dict(os.environ, WORKKIT_AUDIT_KEY=audit_key),
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -620,6 +621,16 @@ def run(db, scope, cwd, focus=()):
                 learning.write(db, PREFIX + "empty." + scope, dict(key=fingerprint, at=now))
             status = error or (
                 f"业务说明已更新 {count}/{len(targets)}" if valid else "版本或授权变化，已丢弃"
+            )
+            from workkit_app.application import turn_trace
+
+            turn_trace.record(
+                db,
+                scope,
+                os.getenv("WORKKIT_AUDIT_KEY", ""),
+                status="模型处理失败" if error else status,
+                inputs=usage.get("input_tokens"),
+                outputs=usage.get("output_tokens"),
             )
             db.execute(
                 "insert into learn_usage(day,model,created,inputs,cached,outputs,batch,status) values(?,?,?,?,?,?,?,?)",
