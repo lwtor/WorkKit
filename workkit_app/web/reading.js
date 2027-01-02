@@ -11,6 +11,7 @@ function directoryFor(v, target) {
   return (
     link("", "概览", "home") +
     link("library","知识库","rule") +
+    link("turns","会话记录","clock") +
     (target==="library" || target.startsWith("topic/") ?
       [...new Set(v.sections.map(x=>x.group))].map(group=>`<details ${chapterGroup(v,group).some(x=>target==="topic/"+x.key)?"open":""}><summary>${E(group)} · ${chapterGroup(v,group).length}</summary>${chapterGroup(v,group).map(x=>link("topic/"+x.key,x.title)).join("")}</details>`).join("") : "")+
     '<div class="railEnd">' +
@@ -117,6 +118,7 @@ function topicBody(v, p) {
 }
 function readChapter(v, p, target, active) {
   if (!target) return overviewBody(v, p);
+  if(target==="turns") return `<h1>会话记录</h1><p>最近 60 轮 · 仅含启用追踪后的本机记录。章节差异按本轮前后快照计算。</p><div id="auditRows">正在读取…</div>`;
   if(target==="library") return `<h1>知识库</h1><input type="search" id="bookQuery" aria-label="搜索本项目章节" placeholder="搜索标题、正文、源文件"><div id="bookResults"></div>`;
   if (active) return topicBody(v, active);
   if (target === "architecture")

@@ -115,7 +115,7 @@ async function renderSpace() {
   const label =
     active?.title ||
     toolsByRoute[target] ||
-    { library:"知识库", architecture: "技术架构", history: "开发记录", work: "接续工作" }[
+    { turns:"会话记录", library:"知识库", architecture: "技术架构", history: "开发记录", work: "接续工作" }[
       target
     ] ||
     "概览";
@@ -136,6 +136,7 @@ async function renderSpace() {
       String(toggle.getAttribute("aria-expanded") !== "true"),
     );
   };
+  if ($("auditRows")) loadAudit($("auditRows"),v,scope);
   if ($("bookQuery")) {
     const query=$("bookQuery");
     query.oninput=()=>{
@@ -180,4 +181,23 @@ function renderStart() {
   <p class="qualifier">按最近会话排列 · 点击项目查看知识和开发记录</p>
   ${rows.map(p=>`<a class="projectLine" href="${projectLink("",p.scope)}"><span class="projectMark">${ic("cube")}</span><span><strong>${E(p.name)}</strong><p>${E(recentText(p.recent) || p.summary || "尚无提交摘要")}</p></span>${ic("arrow")}</a>`).join("")}
   <p><a href="#manage">检查运行状态与设置 →</a></p></div>`;
+}
+async function loadAudit(node,v,scope){
+  try{
+    const {rows}=await api("project-turns",{scope});
+    if(!node.isConnected)return;
+    const topics=[...v.sections,...v.history];
+    node.innerHTML=rows.map(r=>{
+      const changes=Object.entries(r.changes||{}).map(([key,op])=>{
+        const item=topics.find(x=>x.key===key);
+        return `<p>${E(op)} · ${item&&!item.old?`<a href="${chapterLink(item)}">${E(item.title)}</a>`:E(item?.title||key)}</p>`;
+      }).join("");
+      return `<details class="record"><summary>${date(r.at)} · 会话 ${E(r.sid)} · ${E(r.status||"尚无结束记录")}</summary>
+      <small>轮次 ${E(r.turn)} · 提交 ${E(r.revision||"未知")} · 上下文 ${N(r.size)} 字节</small>
+      <h3>章节变化</h3>${changes||(r.status?"未检测到正文变化":"等待结束记录")}
+      <p>后台模型用量　${r.inputs==null?"未采集":N(r.inputs)+" 输入 / "+N(r.outputs)+" 输出"}</p>
+      <h3>知识召回</h3>${r.lines.map(x=>`<p><strong>${x.sent?"Hook 已返回":"未进入最终上下文"}</strong>　${E(x.text)}</p>`).join("")||(r.searched?"无匹配记录":"未进入知识检索")}
+      <small>最多展示 12 条，每条 480 字。返回给宿主不代表模型采纳。</small></details>`;
+    }).join("")||blank("暂无可追踪轮次。请在此项目中进行一次正常开发对话。");
+  }catch(e){node.textContent=e.message}
 }

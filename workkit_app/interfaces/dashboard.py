@@ -263,6 +263,7 @@ LOCAL_ACTIONS = {
     "shelf",
     "project-index",
     "project-read",
+    "project-turns",
     "distill-preview",
     "learning",
     "project-card",
@@ -320,7 +321,7 @@ def action(db, d):
             "本机模式未启用此操作",
         )
     body = d.get("body", "").strip()
-    if op in ("project-index", "project-read"):
+    if op in ("project-index", "project-read", "project-turns"):
         from workkit_app.application import project_reader
 
         sessions, projects = project_names.workspace_index(db, CODEX)
@@ -343,6 +344,13 @@ def action(db, d):
             None,
         )
         check(bool(scope and found), "项目不可用，请检查本机项目目录和同步状态")
+        if op == "project-turns":
+            from workkit_app.application import turn_trace
+
+            rows = turn_trace.recent(db, scope)
+            for row in rows:
+                row.pop("before", None)
+            return dict(rows=rows)
         return project_reader.read(db, scope)
     if op == "shelf":
         from workkit_app.application import wiki
