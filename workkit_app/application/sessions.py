@@ -482,6 +482,7 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
     refresh_reader = (
         same_directory and e in ("SessionStart", "Stop") and not synthesis.get(db, skip_key)
     )
+    blocked = "local.index_failed." + w
     if e == "UserPromptSubmit":
         with db:
             db.execute("delete from sync_config where key=?", (skip_key,))
@@ -494,7 +495,7 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
         and not synthesis.get(db, skip_key)
     ):
         indexed = db.execute("select 1 from repo_heads where scope=?", (w,)).fetchone()
-        if e != "UserPromptSubmit" or not indexed:
+        if e != "UserPromptSubmit" or not indexed or synthesis.get(db, blocked):
             root = root_for(d["cwd"])
             discover = bool(
                 root
@@ -506,18 +507,20 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
                 "select repo,revision from repo_heads where scope=?", (w,)
             ).fetchall()
             updated = repo_knowledge.refresh(db, w, d["cwd"], explicit=discover)
+            if updated.get("error"):
+                refresh_reader = False
+                with db:
+                    db.execute("insert or replace into sync_config values(?, '1')", (blocked,))
+            elif updated.get("revision") and synthesis.get(db, blocked):
+                with db:
+                    db.execute("delete from sync_config where key=?", (blocked,))
             if e == "Stop" and root and len(before) == 1 and updated.get("changed"):
                 repo, old = before[0]
                 delta = project_portrait.value(db, "local.delta." + w + "." + repo) or {}
                 if delta.get("before") == old[:10] and delta.get("after") == updated.get(
                     "revision"
                 ):
-                    d["_changed_sources"] = [
-                        path
-                        for group in delta["groups"]
-                        if group["label"] in ("新增", "修改")
-                        for path in group["paths"]
-                    ][:12]
+                    d["_changed_sources"] = delta.get("topics", [])
     if e == "Stop":
         with db:
             db.execute("delete from sync_config where key=?", (skip_key,))
@@ -720,7 +723,13 @@ def handle(db: sqlite3.Connection, d: dict[str, Any]) -> dict[str, Any]:
             )
             task = None
             if not (PRIVATE.search(p) or TRANSFORM.search(p) or records):
-                evidence = knowledge.lookup(db, w, d["cwd"], p, include_files=same_directory)
+                evidence = knowledge.lookup(
+                    db,
+                    w,
+                    d["cwd"],
+                    p,
+                    include_files=same_directory and not synthesis.get(db, blocked),
+                )
                 if knowledge.BRIEF.search(p) or knowledge.LOOKUP.fullmatch(p):
                     parts = evidence + parts
                 else:

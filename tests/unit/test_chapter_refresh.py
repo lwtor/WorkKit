@@ -121,3 +121,29 @@ def test_incremental_topics_respect_consent_and_same_commit(db):
     assert not cr.pending_topics(db, "other", pack)
     pack["pages"].append(dict(group="已实现", entries=[dict(path="a.dart")]))
     assert list(cr.pending_topics(db, "s", pack)) == ["b.dart"]
+
+
+def test_automatic_candidates_exclude_support_files_before_limit(db):
+    from workkit_app.application import project_portrait, repo_knowledge
+
+    files = {f"app/src/androidTest/p/Case{i}.kt": "b" for i in range(20)}
+    files.update(
+        {
+            "build-logic/Build.kt": "b",
+            "src/test/kotlin/Example.kt": "b",
+            "src/main/kotlin/Reader.kt": "c",
+        }
+    )
+    with db:
+        repo_knowledge.record_delta(db, "p", "r", "old", "new", {}, files)
+    delta = project_portrait.value(db, "local.delta.p.r")
+    assert delta["topics"] == ["src/main/kotlin/Reader.kt"]
+    assert delta["groups"][0]["count"] == 23
+    assert repo_knowledge.implementation("src/main/kotlin/Latest.kt")
+
+
+def test_source_intro_fast_path_keeps_evidence():
+    from workkit_app.infrastructure.repository_scan import source_intro
+
+    result = source_intro("private val other = 1\n// 默认只读取本地记录\n  title: '任务记录'")
+    assert "L2" in result and "任务记录" in result

@@ -15,6 +15,15 @@ from workkit_app.infrastructure.repository_scan import git, scan
 from workkit_app.infrastructure.source_graph import edges
 
 
+def implementation(path: str) -> bool:
+    """Exclude fixtures, build tooling and tests from automatic business topics."""
+    return not re.search(
+        r"(?i)(?:^|/)(?:androidTest|tests?|fixtures?|build-logic|generated|benchmarks?)(?:/|$)|"
+        r"(?:(?-i:Tests?)|_tests?|[.]spec|[.]test)[.][^.]+$|(?:^|/)test_|[.]gradle(?:[.]kts)?$",
+        path,
+    )
+
+
 def record_delta(
     db: Connection,
     scope: str,
@@ -37,6 +46,11 @@ def record_delta(
         after=after[:10],
         affected=affected,
         groups=[dict(label=k, count=len(v), paths=sorted(v)[:12]) for k, v in groups.items() if v],
+        topics=sorted(
+            p
+            for p in groups["新增"] | groups["修改"]
+            if implementation(p) and not p.endswith(".md")
+        )[:12],
     )
     db.execute(
         "insert or replace into sync_config values(?,?)",

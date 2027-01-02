@@ -49,6 +49,9 @@ def source_intro(text: str) -> str:
     labels = []
     for number, raw in enumerate(text.splitlines()[:1500], 1):
         line = raw.strip()
+        # Only label declarations and comments can contribute to this index.
+        if not line.startswith(("///", "/**", "// ", "# ", "label", "title", "tooltip", "text")):
+            continue
         if (
             len(line) > 160
             or not clean(line)
@@ -245,7 +248,7 @@ def scan(
         )
         offset = 0
         for path in queue:
-            if time.monotonic() - started > 2.0:
+            if time.monotonic() - started > 3.4:
                 raise ValueError("仓库索引超时")
             end = raw.index(b"\n", offset)
             info = raw[offset:end].split()

@@ -90,6 +90,8 @@ def discover(db, scope, pack, focus):
     pending = portrait.value(db, key) or {}
     if pending.get("repo") != pack.get("repo"):
         pending = {}
+    from workkit_app.application.repo_knowledge import implementation
+
     paths = dict(
         db.execute(
             "select path,blob from repo_files where scope=? and repo=? and kind='源码'",
@@ -108,7 +110,11 @@ def discover(db, scope, pack, focus):
         if path not in linked and paths.get(path) == row[0]
     }
     for name, number in focus:
-        matches = [path for path in paths if Path(path).name == name and safe_line(path)]
+        matches = [
+            path
+            for path in paths
+            if Path(path).name == name and safe_line(path) and implementation(path)
+        ]
         if len(matches) == 1 and matches[0] not in linked:
             path = matches[0]
             rows[path] = [paths[path], int(number)]
