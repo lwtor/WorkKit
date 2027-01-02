@@ -22,9 +22,19 @@ function nav() {
   document.title = (name || pages[page()][0]) + " · WorkKit";
   document.body.dataset.page = page();
 }
+function runtimeStatus(){
+  const runs=data.learning.runs, latest=runs[0];
+  return `<section class="record"><div class="between wrap"><h2>运行状态</h2><strong>WorkKit ${E(data.ver)}</strong></div>
+  <p>Codex Hook　${Object.entries(data.hooks).map(([k,n])=>E(k)+" × "+N(n)).join(" · ")||"未检测到配置"}</p>
+  ${hookReceipt()}
+  <p><a href="#learning">自动整理 →</a>　${data.learning.busy?"处理中":"当前空闲"} · 今日记录 ${N(data.learning.spent)} Token</p>
+  <p>最近处理　${latest?date(latest.created)+" · "+E(latest.status):"没有模型用量记录"}</p>
+  <p>跨端同步　${data.localOnly?"本机模式":data.paused?"已暂停":E(data.last||"未记录成功时间")+" · 待同步 "+N(data.pending)}</p>
+  ${data.error||data.updateError?note(String(data.error||data.updateError)):""}</section>`;
+}
 function manage() {
   return (
-    '<div class="personal"><h1>个人设置</h1><div class="directory">' +
+    '<div class="personal"><h1>系统设置</h1>'+runtimeStatus()+'<div class="directory">' +
     sections
       .map(
         ([label, keys]) =>
